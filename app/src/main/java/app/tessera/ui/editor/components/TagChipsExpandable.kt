@@ -47,6 +47,8 @@ fun TagChipsExpandable(
     onRemoveTag: (String) -> Unit,
     onAddTagClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** False for a note the user may only read: the chips without ✕, and no +. */
+    editable: Boolean = true,
 ) {
     val haptics = rememberHaptics()
     val springExpand = spring<IntSize>(
@@ -90,41 +92,46 @@ fun TagChipsExpandable(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(start = 10.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
+                        // without the ✕ the end matches the start
+                        modifier = Modifier.padding(start = 10.dp, end = if (editable) 3.dp else 10.dp, top = 3.dp, bottom = 3.dp),
                     ) {
                         if (tagIcon != null) EntityIconView(tagIcon, tint = tagColors.content, size = 12.dp)
                         Text(if (tagIcon != null) tag else "#$tag", style = MaterialTheme.typography.labelSmall)
-                        Surface(
-                            onClick = { haptics.tick(); onRemoveTag(tag) },
-                            shape = CircleShape,
-                            color = Color.Transparent,
-                            modifier = Modifier.size(20.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.editor_remove_tag, tag),
-                                    modifier = Modifier.size(12.dp),
-                                )
+                        if (editable) {
+                            Surface(
+                                onClick = { haptics.tick(); onRemoveTag(tag) },
+                                shape = CircleShape,
+                                color = Color.Transparent,
+                                modifier = Modifier.size(20.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.editor_remove_tag, tag),
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            Surface(
-                onClick = { haptics.tick(); onAddTagClick() },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                modifier = Modifier.size(26.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.editor_add_tag),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp),
-                    )
+            if (editable) {
+                Surface(
+                    onClick = { haptics.tick(); onAddTagClick() },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                    modifier = Modifier.size(26.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.editor_add_tag),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
                 }
             }
         }

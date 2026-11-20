@@ -15,6 +15,7 @@ import app.tessera.domain.model.Note
 import app.tessera.domain.model.NoteId
 import app.tessera.domain.model.ShareMember
 import app.tessera.domain.model.ShareRole
+import app.tessera.domain.model.Tag
 import app.tessera.domain.model.UserId
 import app.tessera.domain.repository.NotesRepository
 import app.tessera.domain.repository.SyncScheduler
@@ -113,12 +114,30 @@ class NotesRepositoryImpl @Inject constructor(
             )
 
         replaceTags(persisted)
-        noteDao.upsert(noteMapper.toEntity(persisted))
+        // A content save leaves the share fields as stored: share/unshare/sync change them without touching updatedAt,
+        // so the caller's copy (an editor's baseline from when it opened) can predate them, and writing it back would send
+        // the text to the wrong document (the private one after a share, the deleted shared one after an unshare).
+        // Archive and trash have their own writes too: an archive or a restore merged in from another device stays.
+        val stored = noteDao.getById(note.id.value)
+        val entity = noteMapper.toEntity(persisted).let { entity ->
+            if (stored == null) {
+                entity
+            } else {
+                entity.copy(
+                    ownerId = stored.ownerId,
+                    shareState = stored.shareState,
+                    myRole = stored.myRole,
+                    isArchived = stored.isArchived,
+                    deletedAt = stored.deletedAt,
+                )
+            }
+        }
+        noteDao.upsert(entity)
         syncScheduler.requestSync()
         // The save may have removed an image reference from the content, orphaning its row; kick the
         // cleanup sweep so it stamps (and eventually reclaims) any now-unreferenced image.
         imageWorkScheduler.requestCleanup()
-        return persisted
+        return toDomain(entity, persisted.tags.map(Tag::name))
     }
 
     override suspend fun deleteNote(id: NoteId) {
@@ -178,14 +197,15 @@ class NotesRepositoryImpl @Inject constructor(
     override fun observeMembers(id: NoteId): Flow<List<ShareMember>> =
         sharedNotes.observeMembers(id)
 
-    private suspend fun toDomain(entity: NoteEntity): Note {
+    /** [tagNames]: the note's tags when the caller already has them (in their saved order); read from the table otherwise. */
+    private suspend fun toDomain(entity: NoteEntity, tagNames: List<String>? = null): Note {
         val members =
             if (entity.shareState == NoteEntity.SHARE_STATE_SHARED) {
                 sharedNotes.membersForNote(NoteId(entity.id))
             } else {
                 emptyList()
             }
-        return noteMapper.toDomain(entity, tagDao.tagsForNote(entity.id), members)
+        return noteMapper.toDomain(entity, tagNames ?: tagDao.tagsForNote(entity.id), members)
     }
 
     private suspend fun replaceTags(note: Note) {

@@ -12,6 +12,7 @@ import app.tessera.domain.model.NoteId
 import app.tessera.domain.model.ShareRole
 import app.tessera.domain.model.Tag
 import app.tessera.domain.model.UserId
+import app.tessera.domain.model.isShared
 import app.tessera.domain.repository.AuthRepository
 import app.tessera.domain.repository.FolderRepository
 import app.tessera.domain.usecase.ChangeMemberRoleUseCase
@@ -41,13 +42,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -92,13 +93,13 @@ class NoteEditorViewModel @Inject constructor(
         driveAuthManager.consentRequests
 
     /**
-     * One-shot stream of newly-inserted imageIds. [insertImage] emits here AFTER
-     * [InsertImageUseCase] succeeds; the screen collects it and splices the span at the caret via
-     * [RichBodyActions.insertImage]. A replay of 0 keeps re-collection (config change) from
-     * re-inserting an already-placed image.
+     * One-shot stream of newly-inserted imageIds. [insertImage] sends here AFTER
+     * [InsertImageUseCase] succeeds; the screen collects it once the editor is there and splices the span at the caret via
+     * [RichBodyActions.insertImage]. The channel keeps an id until then (a picker result that lands while the note is still
+     * loading, or after a process death) and hands each one out once, so re-collection (config change) does not re-insert it.
      */
-    private val _imageInserts = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val imageInserts: SharedFlow<String> = _imageInserts.asSharedFlow()
+    private val _imageInserts = Channel<String>(Channel.UNLIMITED)
+    val imageInserts: Flow<String> = _imageInserts.receiveAsFlow()
 
     private val _state = MutableStateFlow(
         NoteEditorState(
@@ -111,6 +112,9 @@ class NoteEditorViewModel @Inject constructor(
     // The baseline Note preserves immutable fields (id, createdAt, ownerId, deletedAt, syncedAt)
     // across saves. Starts null until the initial load completes.
     private var baselineNote: Note? = null
+
+    /** The store's latest snapshot of the note while it loads (no baseline yet): the load shows it when it is newer than what it read. */
+    private var loadingSnapshot: Note? = null
 
     private var autosaveJob: Job? = null
     private var autosavePending = false
@@ -126,9 +130,12 @@ class NoteEditorViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val note = getNoteUseCase(noteId)
-            if (note != null) {
-                prefetchImageSizes(note.content) // before `content` reaches the state: the placeholders get their exact size, nothing jumps (spec §3.1)
+            val read = getNoteUseCase(noteId)
+            if (read != null) {
+                prefetchImageSizes(read.content) // before `content` reaches the state: the placeholders get their exact size, nothing jumps (spec §3.1)
+                // A newer version stored while the prefetch suspended found no baseline (see [applyRemoteIfIdle]): show that one.
+                val note = loadingSnapshot?.takeIf { it.updatedAt > read.updatedAt } ?: read
+                loadingSnapshot = null
                 // after the prefetch, which suspends: a flush in that window (Back) would find a baseline and an empty content and delete the note as blank
                 baselineNote = note
                 val me = authRepository.currentUser.value
@@ -160,7 +167,9 @@ class NoteEditorViewModel @Inject constructor(
                 // Live content: when a collaborator's edit has merged into the local store,
                 // adopt it in the open editor. observeNotes reflects the same store the remote
                 // Firestore listener writes into, so this is near-realtime for shared notes.
-                allNotes.firstOrNull { it.id == noteId }?.let(::applyRemoteIfIdle)
+                // Not in the list: a draft, archived, in the trash — or gone from this device (see [storedOrGone]).
+                val note = allNotes.firstOrNull { it.id == noteId }
+                if (note != null) applyRemoteIfIdle(note) else baselineNote?.let { storedOrGone(it) }
             }
         }
 
@@ -214,8 +223,11 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     fun onAddTag(tag: String) {
+        if (!_state.value.canEditContent) return // a viewer: the sync would roll it back
         _state.update { current ->
-            val newTags = (current.tags + tag).distinct()
+            // In the order the store keeps them (case-insensitive): an appended tag would differ from the saved list for good,
+            // and every later sync would be taken for a local edit and ignored.
+            val newTags = (current.tags + tag).distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
             current.copy(
                 tags = newTags,
                 availableTags = current.availableTags.filter { it != tag },
@@ -225,6 +237,7 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     fun onRemoveTag(tag: String) {
+        if (!_state.value.canEditContent) return
         _state.update { current ->
             val newTags = current.tags.filter { it != tag }
             current.copy(tags = newTags)
@@ -233,6 +246,7 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     fun onTogglePin() {
+        if (!_state.value.canEditContent) return
         _state.update { it.copy(isPinned = !it.isPinned) }
         scheduleAutosave()
     }
@@ -246,7 +260,7 @@ class NoteEditorViewModel @Inject constructor(
     fun insertImage(uri: Uri) {
         viewModelScope.launch {
             insertImageUseCase(noteId, uri).onSuccess { imageId ->
-                _imageInserts.emit(imageId)
+                _imageInserts.send(imageId)
             }
         }
     }
@@ -289,8 +303,8 @@ class NoteEditorViewModel @Inject constructor(
                 .onSuccess {
                     _state.update { it.copy(membersSheetVisible = true) }
                 }
-                .onFailure { e ->
-                    _state.update { it.copy(shareError = e.message ?: "Couldn't share this note") }
+                .onFailure {
+                    _state.update { it.copy(shareError = ShareError.Share) }
                 }
         }
     }
@@ -337,35 +351,41 @@ class NoteEditorViewModel @Inject constructor(
 
     fun changeRole(uid: UserId, role: ShareRole) {
         viewModelScope.launch {
-            changeMemberRoleUseCase(noteId, uid, role).onFailure { e ->
-                _state.update { it.copy(shareError = e.message ?: "Couldn't change this member's role") }
+            changeMemberRoleUseCase(noteId, uid, role).onFailure {
+                _state.update { it.copy(shareError = ShareError.ChangeRole) }
             }
         }
     }
 
     fun removeMember(uid: UserId) {
         viewModelScope.launch {
-            removeMemberUseCase(noteId, uid).onFailure { e ->
-                _state.update { it.copy(shareError = e.message ?: "Couldn't remove this member") }
+            removeMemberUseCase(noteId, uid).onFailure {
+                _state.update { it.copy(shareError = ShareError.RemoveMember) }
             }
         }
     }
 
-    /** Current user leaves the shared note. The screen pops back afterwards. */
+    /** Current user leaves the shared note: the screen closes once it went through ([NoteEditorState.left]). */
     fun leave() {
+        if (_state.value.leaving) return
         autosaveJob?.cancel()
         autosaveJob = null
         autosavePending = false
+        val baseline = baselineNote
         baselineNote = null
         closed = true
+        _state.update { it.copy(leaving = true) } // read-only until it is through: offline the write waits for the server
         viewModelScope.launch {
-            withContext(NonCancellable) {
-                persistMutex.withLock {
-                    leaveSharedNoteUseCase(noteId).onFailure { e ->
-                        _state.update { it.copy(shareError = e.message ?: "Couldn't leave this note") }
-                    }
+            val result = withContext(NonCancellable) { persistMutex.withLock { leaveSharedNoteUseCase(noteId) } }
+            result
+                .onSuccess { _state.update { it.copy(left = true) } }
+                .onFailure {
+                    // Still on the note: writes resume, and the autosave this leave cancelled is made up for.
+                    closed = false
+                    baselineNote = baseline
+                    _state.update { it.copy(leaving = false, shareError = ShareError.Leave) }
+                    scheduleAutosave()
                 }
-            }
         }
     }
 
@@ -383,8 +403,8 @@ class NoteEditorViewModel @Inject constructor(
                         )
                     }
                 }
-                .onFailure { e ->
-                    _state.update { it.copy(shareError = e.message ?: "Couldn't unshare this note") }
+                .onFailure {
+                    _state.update { it.copy(shareError = ShareError.Unshare) }
                 }
         }
     }
@@ -414,7 +434,10 @@ class NoteEditorViewModel @Inject constructor(
      * layer; here we only surface the already-merged result without clobbering the local draft.
      */
     private fun applyRemoteIfIdle(remote: Note) {
-        val baseline = baselineNote ?: return
+        val baseline = baselineNote ?: run {
+            if (_state.value.isLoading) loadingSnapshot = remote // the load picks it up when it is the newer one
+            return
+        }
         val current = _state.value
         val baselineTags = baseline.tags.map { it.name }
         val hasLocalEdits = current.content != baseline.content ||
@@ -447,6 +470,23 @@ class NoteEditorViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /**
+     * The note as stored now; null when it left this device while open and not by this screen ([closed]): the user was
+     * removed from the shared note, or it was deleted for everyone / on another device. A save would bring it back (for a
+     * shared note: as a copy whose push the rules reject, dropped again by the next sync), so nothing writes any more and
+     * the screen is told ([NoteEditorState.noteGone]).
+     */
+    private suspend fun storedOrGone(baseline: Note): Note? {
+        val stored = getNoteUseCase(noteId)
+        // A note opened from the trash is a tombstone from the start; one that turns into one while open was deleted elsewhere.
+        if (stored != null && (stored.deletedAt == null || baseline.deletedAt != null)) return stored
+        if (!closed) {
+            closed = true
+            _state.update { it.copy(noteGone = true) }
+        }
+        return null
     }
 
     private fun scheduleAutosave() {
@@ -494,13 +534,21 @@ class NoteEditorViewModel @Inject constructor(
         // or deleting now would lose the note under them; the baseline stays, and the next non-blank save goes over it.
         if (current.content.isBlank() && !leaving) return@withLock
 
+        // What the note is now, not what it was when the screen opened: shared or made private meanwhile, or gone.
+        val stored = storedOrGone(baseline) ?: return@withLock
+
         // A note edited down to blank and left is removed everywhere (cloud + local), not kept as a draft.
         // A local-only hard delete would leave the remote document intact, and the next remote pull
         // would resurrect the note with its old title. Routing through the permanent-delete use case
         // deletes the cloud doc first (when signed in) so it can't come back. Clear the baseline so a
         // trailing autosave (e.g. the editor's dispose-time flush) can't re-persist the gone note.
+        // A shared note is not deleted for its members by emptying it: the blank never left this device, the others
+        // still hold the text, so the note stays as last saved.
         if (current.content.isBlank()) {
-            permanentlyDeleteNoteUseCase(noteId)
+            if (!stored.isShared) {
+                closed = true // our own delete: the store losing the note is not news to the screen
+                permanentlyDeleteNoteUseCase(noteId)
+            }
             baselineNote = null
             return@withLock
         }

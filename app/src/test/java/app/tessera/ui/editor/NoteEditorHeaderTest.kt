@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -15,6 +16,7 @@ import app.tessera.R
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.theme.TesseraTheme
 import app.tessera.domain.model.ShareRole
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,11 +32,11 @@ class NoteEditorHeaderTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private fun s(id: Int) = context.getString(id)
 
-    private fun show(state: NoteEditorState) = rule.setContent {
+    private fun show(state: NoteEditorState, onBack: () -> Unit = {}) = rule.setContent {
         TesseraTheme(darkTheme = false, dynamicColor = false) {
             NoteEditorScreen(
                 state = state.copy(isLoading = false),
-                onContentChange = {}, onAddTag = {}, onRemoveTag = {}, onTogglePin = {}, onBack = {}, onDelete = {},
+                onContentChange = {}, onAddTag = {}, onRemoveTag = {}, onTogglePin = {}, onBack = onBack, onDelete = {},
             )
         }
     }
@@ -99,5 +101,38 @@ class NoteEditorHeaderTest {
     @Test fun shared_note_with_unknown_role_has_no_overflow() {
         show(NoteEditorState(isShared = true, myRole = null))
         rule.onAllNodesWithTag(UiTestTags.EditorOverflow).assertCountEquals(0)
+    }
+
+    @Test fun a_viewer_sees_the_tags_without_the_controls_to_change_them() {
+        show(NoteEditorState(isShared = true, myRole = ShareRole.VIEWER, tags = listOf("work")))
+        rule.onNodeWithText("#work").assertIsDisplayed()
+        rule.onAllNodesWithContentDescription(context.getString(R.string.editor_remove_tag, "work")).assertCountEquals(0)
+        rule.onAllNodesWithContentDescription(s(R.string.editor_add_tag)).assertCountEquals(0)
+    }
+
+    @Test fun an_editor_has_the_controls_to_change_the_tags() {
+        show(NoteEditorState(isShared = true, myRole = ShareRole.EDITOR, tags = listOf("work")))
+        rule.onNodeWithContentDescription(context.getString(R.string.editor_remove_tag, "work")).assertIsDisplayed()
+        rule.onNodeWithContentDescription(s(R.string.editor_add_tag)).assertIsDisplayed()
+    }
+
+    @Test fun a_failed_share_action_is_named_by_the_app() {
+        show(NoteEditorState(shareError = ShareError.Leave))
+        rule.onNodeWithText(s(R.string.share_failed_leave_title)).assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.share_failed_message)).assertIsDisplayed()
+    }
+
+    @Config(qualifiers = "ru")
+    @Test fun a_failed_share_action_reads_in_the_app_language() {
+        show(NoteEditorState(shareError = ShareError.Leave))
+        rule.onNodeWithText("Не удалось выйти из заметки").assertIsDisplayed()
+    }
+
+    @Test fun a_note_gone_while_open_says_so_and_ok_closes_the_screen() {
+        var backs = 0
+        show(NoteEditorState(noteGone = true), onBack = { backs++ })
+        rule.onNodeWithText(s(R.string.editor_note_gone_message)).assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.share_failed_ok)).performClick()
+        assertEquals(1, backs)
     }
 }

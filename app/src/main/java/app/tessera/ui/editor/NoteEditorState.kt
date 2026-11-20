@@ -31,14 +31,23 @@ data class NoteEditorState(
     val members: List<ShareMember> = emptyList(),
     val membersSheetVisible: Boolean = false,
     val inviteState: InviteUiState = InviteUiState.Idle,
-    /** One-shot message for a share action that failed; null when there's nothing to surface. */
-    val shareError: String? = null,
+    /** One-shot: a share action that failed; null when there's nothing to surface. */
+    val shareError: ShareError? = null,
+    /**
+     * The note left this device while open, not by this screen: the user was removed from it, or it was deleted for
+     * everyone / on another device. Nothing is saved any more (a save would bring it back); the screen says so and closes.
+     */
+    val noteGone: Boolean = false,
+    /** A leave is on its way to the server (offline it waits there): nothing typed meanwhile could be saved. */
+    val leaving: Boolean = false,
+    /** The user left the shared note: the screen closes. */
+    val left: Boolean = false,
 ) {
     /** Viewers see the note but cannot type — the editor body is rendered read-only. */
-    val isReadOnly: Boolean get() = isShared && myRole == ShareRole.VIEWER
+    val isReadOnly: Boolean get() = noteGone || leaving || isShared && myRole == ShareRole.VIEWER
 
     /** May edit title/body/tags/pin. Private notes are always editable by their single user. */
-    val canEditContent: Boolean get() = !isShared || (myRole?.canEditContent == true)
+    val canEditContent: Boolean get() = !noteGone && !leaving && (!isShared || (myRole?.canEditContent == true))
 
     /** Owner of a private note → can promote it to shared. */
     val canMakeShared: Boolean get() = !isShared && isOwner
@@ -55,3 +64,6 @@ data class NoteEditorState(
     /** Only the owner can pull the note back out of sharing (make it private again). */
     val canUnshare: Boolean get() = isShared && myRole == ShareRole.OWNER
 }
+
+/** The share action that failed; the screen shows its own text for each (never the server's raw message). */
+enum class ShareError { Share, ChangeRole, RemoveMember, Leave, Unshare }

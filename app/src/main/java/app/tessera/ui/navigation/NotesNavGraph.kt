@@ -37,6 +37,7 @@ private const val AppearanceRoute = "settings/appearance"
 private const val LicensesRoute = "settings/licenses"
 private const val NoteIdArg = "noteId"
 private const val FromDraftArg = "fromDraft"
+private const val LeaveWaitMs = 1500L // a server's refusal of a leave comes well within it; offline no answer comes at all
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -262,12 +263,23 @@ private fun NavGraphBuilder.editorDestination(navController: NavHostController) 
                     navController.popBackStack()
                 }
             }
-            val leaveAction: () -> Unit = remember(viewModel, navController, view) {
+            val leaveAction: () -> Unit = remember(viewModel, view) {
                 {
                     hideKeyboard()
                     viewModel.leave()
-                    navController.popBackStack()
                 }
+            }
+            // Pops once the leave went through; a failed one keeps the screen, with its error. Only while this entry is on
+            // top: a leave that completes after the user went back already must not pop the list.
+            androidx.compose.runtime.LaunchedEffect(state.left) {
+                if (state.left && navController.currentBackStackEntry?.id == backStackEntry.id) navController.popBackStack()
+            }
+            // Offline the leave waits for the server with no answer at all: the screen goes after a short wait anyway, the leave goes
+            // through once the device is online. A refusal comes well before that and keeps the screen, with its error.
+            androidx.compose.runtime.LaunchedEffect(state.leaving) {
+                if (!state.leaving) return@LaunchedEffect
+                kotlinx.coroutines.delay(LeaveWaitMs)
+                if (navController.currentBackStackEntry?.id == backStackEntry.id) navController.popBackStack()
             }
 
             BackHandler { backAction() }

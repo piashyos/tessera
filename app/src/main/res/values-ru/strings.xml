@@ -59,8 +59,14 @@
     <string name="unshare_confirm_message">Заметка покинет общий доступ, остальные участники потеряют к ней доступ.</string>
     <string name="unshare_confirm_action">Сделать приватной</string>
     <string name="share_failed_title">Не удалось поделиться</string>
+    <string name="share_failed_role_title">Не удалось изменить роль</string>
+    <string name="share_failed_remove_title">Не удалось исключить участника</string>
+    <string name="share_failed_leave_title">Не удалось выйти из заметки</string>
+    <string name="share_failed_unshare_title">Не удалось сделать заметку приватной</string>
     <string name="share_failed_message">Действие не выполнено. Проверьте подключение и повторите попытку.</string>
     <string name="share_failed_ok">ОК</string>
+    <string name="editor_note_gone_title">Заметка недоступна</string>
+    <string name="editor_note_gone_message">Заметку удалили, или у вас больше нет к ней доступа.</string>
     <string name="toolbar_bold">Жирный</string>
     <string name="toolbar_bullet">Список</string>
     <string name="toolbar_checklist">Пункт чеклиста</string>

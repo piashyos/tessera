@@ -71,6 +71,60 @@ class NotesRepositoryImplTest {
         }
 
     @Test
+    fun `updateNote keeps the stored share state when the caller's copy predates a share`() =
+        runTest {
+            val noteDao = FakeNoteDao()
+            val repository = NotesRepositoryImpl(noteDao, FakeTagDao(), NoteMapper(), MutableClock(10L), FakeSyncScheduler(), FakeSharedNotesGateway())
+            val opened = repository.updateNote(repository.createNote().copy(content = "Body")) // what an editor holds
+            noteDao.adoptOwnerAndShareState(opened.id.value, "me", NoteEntity.SHARE_STATE_SHARED, "OWNER") // Make shared
+
+            repository.updateNote(opened.copy(content = "Body typed"))
+
+            val stored = noteDao.getById(opened.id.value)
+            assertEquals("Body typed", stored?.content)
+            assertEquals(NoteEntity.SHARE_STATE_SHARED, stored?.shareState)
+            assertEquals("OWNER", stored?.myRole)
+            assertEquals("me", stored?.ownerId)
+        }
+
+    @Test
+    fun `updateNote keeps the stored private state when the caller's copy predates an unshare`() =
+        runTest {
+            val noteDao = FakeNoteDao()
+            val repository = NotesRepositoryImpl(noteDao, FakeTagDao(), NoteMapper(), MutableClock(10L), FakeSyncScheduler(), FakeSharedNotesGateway())
+            val created = repository.createNote(ownerId = UserId("me"))
+            noteDao.setShareState(created.id.value, NoteEntity.SHARE_STATE_SHARED, "OWNER")
+            val opened = repository.getNote(created.id)!!.copy(content = "Body") // shared, as the editor opened it
+            noteDao.setShareState(created.id.value, NoteEntity.SHARE_STATE_PRIVATE, null) // Make private
+
+            repository.updateNote(opened.copy(content = "Body typed"))
+
+            val stored = noteDao.getById(created.id.value)
+            assertEquals("Body typed", stored?.content)
+            assertEquals(NoteEntity.SHARE_STATE_PRIVATE, stored?.shareState)
+            assertNull(stored?.myRole)
+        }
+
+    @Test
+    fun `updateNote keeps an archive or a restore that came after the caller's copy`() =
+        runTest {
+            val noteDao = FakeNoteDao()
+            val repository = NotesRepositoryImpl(noteDao, FakeTagDao(), NoteMapper(), MutableClock(10L), FakeSyncScheduler(), FakeSharedNotesGateway())
+            val archived = repository.updateNote(repository.createNote().copy(content = "A")) // what an editor holds
+            val trashed = repository.updateNote(repository.createNote().copy(content = "T"))
+            noteDao.softDelete(trashed.id.value, 20L)
+            val openedFromTrash = repository.getNote(trashed.id)!!
+            noteDao.setArchived(archived.id.value, true, 30L) // archived on another device, merged in
+            noteDao.restore(trashed.id.value, 30L) // restored on another device
+
+            repository.updateNote(archived.copy(content = "A typed"))
+            repository.updateNote(openedFromTrash.copy(content = "T typed"))
+
+            assertEquals(true, noteDao.getById(archived.id.value)?.isArchived)
+            assertNull(noteDao.getById(trashed.id.value)?.deletedAt)
+        }
+
+    @Test
     fun `updateNote hard deletes blank drafts`() =
         runTest {
             val noteDao = FakeNoteDao()

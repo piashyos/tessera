@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -336,6 +337,258 @@ class NoteEditorViewModelTest {
             )
         }
 
+    @Test
+    fun `leaving a shared note blank does not delete it for its members`() =
+        runTest(dispatcher.scheduler) {
+            val repo = FakeEditorRepository(notes = listOf(sharedNote("shared-blank", ShareRole.OWNER, owner = "me")))
+            val vm = repo.createViewModel(noteId = "shared-blank", currentUser = "me")
+            runCurrent()
+
+            vm.onContentChange("")
+            vm.flushAndLeave()
+            runCurrent()
+
+            assertTrue(repo.permanentDeleteEverywhereCalls.isEmpty())
+            assertTrue(repo.updateCalls.isEmpty())
+        }
+
+    @Test
+    fun `a note shared during the visit and left blank is not deleted for its members`() =
+        runTest(dispatcher.scheduler) {
+            val repo = FakeEditorRepository(notes = listOf(sampleNote("s", owner = "me")))
+            val vm = repo.createViewModel(noteId = "s", currentUser = "me")
+            runCurrent()
+            vm.makeShared()
+            runCurrent()
+
+            vm.onContentChange("")
+            vm.flushAndLeave()
+            runCurrent()
+
+            assertEquals(emptyList<NoteId>(), repo.permanentDeleteEverywhereCalls)
+        }
+
+    @Test
+    fun `a note made private during the visit and left blank is deleted`() =
+        runTest(dispatcher.scheduler) {
+            val repo = FakeEditorRepository(notes = listOf(sharedNote("u", ShareRole.OWNER, owner = "me")))
+            repo.membersFlow.value = listOf(member("me", ShareRole.OWNER))
+            val vm = repo.createViewModel(noteId = "u", currentUser = "me")
+            runCurrent()
+            vm.unshare()
+            runCurrent()
+
+            vm.onContentChange("")
+            vm.flushAndLeave()
+            runCurrent()
+
+            assertEquals(listOf(NoteId("u")), repo.permanentDeleteEverywhereCalls)
+        }
+
+    // --- The store's tag order (V3), viewers (V4) ---
+
+    @Test
+    fun `after an added tag is saved, an edit from outside is shown and Back does not write over it`() =
+        runTest(dispatcher.scheduler) {
+            val repo = FakeEditorRepository(notes = listOf(sampleNote("t", content = "Body", tags = listOf("work"))))
+            val vm = repo.createViewModel(noteId = "t")
+            runCurrent()
+            vm.onAddTag("ideas")
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(1, repo.updateCalls.size)
+
+            repo.pushRemote(sampleNote("t", content = "Body from another device", tags = listOf("ideas", "work")).copy(updatedAt = 5L))
+            runCurrent()
+            assertEquals("Body from another device", vm.state.value.content)
+
+            vm.flushAndLeave()
+            runCurrent()
+            assertEquals(1, repo.updateCalls.size, "nothing of ours was pending: Back writes nothing")
+        }
+
+    @Test
+    fun `a viewer changes neither the tags nor the pin`() = runTest(dispatcher.scheduler) {
+        val note = sharedNote("v", ShareRole.VIEWER, owner = "alice").copy(tags = listOf(Tag("work")))
+        val repo = FakeEditorRepository(notes = listOf(note))
+        repo.membersFlow.value = listOf(member("alice", ShareRole.OWNER), member("me", ShareRole.VIEWER))
+        val vm = repo.createViewModel(noteId = "v", currentUser = "me")
+        runCurrent()
+
+        vm.onAddTag("ideas")
+        vm.onRemoveTag("work")
+        vm.onTogglePin()
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(listOf("work"), vm.state.value.tags)
+        assertFalse(vm.state.value.isPinned)
+        assertTrue(repo.updateCalls.isEmpty())
+    }
+
+    // --- The note leaves the store while open (V6) ---
+
+    @Test
+    fun `a note removed from this device while open is not written back`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sharedNote("g", ShareRole.EDITOR, owner = "alice")))
+        repo.membersFlow.value = listOf(member("alice", ShareRole.OWNER), member("me", ShareRole.EDITOR))
+        val vm = repo.createViewModel(noteId = "g", currentUser = "me")
+        runCurrent()
+
+        repo.evict(NoteId("g")) // removed from the note: the sync drops it
+        runCurrent()
+        vm.onContentChange("typed after the removal")
+        advanceTimeBy(1_000)
+        runCurrent()
+        vm.flushAndLeave()
+        runCurrent()
+
+        assertTrue(repo.updateCalls.isEmpty(), "the note is not brought back")
+        assertEquals(null, repo.getNote(NoteId("g")))
+        assertTrue(vm.state.value.noteGone, "the screen is told")
+        assertTrue(vm.state.value.isReadOnly)
+    }
+
+    @Test
+    fun `a note deleted for everyone while open is not written back`() = runTest(dispatcher.scheduler) {
+        val note = sharedNote("d", ShareRole.EDITOR, owner = "alice")
+        val repo = FakeEditorRepository(notes = listOf(note))
+        repo.membersFlow.value = listOf(member("alice", ShareRole.OWNER), member("me", ShareRole.EDITOR))
+        val vm = repo.createViewModel(noteId = "d", currentUser = "me")
+        runCurrent()
+
+        repo.pushRemote(note.copy(deletedAt = 5L, updatedAt = 5L)) // the owner's delete reaches this device as a tombstone
+        runCurrent()
+        vm.onContentChange("typed after the delete")
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertTrue(repo.updateCalls.isEmpty(), "the note is not taken back out of the trash")
+        assertTrue(vm.state.value.noteGone)
+    }
+
+    @Test
+    fun `a note gone by this screen's own delete or leave is not reported as gone`() = runTest(dispatcher.scheduler) {
+        val deleted = FakeEditorRepository(notes = listOf(sampleNote("x", content = "Body")))
+        val deleting = deleted.createViewModel(noteId = "x")
+        runCurrent()
+        deleting.delete()
+        runCurrent()
+        assertFalse(deleting.state.value.noteGone)
+
+        val left = FakeEditorRepository(notes = listOf(sharedNote("y", ShareRole.EDITOR, owner = "alice")))
+        left.membersFlow.value = listOf(member("alice", ShareRole.OWNER), member("me", ShareRole.EDITOR))
+        val leaving = left.createViewModel(noteId = "y", currentUser = "me")
+        runCurrent()
+        leaving.leave()
+        runCurrent()
+        assertFalse(leaving.state.value.noteGone)
+        assertTrue(leaving.state.value.left, "the screen closes")
+
+        val emptied = FakeEditorRepository(notes = listOf(sampleNote("z", content = "Body")))
+        val emptying = emptied.createViewModel(noteId = "z")
+        runCurrent()
+        emptying.onContentChange("")
+        emptying.flushAndLeave()
+        runCurrent()
+        emptied.evict(NoteId("z")) // the blank note's delete reaching the store
+        runCurrent()
+        assertFalse(emptying.state.value.noteGone)
+    }
+
+    @Test
+    fun `a note opened from the trash is edited as before`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("tr", content = "old").copy(deletedAt = 3L)))
+        val vm = repo.createViewModel(noteId = "tr")
+        runCurrent()
+
+        vm.onContentChange("new")
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(listOf("new"), repo.updateCalls.map { it.content })
+        assertFalse(vm.state.value.noteGone)
+    }
+
+    // --- Leaving the shared note (V8) ---
+
+    @Test
+    fun `a failed leave reports it and the editor keeps saving`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sharedNote("l", ShareRole.EDITOR, owner = "alice")))
+        repo.membersFlow.value = listOf(member("alice", ShareRole.OWNER), member("me", ShareRole.EDITOR))
+        repo.leaveResult = Result.failure(IllegalStateException("PERMISSION_DENIED: Missing or insufficient permissions."))
+        val vm = repo.createViewModel(noteId = "l", currentUser = "me")
+        runCurrent()
+
+        vm.leave()
+        runCurrent()
+        assertEquals(ShareError.Leave, vm.state.value.shareError)
+        assertFalse(vm.state.value.left, "the screen stays")
+
+        vm.onContentChange("still here")
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf("still here"), repo.updateCalls.map { it.content })
+    }
+
+    @Test
+    fun `while a leave waits for the server the note cannot be edited, and Leave is not sent twice`() =
+        runTest(dispatcher.scheduler) {
+            val repo = FakeEditorRepository(notes = listOf(sharedNote("w", ShareRole.EDITOR, owner = "alice")))
+            repo.membersFlow.value = listOf(member("alice", ShareRole.OWNER), member("me", ShareRole.EDITOR))
+            repo.leaveGate = kotlinx.coroutines.CompletableDeferred()
+            val vm = repo.createViewModel(noteId = "w", currentUser = "me")
+            runCurrent()
+
+            vm.leave()
+            runCurrent()
+            assertTrue(vm.state.value.isReadOnly, "typing now would be dropped: the editor does not take it")
+            assertFalse(vm.state.value.canEditContent)
+            vm.leave()
+            runCurrent()
+            assertEquals(listOf(NoteId("w")), repo.leaveCalls)
+
+            repo.leaveGate!!.complete(Unit)
+            runCurrent()
+            assertTrue(vm.state.value.left)
+        }
+
+    @Test
+    fun `a failed leave gives the editing back`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sharedNote("f", ShareRole.EDITOR, owner = "alice")))
+        repo.membersFlow.value = listOf(member("alice", ShareRole.OWNER), member("me", ShareRole.EDITOR))
+        repo.leaveResult = Result.failure(IllegalStateException("denied"))
+        val vm = repo.createViewModel(noteId = "f", currentUser = "me")
+        runCurrent()
+
+        vm.leave()
+        runCurrent()
+
+        assertFalse(vm.state.value.isReadOnly)
+        assertTrue(vm.state.value.canEditContent)
+    }
+
+    // --- A newer version that lands while the note loads (V10) ---
+
+    @Test
+    fun `a newer version stored while the bounds are read is the one shown`() = runTest(dispatcher.scheduler) {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val dao = RecordingImageDao(gate)
+        val note = sampleNote("n", content = "a\n\n![](tessera-img://abc)")
+        val repo = FakeEditorRepository(notes = listOf(note))
+        val vm = repo.createViewModel("n", imageDao = dao)
+        runCurrent()
+        waitFor("the prefetch reached the table", { dao.byIdCalls.isNotEmpty() })
+
+        repo.pushRemote(note.copy(content = "b\n\n![](tessera-img://abc)", updatedAt = 5L)) // a sync lands in the window
+        runCurrent()
+        gate.complete(Unit)
+        waitFor("the note is shown", { !vm.state.value.isLoading }, pump = { runCurrent() })
+
+        assertEquals("b\n\n![](tessera-img://abc)", vm.state.value.content)
+        assertEquals(5L, vm.state.value.updatedAt)
+    }
+
     // --- A note emptied on the way is deleted only when the screen is left (Т6) ---
 
     private class Emptied(val repo: FakeEditorRepository, val vm: NoteEditorViewModel, val store: androidx.lifecycle.ViewModelStore)
@@ -553,7 +806,7 @@ class NoteEditorViewModelTest {
             vm.makeShared()
             runCurrent()
 
-            assertEquals("PERMISSION_DENIED", vm.state.value.shareError)
+            assertEquals(ShareError.Share, vm.state.value.shareError, "the action, not the server's text")
             assertFalse(vm.state.value.membersSheetVisible)
 
             vm.clearShareError()
@@ -787,6 +1040,24 @@ class NoteEditorImageInsertTest {
             org.junit.Assert.assertTrue("a failed insert must not splice any markup", emitted.isEmpty())
             job.cancel()
         }
+
+    @org.junit.Test
+    fun `an image stored while nobody collects waits for the first collector`() =
+        runTest(dispatcher.scheduler) {
+            val repo = FakeEditorRepository(notes = listOf(sampleNote("img-wait", content = "Body")))
+            repo.insertImageResult = Result.success("img-7")
+            val vm = repo.createViewModel(noteId = "img-wait")
+            runCurrent()
+
+            vm.insertImage(Uri.parse("content://pick/3")) // the picker's result, before the editor is there
+            runCurrent()
+            val emitted = mutableListOf<String>()
+            val job = launch { vm.imageInserts.collect { emitted += it } }
+            runCurrent()
+
+            org.junit.Assert.assertEquals(listOf("img-7"), emitted)
+            job.cancel()
+        }
 }
 
 private fun member(uid: String, role: ShareRole): ShareMember =
@@ -809,6 +1080,16 @@ internal class FakeEditorRepository(
         notesFlow.value = notesFlow.value.map { if (it.id == note.id) note else it }
     }
 
+    /** The sync drops the note from this device (removed from a shared note, its document deleted): row and members go. */
+    fun evict(id: NoteId) {
+        notesFlow.value = notesFlow.value.filterNot { it.id == id }
+        membersFlow.value = emptyList()
+    }
+
+    private fun store(id: NoteId, change: (Note) -> Note) {
+        notesFlow.value = notesFlow.value.map { if (it.id == id) change(it) else it }
+    }
+
     var writeDelayMs = 0L
 
     /** What reached the store, in order (a slow write is logged when it ends). */
@@ -829,11 +1110,16 @@ internal class FakeEditorRepository(
     val removeCalls = mutableListOf<UserId>()
     var inviteResult: Result<InviteResult> = Result.success(InviteResult.Added)
     var shareResult: Result<Unit> = Result.success(Unit)
+    var leaveResult: Result<Unit> = Result.success(Unit)
+    /** Holds the leave as an offline Firestore write does (it waits for the server); null = answers at once. */
+    var leaveGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     // Image insertion: the use case's result, fed through a fake NoteImagesRepository below.
     var insertImageResult: Result<String> = Result.success("img-1")
 
-    override fun observeNotes(): Flow<List<Note>> = notesFlow
+    // As the store's active list: no trash, no archive, no blank drafts.
+    override fun observeNotes(): Flow<List<Note>> =
+        notesFlow.map { notes -> notes.filter { it.deletedAt == null && !it.isArchived && !it.isBlankDraft() } }
     override fun observeNote(id: NoteId): Flow<Note?> =
         flowOf(notesFlow.value.firstOrNull { it.id == id })
 
@@ -844,13 +1130,21 @@ internal class FakeEditorRepository(
         if (writeDelayMs > 0) delay(writeDelayMs) // a slow write: the call is recorded when it has finished
         updateCalls += note
         log += "update"
-        val updated = notesFlow.value.map { if (it.id == note.id) note else it }
-        notesFlow.value = updated
-        return note
+        // As the repository: tags normalized, the share fields stay as stored.
+        val stored = notesFlow.value.firstOrNull { it.id == note.id }
+        val tags = note.tags.map { it.name.trim() }.filter { it.isNotEmpty() }.distinct()
+            .sortedWith(String.CASE_INSENSITIVE_ORDER).map(::Tag)
+        val persisted = note.copy(tags = tags).let { n ->
+            if (stored == null) n else n.copy(ownerId = stored.ownerId, shareState = stored.shareState)
+        }
+        notesFlow.value =
+            if (stored == null) notesFlow.value + persisted else notesFlow.value.map { if (it.id == note.id) persisted else it }
+        return persisted
     }
     override suspend fun deleteNote(id: NoteId) {
         deleteCalls += id
         log += "delete"
+        store(id) { it.copy(deletedAt = 2L) }
     }
     override suspend fun permanentlyDeleteNote(id: NoteId) {
         permanentDeleteEverywhereCalls += id
@@ -862,6 +1156,12 @@ internal class FakeEditorRepository(
     override suspend fun setArchived(id: NoteId, archived: Boolean) {}
     override suspend fun shareNote(id: NoteId): Result<Unit> {
         shareCalls += id
+        // As the gateway: the stored note becomes shared, its owner the only member.
+        shareResult.onSuccess {
+            val owner = notesFlow.value.first { it.id == id }.ownerId?.value ?: "me"
+            store(id) { it.copy(shareState = ShareState.Shared(members = emptyList(), myRole = ShareRole.OWNER)) }
+            membersFlow.value = listOf(member(owner, ShareRole.OWNER))
+        }
         return shareResult
     }
     override suspend fun inviteByEmail(
@@ -883,11 +1183,15 @@ internal class FakeEditorRepository(
     }
     override suspend fun leaveSharedNote(id: NoteId): Result<Unit> {
         leaveCalls += id
+        leaveGate?.await()
         log += "leave"
-        return Result.success(Unit)
+        leaveResult.onSuccess { evict(id) }
+        return leaveResult
     }
     override suspend fun unshareNote(id: NoteId): Result<Unit> {
         unshareCalls += id
+        store(id) { it.copy(shareState = ShareState.Private) }
+        membersFlow.value = emptyList()
         return Result.success(Unit)
     }
     override fun observeMembers(id: NoteId): Flow<List<ShareMember>> = membersFlow

@@ -47,9 +47,9 @@ class NoteEditorNativeRacesTest {
     private val store = ViewModelStore()
     private var shown by mutableStateOf(true)
 
-    private fun open(content: String) {
+    private fun open(content: String, imageDao: RecordingImageDao = RecordingImageDao()) {
         repo = FakeEditorRepository(notes = listOf(sampleNote("n", content = content)))
-        val created = repo.createViewModel("n")
+        val created = repo.createViewModel("n", imageDao = imageDao)
         vm = ViewModelProvider(store, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = created as T
@@ -67,6 +67,7 @@ class NoteEditorNativeRacesTest {
                         onTogglePin = {},
                         onBack = vm::flush, // as the navigation's back action: save, then pop
                         onDelete = vm::delete,
+                        insertedImageIds = vm.imageInserts,
                     )
                 }
             }
@@ -144,6 +145,25 @@ class NoteEditorNativeRacesTest {
         assertEquals("abc!", editor().markdown())
         assertEquals("abc!", vm.state.value.content)
         assertEquals("the emit went out and was saved", "abc!", stored())
+    }
+
+    @Test fun an_image_picked_while_the_note_loads_is_placed_once_the_editor_is_there() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        open("a\n\n![](tessera-img://abc)", RecordingImageDao(gate)) // the bounds of its image are being read: no editor yet
+        assertNull(find(TesseraEditText::class.java))
+
+        vm.insertImage(android.net.Uri.parse("content://pick/1")) // the picker's result: stored, its id goes out
+        pass(50)
+        gate.complete(Unit)
+        val end = System.currentTimeMillis() + 5_000
+        while (vm.state.value.isLoading) {
+            check(System.currentTimeMillis() < end) { "the note never loaded" }
+            Thread.sleep(10)
+            pass(10)
+        }
+        pass(100)
+
+        assertTrue(editor().markdown(), editor().markdown().contains("tessera-img://img-1"))
     }
 
     // ------------------------------------------------------------------ typing and undo during autosave (item 9)

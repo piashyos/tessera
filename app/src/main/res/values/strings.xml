@@ -59,8 +59,14 @@
     <string name="unshare_confirm_message">This note will leave the shared space and other members will lose access.</string>
     <string name="unshare_confirm_action">Make private</string>
     <string name="share_failed_title">Sharing failed</string>
+    <string name="share_failed_role_title">Couldn\'t change the role</string>
+    <string name="share_failed_remove_title">Couldn\'t remove the member</string>
+    <string name="share_failed_leave_title">Couldn\'t leave the note</string>
+    <string name="share_failed_unshare_title">Couldn\'t make the note private</string>
     <string name="share_failed_message">This action couldn\'t be completed. Check your connection and try again.</string>
     <string name="share_failed_ok">OK</string>
+    <string name="editor_note_gone_title">Note unavailable</string>
+    <string name="editor_note_gone_message">This note was deleted, or you no longer have access to it.</string>
     <string name="toolbar_bold">Bold</string>
     <string name="toolbar_bullet">Bullet list</string>
     <string name="toolbar_checklist">Checklist item</string>

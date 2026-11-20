@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -49,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -150,8 +152,9 @@ fun NoteEditorScreen(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri -> if (uri != null) currentOnInsertImageUri(uri) }
     // Camera: capture into a FileProvider URI under cacheDir/camera/. Held in state across the
-    // TakePicture round-trip so the success callback knows which file was written.
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    // TakePicture round-trip so the success callback knows which file was written — saveable: the activity may be
+    // re-created (rotation in the camera app, process death) before the result comes back.
+    var pendingCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val takePictureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture(),
     ) { success ->
@@ -211,11 +214,11 @@ fun NoteEditorScreen(
     // Any button of the bar but ⋯ does its job and closes the sheet.
     val barActions = remember(actions) { actions?.closing { formatMenuExpanded = false } }
 
-    // After the VM stores an image and emits its id, splice the span at the editor caret. Reading
-    // `actions` inside the collector picks up the live editor action object once it's ready.
-    val currentActions by rememberUpdatedState(actions)
-    LaunchedEffect(insertedImageIds) {
-        insertedImageIds.collect { imageId -> currentActions?.insertImage(imageId) }
+    // After the VM stores an image and emits its id, splice the span at the editor caret. Collected only while the editor
+    // is there: an id that comes before it (the note still loading) waits in the VM instead of being dropped.
+    LaunchedEffect(insertedImageIds, actions) {
+        val ready = actions ?: return@LaunchedEffect
+        insertedImageIds.collect { imageId -> ready.insertImage(imageId) }
     }
 
     // Launch Drive consent prompts: a recipient's first image download (or the owner's first upload)
@@ -417,6 +420,7 @@ fun NoteEditorScreen(
                     TagChipsExpandable(
                         expanded = true,
                         tags = state.tags,
+                        editable = state.canEditContent, // tags are content, like the pin
                         onRemoveTag = onRemoveTag,
                         onAddTagClick = { actions?.dismissTextMenu(); tagPickerVisible = true },
                         modifier = Modifier
@@ -598,13 +602,8 @@ fun NoteEditorScreen(
         if (shareError != null) {
             AlertDialog(
                 onDismissRequest = onClearShareError,
-                title = { Text(stringResource(R.string.share_failed_title)) },
-                text = {
-                    Text(
-                        shareError.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.share_failed_message),
-                    )
-                },
+                title = { Text(stringResource(shareError.titleRes())) },
+                text = { Text(stringResource(R.string.share_failed_message)) },
                 confirmButton = {
                     TextButton(onClick = onClearShareError) {
                         Text(stringResource(R.string.share_failed_ok))
@@ -612,7 +611,31 @@ fun NoteEditorScreen(
                 },
             )
         }
+
+        // The note left this device while open: nothing more is saved, the screen closes. Down at the first tap: a second
+        // one during the exit animation would pop the screen below too.
+        var goneClosed by remember { mutableStateOf(false) }
+        if (state.noteGone && !goneClosed) {
+            val close = { goneClosed = true; onBack() }
+            AlertDialog(
+                onDismissRequest = close,
+                title = { Text(stringResource(R.string.editor_note_gone_title)) },
+                text = { Text(stringResource(R.string.editor_note_gone_message)) },
+                confirmButton = {
+                    TextButton(onClick = close) { Text(stringResource(R.string.share_failed_ok)) }
+                },
+            )
+        }
     }
+}
+
+@StringRes
+private fun ShareError.titleRes(): Int = when (this) {
+    ShareError.Share -> R.string.share_failed_title
+    ShareError.ChangeRole -> R.string.share_failed_role_title
+    ShareError.RemoveMember -> R.string.share_failed_remove_title
+    ShareError.Leave -> R.string.share_failed_leave_title
+    ShareError.Unshare -> R.string.share_failed_unshare_title
 }
 
 /** [this] whose bar actions also call [close] (the ⋯ sheet closes on any button of the bar but ⋯; the editor's text menu goes down). */
