@@ -139,6 +139,27 @@ class NoteMarkdownTest {
         check(" ".repeat(40) + "- a", doc(item(ListType.Bullet, 4, "a")), " ".repeat(16) + "- a")
     }
 
+    @Test fun `an item deeper than the item above is its child`() {
+        check(
+            "- a\n  - b\n    - c\n  - d",
+            doc(item(ListType.Bullet, 0, "a"), item(ListType.Bullet, 1, "b"), item(ListType.Bullet, 2, "c"), item(ListType.Bullet, 1, "d")),
+            "- a\n    - b\n        - c\n    - d",
+        )
+        check(
+            "1. a\n   1. b\n      1. c\n2. d",
+            doc(item(ListType.Number, 0, "a"), item(ListType.Number, 1, "b"), item(ListType.Number, 2, "c"), item(ListType.Number, 0, "d")),
+            "1. a\n    1. b\n        1. c\n2. d",
+        )
+    }
+
+    @Test fun `every written sequence of levels reads back as is`() {
+        fun seqs(n: Int): List<List<Int>> = if (n == 0) listOf(emptyList()) else seqs(n - 1).flatMap { s -> (0..MAX_LEVEL).map { s + it } }
+        for (levels in (1..4).flatMap(::seqs)) {
+            val d = NoteDoc(levels.mapIndexed { k, l -> item(ListType.entries[k % 4], l, "x$k") })
+            assertEquals(d, parse(ser(d)), ser(d))
+        }
+    }
+
     @Test fun `nested checklist item keeps its marker`() =
         check("    - [x] a", doc(item(ListType.Check, 1, "a", true)))
 
@@ -251,6 +272,36 @@ class NoteMarkdownTest {
     @Test fun `table cell pipe is escaped`() {
         val g = TableGrid(listOf("a|b"), listOf(listOf("x")))
         assertEquals(doc(NoteBlock.Table(g)), parse(ser(doc(NoteBlock.Table(g)))))
+    }
+
+    @Test fun `delimiter cells of one dash as the mac client writes them`() {
+        val g = TableGrid(listOf("Item", "Qty"), listOf(listOf("Milk", "2")))
+        check("|Item|Qty|\n|-|-|\n|Milk|2|", doc(NoteBlock.Table(g)), "| Item | Qty |\n|---|---|\n| Milk | 2 |")
+        for (sep in listOf("|:-:|---|", "|:-|-:|", "| - | :-: |")) assertEquals(doc(NoteBlock.Table(g)), parse("|Item|Qty|\n$sep\n|Milk|2|"), sep)
+    }
+
+    @Test fun `a dash line under a pipe line that is no delimiter row stays what it is`() {
+        assertEquals(doc(body("| a |"), NoteBlock.Divider), parse("| a |\n---"))
+        assertEquals(doc(body("| a | b |"), body("|-|")), parse("| a | b |\n|-|"))
+    }
+
+    @Test fun `a row wider than the header keeps its cells`() {
+        val g = TableGrid(listOf("A", "B", ""), listOf(listOf("1", "2", "3"), listOf("4", "", "")))
+        check("| A | B |\n|---|---|\n| 1 | 2 | 3 |\n| 4 |", doc(NoteBlock.Table(g)), "| A | B |  |\n|---|---|---|\n| 1 | 2 | 3 |\n| 4 |  |  |")
+        assertEquals(doc(NoteBlock.Table(g)), parse("<!-- tessera:cols=140,80 -->\n| A | B |\n|---|---|\n| 1 | 2 | 3 |\n| 4 |"))
+    }
+
+    @Test fun `table sizes that are not numbers do not stop the note from opening`() =
+        assertEquals(doc(NoteBlock.Table(TableGrid(listOf("A"), emptyList()))), parse("<!-- tessera:cols=NaN -->\n| A |\n|---|"))
+
+    @Test fun `crlf and a lone cr break lines`() {
+        val expected = doc(
+            text(ParagraphKind.Mono, "val x = 1"), text(ParagraphKind.Title, "Title"), item(ListType.Bullet, 0, "item"),
+            NoteBlock.Image("tessera-img://a-1"), NoteBlock.Table(grid), body(""),
+        )
+        val lf = "```\nval x = 1\n```\n# Title\n- item\n![](tessera-img://a-1)\n| A | B |\n|---|---|\n| 1 | 2 |\n"
+        assertEquals(expected, parse(lf.replace("\n", "\r\n")))
+        assertEquals(expected, parse(lf.replace("\n", "\r")))
     }
 
     // ---- block escaping §5.3 ----

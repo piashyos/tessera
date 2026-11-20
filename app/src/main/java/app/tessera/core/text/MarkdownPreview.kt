@@ -1,13 +1,18 @@
 package app.tessera.core.text
 
+import app.tessera.core.text.markdownblocks.TESSERA_META
+import app.tessera.core.text.notedoc.DIVIDER
+
 private val BLOCK_PREFIX = Regex("""^\s*(?:#{1,6}\s+|[-*]\s+\[[ xX]?]\s+|[-*+]\s+|>\s+|\d+\.\s+)""")
 // Non-greedy with non-space boundaries: content may contain lone markers ("**220 000 * 0.2**"),
 // but "2 * 2 * 2" must not be treated as emphasis (openers/closers can't touch whitespace).
 private val INLINE_BOLD = Regex("""\*\*(?=\S)(.+?)(?<=\S)\*\*""")
 private val INLINE_ITALIC = Regex("""(?<!\*)\*(?=[^\s*])([^*]+?)(?<=\S)\*(?!\*)""")
-private val INLINE_STRIKE = Regex("""~~(?=\S)(.+?)(?<=\S)~~""")
+// One or two tildes (GFM; the mac client writes `~x~`), the closing run as long as the opening one.
+private val INLINE_STRIKE = Regex("""(?<!~)(~~?)(?=[^\s~])(.+?)(?<=[^\s~])\1(?!~)""")
 private val INLINE_CODE = Regex("""`([^`]+)`""")
-private val HTML_TAG = Regex("""<[^>]+>""")
+// Only the tags of the note dialect: any other `<…>` is text in the editor too ("List<String>", "a < b and c > d").
+private val DIALECT_TAG = Regex("""</?[ubis]>""")
 private val WHITESPACE = Regex("""\s+""")
 // `\` before ASCII punctuation is a Markdown escape (notedoc dialect). Escaped characters are swapped for
 // private-use code points while the emphasis/tag regexes run, so `\*x\*` is not mistaken for italic.
@@ -19,9 +24,10 @@ private val IMAGE_REF_LINE = Regex("""^!\[[^\]]*]\(tessera-img://[^)]*\)$""")
 /**
  * Produces a single-line, marker-free preview of canonical Markdown for note-card display.
  * Picks the first non-blank line, strips supported block prefixes (#, ##, -, - [ ], - [x], 1.),
- * unwraps inline emphasis (**bold**, *italic*, ~~strike~~, `code`), removes any HTML tags (in case a
- * note round-tripped through Aztec and kept stray markup), and collapses internal whitespace.
- * Image-ref lines (`![](tessera-img://…)`) are dropped entirely. Returns "" for genuinely
+ * unwraps inline emphasis (**bold**, *italic*, ~~strike~~, `code`), removes the dialect's own tags
+ * (`<u>` `<b>` `<i>` `<s>`), and collapses internal whitespace. A block marker without text (`# `, `- [ ] `)
+ * and divider lines show nothing and are skipped, as are the table sizing comment and
+ * image-ref lines (`![](tessera-img://…)`). Returns "" for genuinely
  * empty/blank input; if the only content was image refs, returns "📷" so image-only notes still
  * show something on the card.
  */
@@ -43,8 +49,10 @@ private fun previewLines(markdown: String): Sequence<String> = sequence {
     for (raw in markdown.lineSequence()) {
         val line = raw.trim()
         if (line.startsWith("```")) { inFence = !inFence; continue }
-        if (line.isEmpty() || isTableSeparatorRow(line) || IMAGE_REF_LINE.matches(line)) continue
-        val text = sanitizePreviewLine(stripTableMarkup(line), unescape = !inFence)
+        if (line.isEmpty() || isTableSeparatorRow(line) || IMAGE_REF_LINE.matches(line) || TESSERA_META.matches(line)) continue
+        if (!inFence && DIVIDER.matches(raw)) continue
+        // the block marker is matched before the trailing blanks go: `# ` is an empty heading, a bare `#` is text
+        val text = sanitizePreviewLine(stripTableMarkup(raw.trimStart()), unescape = !inFence)
         if (text.isNotEmpty()) yield(text)
     }
 }
@@ -80,9 +88,9 @@ private fun sanitizePreviewLine(line: String, unescape: Boolean): String =
         }
         .replace(INLINE_BOLD) { it.groupValues[1] }
         .replace(INLINE_ITALIC) { it.groupValues[1] }
-        .replace(INLINE_STRIKE) { it.groupValues[1] }
+        .replace(INLINE_STRIKE) { it.groupValues[2] }
         .replace(INLINE_CODE) { it.groupValues[1] }
-        .replace(HTML_TAG, "")
+        .replace(DIALECT_TAG, "")
         .replace(WHITESPACE, " ")
         .trim()
         .map { if (it.code in ESCAPED_BASE + 33..ESCAPED_BASE + 126) (it.code - ESCAPED_BASE).toChar() else it }

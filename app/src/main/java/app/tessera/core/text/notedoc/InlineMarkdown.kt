@@ -1,7 +1,7 @@
 package app.tessera.core.text.notedoc
 
-// Inline half of the dialect (spec §5.3): CommonMark delimiter runs for `*` / `**` / `~~`, code spans,
-// the tags we write ourselves (<u> <b> <i> <s>) and `\` escapes. Everything else is literal.
+// Inline half of the dialect (spec §5.3): CommonMark delimiter runs for `*` / `**` / `~` / `~~` (GFM: one or two tildes,
+// the mac client writes `~x~`), code spans, the tags we write ourselves (<u> <b> <i> <s>) and `\` escapes. Everything else is literal.
 
 private const val ASCII_PUNCT = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
 
@@ -18,6 +18,12 @@ private fun isPunct(c: Char): Boolean {
         else -> false
     }
 }
+
+/** CommonMark left-flanking: a delimiter run between [prev] and [next] can open. */
+private fun canOpen(prev: Char, next: Char) = !isWs(next) && (!isPunct(next) || isWs(prev) || isPunct(prev))
+
+/** CommonMark right-flanking: a delimiter run between [prev] and [next] can close. */
+private fun canClose(prev: Char, next: Char) = !isWs(prev) && (!isPunct(prev) || isWs(next) || isPunct(next))
 
 // ---- reading ----
 
@@ -86,15 +92,13 @@ private fun tokenize(s: String): List<Node> {
             c == '*' || c == '~' -> {
                 var j = i
                 while (j < s.length && s[j] == c) j++
-                if (c == '~' && j - i != 2) {
+                if (c == '~' && j - i > 2) {
                     lit.append(s, i, j)
                 } else {
                     flush()
                     val prev = if (i == 0) ' ' else s[i - 1]
                     val next = if (j == s.length) ' ' else s[j]
-                    val left = !isWs(next) && (!isPunct(next) || isWs(prev) || isPunct(prev))
-                    val right = !isWs(prev) && (!isPunct(prev) || isWs(next) || isPunct(next))
-                    nodes += Delim(c, j - i, left, right)
+                    nodes += Delim(c, j - i, canOpen(prev, next), canClose(prev, next))
                 }
                 i = j
             }
@@ -109,7 +113,7 @@ private fun tokenize(s: String): List<Node> {
     return nodes
 }
 
-/** CommonMark "process emphasis", restricted to `*` and `~~`. */
+/** CommonMark "process emphasis", restricted to `*` and `~`; a tilde run closes only a run of its own length (GFM). */
 private fun pairDelimiters(delims: List<Delim>): List<Match> {
     val matches = ArrayList<Match>()
     var ci = 0
@@ -119,7 +123,7 @@ private fun pairDelimiters(delims: List<Delim>): List<Match> {
         var oi = ci - 1
         while (oi >= 0) {
             val o = delims[oi]
-            if (!o.dead && o.ch == c.ch && o.canOpen && o.remaining > 0 && !oddMatch(o, c)) break
+            if (!o.dead && o.ch == c.ch && o.canOpen && o.remaining > 0 && !oddMatch(o, c) && (c.ch != '~' || o.len == c.len)) break
             oi--
         }
         if (oi < 0) {
@@ -128,7 +132,7 @@ private fun pairDelimiters(delims: List<Delim>): List<Match> {
             continue
         }
         val o = delims[oi]
-        val use = if (c.ch == '~' || (o.remaining >= 2 && c.remaining >= 2)) 2 else 1
+        val use = if (c.ch == '~') c.len else if (o.remaining >= 2 && c.remaining >= 2) 2 else 1
         o.consumedAsOpener += use
         c.consumedAsCloser += use
         matches += Match(o, c, if (c.ch == '~') Mark.Strike else if (use == 2) Mark.Bold else Mark.Italic)
@@ -207,7 +211,11 @@ private fun mergeAdjacentPairs(s: String, d: String): String {
     return sb.append(s, pos, s.length).toString()
 }
 
-/** `**bold **text` -> `**bold** text`: blanks on the inner side of exactly one end of a pair move outside. */
+/**
+ * `**bold **text` -> `**bold** text`: blanks on the inner side of exactly one end of a pair move outside.
+ * A pair with no blank inner edge is taken as it is, and the blanks move only if the moved runs can open and close:
+ * the gap between a closer and the next opener (`**a**, **b**`) is no pair.
+ */
 private fun moveInnerBlanks(s: String, d: String): String {
     val len = d.length
     val runs = runsOf(s, d[0]).filter { it.len == len }
@@ -220,8 +228,13 @@ private fun moveInnerBlanks(s: String, d: String): String {
         val inner = s.substring(o.end, c.start)
         val lead = inner.takeWhile(::isWs)
         val trail = inner.takeLastWhile(::isWs)
-        if (lead.length < inner.length && (lead.isEmpty() != trail.isEmpty())) {
-            sb.append(s, pos, o.start).append(lead).append(d).append(inner.substring(lead.length, inner.length - trail.length)).append(d).append(trail)
+        if (lead.length == inner.length) { k++; continue }
+        if (lead.isEmpty() && trail.isEmpty()) { k += 2; continue }
+        val core = inner.substring(lead.length, inner.length - trail.length)
+        val before = lead.lastOrNull() ?: s.getOrElse(o.start - 1) { ' ' }
+        val after = trail.firstOrNull() ?: s.getOrElse(c.end) { ' ' }
+        if (lead.isEmpty() != trail.isEmpty() && canOpen(before, core.first()) && canClose(core.last(), after)) {
+            sb.append(s, pos, o.start).append(lead).append(d).append(core).append(d).append(trail)
             pos = c.end
             k += 2
         } else {

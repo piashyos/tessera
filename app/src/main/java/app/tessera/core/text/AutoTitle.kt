@@ -8,8 +8,9 @@ private const val MAX_TITLE_CHARS = 120
  *
  * Delegates all markup stripping to [markdownToPreviewPlainText] so titles and card
  * previews sanitize identically: block prefixes (headings, bullets, checklists, ordered
- * lists, quotes), inline emphasis/code, HTML tags and comments (incl. the tessera table
- * sizing comment), table pipe markup, and code-fence lines.
+ * lists, quotes; a marker without text and a divider are no title), inline emphasis/code,
+ * the dialect's tags (`<u>` `<b>` `<i>` `<s>`), the tessera table sizing comment, table pipe
+ * markup, and code-fence lines.
  */
 fun deriveTitleFromContent(content: String): String =
     markdownToPreviewPlainText(content).take(MAX_TITLE_CHARS)

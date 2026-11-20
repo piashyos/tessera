@@ -13,7 +13,10 @@ import kotlin.math.roundToInt
 //   |---|---|
 //   | 1 | 2 |
 internal val TESSERA_META = Regex("""^\s*<!--\s*tessera:(.*?)\s*-->\s*$""")
-internal val SEPARATOR = Regex("""^\s*\|?\s*:?-{3,}:?""")
+internal val SEPARATOR = Regex("""^\s*\|?\s*:?-+:?""")
+
+/** A size is a finite positive number of dp: NaN or infinity can't be rounded back to text, zero or less hides the cell. */
+private fun isSize(v: Float) = v.isFinite() && v > 0f
 
 /** Parse the `cols=...;rows=...` payload and attach it to [grid] if the sizes are valid. */
 internal fun applyMeta(grid: TableGrid, payload: String): TableGrid {
@@ -23,7 +26,7 @@ internal fun applyMeta(grid: TableGrid, payload: String): TableGrid {
         val (key, value) = part.split('=', limit = 2).let {
             if (it.size == 2) it[0].trim() to it[1].trim() else return@forEach
         }
-        val nums = value.split(',').mapNotNull { it.trim().toFloatOrNull() }
+        val nums = value.split(',').mapNotNull { it.trim().toFloatOrNull()?.takeIf(::isSize) }
         when (key) {
             "cols" -> if (nums.size == grid.columnCount) cols = nums
             "rows" -> if (nums.size == grid.rowCount + 1) heights = nums
@@ -33,11 +36,11 @@ internal fun applyMeta(grid: TableGrid, payload: String): TableGrid {
     else grid.copy(colWidths = cols, rowHeights = heights)
 }
 
-/** Build the `<!-- tessera:... -->` comment for [grid], or null if it has no custom sizing. */
+/** Build the `<!-- tessera:... -->` comment for [grid], or null if it has no custom sizing. A list holding a non-size is left out. */
 internal fun metaComment(grid: TableGrid): String? {
     val parts = mutableListOf<String>()
-    grid.colWidths?.let { parts.add("cols=" + it.joinToString(",") { w -> w.roundToInt().toString() }) }
-    grid.rowHeights?.let { parts.add("rows=" + it.joinToString(",") { h -> h.roundToInt().toString() }) }
+    grid.colWidths?.takeIf { it.all(::isSize) }?.let { parts.add("cols=" + it.joinToString(",") { w -> w.roundToInt().toString() }) }
+    grid.rowHeights?.takeIf { it.all(::isSize) }?.let { parts.add("rows=" + it.joinToString(",") { h -> h.roundToInt().toString() }) }
     if (parts.isEmpty()) return null
     return "<!-- tessera:" + parts.joinToString(";") + " -->"
 }

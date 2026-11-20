@@ -15,12 +15,14 @@ import app.tessera.core.text.markdownblocks.serializeGfmTable
 object NoteMarkdown {
 
     fun parse(md: String): NoteDoc {
-        val lines = md.split("\n")
+        val lines = md.lines() // CRLF and a lone CR break lines too (shared text)
         val out = ArrayList<NoteBlock>()
+        val nesting = Nesting()
         var i = 0
         while (i < lines.size) {
             val fence = fenceLength(lines[i])
             if (fence > 0) {
+                nesting.reset()
                 i++
                 while (i < lines.size && !closesFence(lines[i], fence)) out += NoteBlock.Text(ParagraphKind.Mono, Inline(lines[i++]))
                 i++ // the closing fence; an unclosed fence runs to the end
@@ -28,11 +30,13 @@ object NoteMarkdown {
             }
             val table = readTable(lines, i)
             if (table != null) {
+                nesting.reset()
                 out += table.first
                 i = table.second
                 continue
             }
-            out += readLine(lines[i++])
+            out += nesting.place(readLine(lines[i]), lines[i])
+            i++
         }
         return normalize(NoteDoc(out))
     }
@@ -106,7 +110,7 @@ internal fun readTable(lines: List<String>, i: Int): Pair<NoteBlock.Table, Int>?
 internal fun tableLines(grid: TableGrid): List<String> =
     listOfNotNull(metaComment(grid)) + serializeGfmTable(grid).split("\n")
 
-private val DIVIDER = Regex("""^(?:-{3,}|\*{3,}|_{3,})[ \t]*$""")
+internal val DIVIDER = Regex("""^(?:-{3,}|\*{3,}|_{3,})[ \t]*$""")
 
 /** A line that is neither inside a fence nor part of a table. */
 private fun readLine(line: String): NoteBlock {
@@ -125,11 +129,18 @@ private fun readLine(line: String): NoteBlock {
 
 private fun text(kind: ParagraphKind, s: String) = NoteBlock.Text(kind, parseInline(s))
 
+/** Width of the leading blanks, a tab counts four. */
+private fun indentWidth(line: String): Int {
+    var width = 0
+    for (c in line) width += if (c == ' ') 1 else if (c == '\t') 4 else break
+    return width
+}
+
+/** Level of a lone item: four columns a level, rounded up. [Nesting] puts it among the items above it. */
 private fun readListItem(line: String): NoteBlock? {
     var i = 0
-    var width = 0
-    while (i < line.length && (line[i] == ' ' || line[i] == '\t')) { width += if (line[i] == '\t') 4 else 1; i++ }
-    val level = minOf((width + 3) / 4, MAX_LEVEL)
+    while (i < line.length && (line[i] == ' ' || line[i] == '\t')) i++
+    val level = minOf((indentWidth(line) + 3) / 4, MAX_LEVEL)
     if (i >= line.length) return null
     val c = line[i]
     if (c == '-' || c == '*' || c == '+') {
@@ -148,6 +159,36 @@ private fun readListItem(line: String): NoteBlock? {
         return text(ParagraphKind.ListItem(ListType.Number, level), line.substring(d + 2))
     }
     return null
+}
+
+/**
+ * List nesting by indentation (CommonMark-like): an item indented deeper than the item above it is its child, as deep as an
+ * open item is that item's sibling. A child is one level below its parent or the lone level of its indent if that is deeper,
+ * so the four spaces a level written here read back exactly, level jumps included.
+ */
+private class Nesting {
+    private val open = ArrayList<Pair<Int, Int>>() // indent to level of the items a next one may nest under
+
+    fun reset() = open.clear()
+
+    /** [block] read from [line], its level placed among the items above; any other block ends the list. */
+    fun place(block: NoteBlock, line: String): NoteBlock {
+        val kind = (block as? NoteBlock.Text)?.kind as? ParagraphKind.ListItem
+        if (kind == null) {
+            reset()
+            return block
+        }
+        val indent = indentWidth(line)
+        while (open.isNotEmpty() && open.last().first > indent) open.removeAt(open.lastIndex)
+        val parent = open.lastOrNull()
+        val level = when {
+            parent == null -> kind.level
+            parent.first == indent -> parent.second
+            else -> minOf(maxOf(parent.second + 1, kind.level), MAX_LEVEL)
+        }
+        if (parent?.first != indent) open += indent to level
+        return (block as NoteBlock.Text).copy(kind = kind.copy(level = level))
+    }
 }
 
 // ---- writing ----

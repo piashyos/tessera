@@ -50,4 +50,17 @@ class AutoTitleTest {
         val md = "<!-- tessera:cols=115,264;rows=44,44 -->\n| Task | Owner |\n| --- | --- |"
         assertEquals("Task Owner", deriveTitleFromContent(md))
     }
+
+    @Test fun `angle brackets that are not tags of the note stay in the title`() {
+        assertEquals("if a < b and c > d", deriveTitleFromContent("if a < b and c > d"))
+        assertEquals("List<String> vs Map<K, V>", deriveTitleFromContent("List<String> vs Map<K, V>"))
+    }
+
+    @Test fun `a block marker without text is not the title`() {
+        for (md in listOf("# \nHello", "- [ ] \nHello", "> \nHello", "1. \nHello", "---\nHello", "## \n\n- \nHello")) {
+            assertEquals(md, "Hello", deriveTitleFromContent(md))
+        }
+        // a bare `#` is body text in the editor, so it is the title
+        assertEquals("#", deriveTitleFromContent("#\nHello"))
+    }
 }

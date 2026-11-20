@@ -10,6 +10,7 @@ class InlineMarkdownTest {
     private fun p(s: String) = parseInline(s)
     private fun b(a: Int, e: Int) = Triple(a, e, Mark.Bold)
     private fun i(a: Int, e: Int) = Triple(a, e, Mark.Italic)
+    private fun s(a: Int, e: Int) = Triple(a, e, Mark.Strike)
 
     // ---- delimiter runs (CommonMark flanking, §5.3) ----
 
@@ -33,8 +34,12 @@ class InlineMarkdownTest {
         }
     }
 
-    @Test fun `tildes only in pairs of two`() {
-        for (s in listOf("~x~", "~~~x~~~", "a~~~b")) assertEquals(Inline(s), p(s), s)
+    @Test fun `one or two tildes strike, three or more and unpaired ones are literal`() {
+        assertEquals(inl("x", s(0, 1)), p("~x~"))
+        assertEquals(inl("done task", s(0, 4)), p("~done~ task"))
+        assertEquals(inl("xyz", s(1, 2)), p("x~y~z"))
+        assertEquals(inl("a~b", s(0, 3)), p("~~a~b~~"))
+        for (s in listOf("~~~x~~~", "a~~~b", "~5 min", "a ~ b", "x~y", "~~a~", "~a~~", "~/a and ~/b")) assertEquals(Inline(s), p(s), s)
     }
 
     @Test fun `underscores are literal`() {
@@ -149,6 +154,14 @@ class InlineMarkdownTest {
         assertEquals("**a** b", ser(inl("a b", b(0, 2))))
     }
 
+    @Test fun `bold words around punctuation keep the delimiters`() =
+        assertEquals("**a**, **b**", ser(inl("a, b", b(0, 1), b(3, 4))))
+
+    @Test fun `literal single tildes that would pair are escaped and lone ones are not`() {
+        assertEquals("x\\~y z\\~w", ser(Inline("x~y z~w")))
+        assertEquals("~5 min", ser(Inline("~5 min")))
+    }
+
     @Test fun `accept callback may reject the primary form`() {
         val md = serializeInline(inl("a", b(0, 1))) { !it.contains("**") }
         assertEquals("<b>a</b>", md)
@@ -163,6 +176,20 @@ class InlineMarkdownTest {
         assertEquals(inl("a b", i(0, 1)), p("*a *b"))
         assertEquals(inl(" foo bar", b(1, 8)), p("** foo bar**"))
         assertEquals(inl("a  foo bar", i(3, 10)), p("a * foo bar*"))
+    }
+
+    @Test fun `a closer and the next opener are not a padded pair`() {
+        assertEquals(inl("a, b", b(0, 1), b(3, 4)), p("**a**, **b**"))
+        assertEquals(inl("Pros: fast, Cons: slow", b(0, 4), b(12, 16)), p("**Pros**: fast, **Cons**: slow"))
+        assertEquals(inl("a (b)", b(0, 1), b(3, 4)), p("**a** (**b**)"))
+        assertEquals(inl("a, b", i(0, 1), i(3, 4)), p("*a*, *b*"))
+        assertEquals(inl("a, b", s(0, 1), s(3, 4)), p("~~a~~, ~~b~~"))
+        assertEquals(inl("ab c", b(0, 1), b(3, 4)), p("**a**b **c**"))
+        assertEquals(inl("a, bold text", b(0, 1), b(3, 7)), p("**a**, **bold **text"))
+    }
+
+    @Test fun `blanks do not move between runs that make no pair`() {
+        for (s in listOf("a**, **b", "a*, *b", "a~~, ~~b")) assertEquals(Inline(s), p(s), s)
     }
 
     @Test fun `adjacent pairs of one kind merge`() {

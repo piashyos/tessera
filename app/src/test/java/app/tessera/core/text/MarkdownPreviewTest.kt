@@ -61,6 +61,30 @@ class MarkdownPreviewTest {
     }
 
     @Test
+    fun `only the tags of the note dialect are stripped`() {
+        assertEquals("u b i s", markdownToPreviewPlainText("<u>u</u> <b>b</b> <i>i</i> <s>s</s>"))
+        assertEquals("if a < b and c > d", markdownToPreviewPlainText("if a < b and c > d"))
+        assertEquals("List<String> vs Map<K, V>", markdownToPreviewPlainText("List<String> vs Map<K, V>"))
+        assertEquals("<strong>x</strong> <br>", markdownToPreviewPlainText("<strong>x</strong> <br>"))
+    }
+
+    @Test
+    fun `block markers without text are skipped by title and body previews`() {
+        val md = "# \n---\n- [ ] \nHello\n> \n***\n1. \n- \nworld"
+        assertEquals("Hello", markdownToPreviewPlainText(md))
+        assertEquals("world", markdownBodyPreviewPlainText(md))
+        assertEquals("#", markdownToPreviewPlainText("#\nHello"))
+        assertEquals("---", markdownToPreviewPlainText("```\n---\n```"))
+    }
+
+    @Test
+    fun `single tilde strikethrough is stripped`() {
+        assertEquals("done task", markdownToPreviewPlainText("~done~ task"))
+        assertEquals("~5 min, ~/a and ~/b", markdownToPreviewPlainText("~5 min, ~/a and ~/b"))
+        assertEquals("~~~x~~~", markdownToPreviewPlainText("~~~x~~~"))
+    }
+
+    @Test
     fun `first non-blank line wins, leading blanks skipped`() {
         val md = "\n\n# First heading\nignored second line"
         assertEquals("First heading", markdownToPreviewPlainText(md))
