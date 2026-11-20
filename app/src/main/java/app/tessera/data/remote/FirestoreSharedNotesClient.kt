@@ -68,6 +68,10 @@ class FirestoreSharedNotesClient @Inject constructor(
 
     override suspend fun leaveNote(noteId: String, myUid: String) = removeMember(noteId, myUid)
 
+    override suspend fun deleteNote(noteId: String) {
+        sharedNotes.document(noteId).delete().await()
+    }
+
     override suspend fun pushSharedNote(note: RemoteSharedNote) {
         // Content fields only — membership is mutated through the dedicated operations and must
         // never be overwritten by an editing device's stale local mirror.

@@ -291,6 +291,21 @@ describe('sharedNotes delete', () => {
     await seedNote();
     await assertFails(deleteDoc(noteRef(VIEWER)));
   });
+
+  test('owner can delete the note for all', async () => {
+    await seedNote();
+    await assertSucceeds(deleteDoc(noteRef(OWNER)));
+  });
+
+  test('editor cannot delete the note', async () => {
+    await seedNote();
+    await assertFails(deleteDoc(noteRef(EDITOR)));
+  });
+
+  // The client then drops its local copy anyway (SyncRepositoryImpl.permanentlyDelete).
+  test('deleting a note that is already gone is denied', async () => {
+    await assertFails(deleteDoc(noteRef(OWNER)));
+  });
 });
 
 describe('users/{uid}/tags appearance', () => {

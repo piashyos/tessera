@@ -20,6 +20,7 @@ import app.tessera.data.remote.RemoteNotesDataSource
 import app.tessera.data.remote.RemoteShareMember
 import app.tessera.data.remote.RemoteSharedNote
 import app.tessera.data.remote.RemoteSharedNotesDataSource
+import app.tessera.domain.model.NoteId
 import app.tessera.domain.model.UserId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -909,6 +910,82 @@ class SyncRepositoryImplTest {
             assertEquals(ImageStatus.UPLOADED, images.byId("uploaded")?.status)
             assertEquals(ImageStatus.LOCAL_ONLY, images.byId("localonly")?.status)
         }
+
+    @Test
+    fun `a private note deleted from the trash does not come back on the next sync`() =
+        runTest {
+            val noteDao = SyncFakeNoteDao()
+            val remote = FakeRemoteNotesDataSource()
+            val repo = create(noteDao = noteDao, remote = remote)
+            noteDao.upsert(entity("p1", updatedAt = 50L, deletedAt = 50L, syncedAt = 60L))
+            remote.store(RemoteNote(id = "p1", title = "t", content = "c", updatedAt = 50L, deletedAt = 50L))
+
+            repo.permanentlyDelete(uid, listOf(NoteId("p1")))
+            repo.syncNow(uid)
+
+            assertNull(noteDao.getById("p1"))
+        }
+
+    @Test
+    fun `an owner's shared note deleted from the trash does not come back on the next sync`() =
+        runTest {
+            val noteDao = SyncFakeNoteDao()
+            val remoteShared = FakeRemoteSharedNotesDataSource()
+            val repo = create(noteDao = noteDao, remoteShared = remoteShared)
+            noteDao.upsert(
+                entity("s1", updatedAt = 50L, deletedAt = 50L, syncedAt = 60L)
+                    .copy(shareState = NoteEntity.SHARE_STATE_SHARED, myRole = "OWNER"),
+            )
+            remoteShared.store(sharedRemote("s1", updatedAt = 50L, deletedAt = 50L, myRole = "OWNER"))
+
+            repo.permanentlyDelete(uid, listOf(NoteId("s1")))
+            repo.syncNow(uid)
+
+            assertNull(noteDao.getById("s1"))
+        }
+
+    @Test
+    fun `an editor deleting a shared note from the trash leaves it, the note stays for the others`() =
+        runTest {
+            // An editor's trash tombstone never reached the cloud (delete-for-all is manager-only).
+            val noteDao = SyncFakeNoteDao()
+            val remoteShared = FakeRemoteSharedNotesDataSource()
+            val repo = create(noteDao = noteDao, remoteShared = remoteShared)
+            noteDao.upsert(
+                entity("s1", updatedAt = 50L, deletedAt = 50L, syncedAt = null)
+                    .copy(shareState = NoteEntity.SHARE_STATE_SHARED, myRole = "EDITOR"),
+            )
+            val owner = RemoteShareMember(role = "OWNER", displayName = "o", email = "o@x.io", joinedAt = 1L)
+            remoteShared.store(sharedRemote("s1", updatedAt = 40L, extraMembers = mapOf("owner-x" to owner)))
+
+            repo.permanentlyDelete(uid, listOf(NoteId("s1")))
+            repo.syncNow(uid)
+
+            assertNull(noteDao.getById("s1"))
+            assertEquals(1, remoteShared.fetchAll("owner-x").size)
+        }
+
+    @Test
+    fun `a shared note already deleted in the cloud still leaves the trash, with the rest of the batch`() =
+        runTest {
+            // Another member (or the owner's other device) deleted the document; the rules deny a second delete.
+            val noteDao = SyncFakeNoteDao()
+            val remote = FakeRemoteNotesDataSource()
+            val repo = create(noteDao = noteDao, remote = remote)
+            noteDao.upsert(
+                entity("s1", updatedAt = 50L, deletedAt = 50L, syncedAt = 60L)
+                    .copy(shareState = NoteEntity.SHARE_STATE_SHARED, myRole = "OWNER"),
+            )
+            noteDao.upsert(entity("p1", updatedAt = 50L, deletedAt = 50L, syncedAt = 60L))
+            remote.store(RemoteNote(id = "p1", updatedAt = 50L, deletedAt = 50L))
+
+            val result = repo.permanentlyDelete(uid, listOf(NoteId("s1"), NoteId("p1")))
+            repo.syncNow(uid)
+
+            assertTrue(result.isSuccess)
+            assertNull(noteDao.getById("s1"))
+            assertNull(noteDao.getById("p1"))
+        }
 }
 
 private class SyncTestClock(
@@ -1284,7 +1361,16 @@ private class FakeRemoteSharedNotesDataSource : RemoteSharedNotesDataSource {
     override suspend fun addMember(noteId: String, uid: String, member: RemoteShareMember) = Unit
     override suspend fun updateRole(noteId: String, uid: String, role: String) = Unit
     override suspend fun removeMember(noteId: String, uid: String) = Unit
-    override suspend fun leaveNote(noteId: String, myUid: String) = Unit
+
+    override suspend fun leaveNote(noteId: String, myUid: String) {
+        val note = notes[noteId] ?: return
+        notes[noteId] = note.copy(members = note.members - myUid, memberIds = note.memberIds - myUid)
+    }
+
+    override suspend fun deleteNote(noteId: String) {
+        // Mirrors firestore.rules: deleting a document that is already gone is denied.
+        checkNotNull(notes.remove(noteId)) { "permission denied: $noteId is gone" }
+    }
 
     override suspend fun pushSharedNote(note: RemoteSharedNote) {
         pushed[note.id] = note

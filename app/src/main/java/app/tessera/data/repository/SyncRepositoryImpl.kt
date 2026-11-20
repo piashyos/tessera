@@ -118,8 +118,27 @@ class SyncRepositoryImpl @Inject constructor(
         runCatching {
             if (ids.isEmpty()) return@runCatching
             val raw = ids.map { it.value }
+            val shared = raw.mapNotNull { noteDao.getById(it) }
+                .filter { it.shareState == NoteEntity.SHARE_STATE_SHARED }
             // Remove the cloud docs first so the live snapshot / next pull can't resurrect them.
             remote.deleteByIds(uid.value, raw)
+            // A shared note lives in `sharedNotes`: a manager/owner deletes it for everyone, anyone else
+            // may only leave it (firestore.rules) — either way it drops out of this user's next pull.
+            shared.forEach { note ->
+                try {
+                    if (ShareRole.fromWire(note.myRole).canDeleteForAll) {
+                        remoteShared.deleteNote(note.id)
+                    } else {
+                        remoteShared.leaveNote(note.id, uid.value)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Rules deny a delete of a document that is already gone (another member or device
+                    // deleted it): nothing is left to resurrect it, so the local copy still goes.
+                    Log.w(TAG, "Shared delete rejected for ${note.id}; dropping the local copy", e)
+                }
+            }
             raw.forEach { id ->
                 tagDao.clearTagsForNote(id)
                 noteDao.hardDelete(id)

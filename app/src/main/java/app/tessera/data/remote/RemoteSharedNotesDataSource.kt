@@ -34,6 +34,9 @@ interface RemoteSharedNotesDataSource {
     /** A member removing themselves — same wire effect as [removeMember], distinct intent. */
     suspend fun leaveNote(noteId: String, myUid: String)
 
+    /** Deletes the shared document for every member (owner/manager only — `firestore.rules`). */
+    suspend fun deleteNote(noteId: String)
+
     /** Updates only the content fields of an existing shared note; never touches membership. */
     suspend fun pushSharedNote(note: RemoteSharedNote)
 

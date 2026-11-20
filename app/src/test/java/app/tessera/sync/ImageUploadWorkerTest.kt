@@ -369,6 +369,7 @@ class ImageUploadWorkerTest {
         override suspend fun updateRole(noteId: String, uid: String, role: String) = Unit
         override suspend fun removeMember(noteId: String, uid: String) = Unit
         override suspend fun leaveNote(noteId: String, myUid: String) = Unit
+        override suspend fun deleteNote(noteId: String) = Unit
         override suspend fun pushSharedNote(note: RemoteSharedNote) = Unit
         override suspend fun fetchAll(uid: String): List<RemoteSharedNote> = emptyList()
         override fun observeSharedNotes(uid: String): Flow<List<RemoteSharedNote>> = emptyFlow()

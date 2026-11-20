@@ -247,6 +247,8 @@ private class FakeRemoteShared : RemoteSharedNotesDataSource {
         leftUid = myUid
     }
 
+    override suspend fun deleteNote(noteId: String) {}
+
     override suspend fun pushSharedNote(note: RemoteSharedNote) {}
 
     override suspend fun fetchAll(uid: String): List<RemoteSharedNote> = emptyList()

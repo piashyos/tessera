@@ -116,6 +116,11 @@ class InMemorySharedBackend {
 
         override suspend fun leaveNote(noteId: String, myUid: String) = removeMember(noteId, myUid)
 
+        override suspend fun deleteNote(noteId: String) {
+            sharedNotes.remove(noteId)
+            emitShared()
+        }
+
         override suspend fun pushSharedNote(note: RemoteSharedNote) {
             // Content fields only; membership/ownerId preserved (mirrors the real client).
             val existing = sharedNotes[note.id] ?: return
