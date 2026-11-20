@@ -3,6 +3,7 @@ package app.tessera.data.remote
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.ktx.toObject
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,7 +34,9 @@ class FirestoreNotesClient @Inject constructor(
         if (notes.isEmpty()) return
         val collection = notesCollection(uid)
         val batch = firestore.batch()
-        notes.forEach { note -> batch.set(collection.document(note.id), note) }
+        // Merge, and without `images`: the manifest is written only per key (updateImageManifest), by
+        // every device. A whole-document set would erase the entries this device doesn't hold.
+        notes.forEach { note -> batch.set(collection.document(note.id), note.contentFields(), SetOptions.merge()) }
         batch.commit().await()
     }
 
@@ -95,3 +98,18 @@ class FirestoreNotesClient @Inject constructor(
         const val FIELD_IMAGES = "images"
     }
 }
+
+/** Every wire field of the note document except the `images` manifest. */
+internal fun RemoteNote.contentFields(): Map<String, Any?> =
+    mapOf(
+        "id" to id,
+        "title" to title,
+        "content" to content,
+        "tags" to tags,
+        "pinned" to pinned,
+        "createdAt" to createdAt,
+        "updatedAt" to updatedAt,
+        "deletedAt" to deletedAt,
+        "folderId" to folderId,
+        "archived" to archived,
+    )

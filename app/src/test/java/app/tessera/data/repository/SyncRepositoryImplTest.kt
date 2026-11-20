@@ -217,6 +217,85 @@ class SyncRepositoryImplTest {
         }
 
     @Test
+    fun `pull lands a manifest entry that arrives after its content edit`() =
+        runTest {
+            // Another device saves the content first and records the uploaded image later, without
+            // bumping updatedAt: the content is already here, the image still has to be.
+            val noteDao = SyncFakeNoteDao()
+            val remote = FakeRemoteNotesDataSource()
+            val images = SyncFakeNoteImageDao()
+            val repo = create(noteDao = noteDao, remote = remote, noteImageDao = images)
+            noteDao.upsert(entity("r1", content = "tessera-img://img-1", updatedAt = 10L, syncedAt = 5L))
+            remote.store(
+                RemoteNote(
+                    id = "r1",
+                    content = "tessera-img://img-1",
+                    updatedAt = 10L,
+                    images = mapOf(
+                        "img-1" to app.tessera.data.remote.RemoteImageRef(driveFileId = "drive-1", ownerUid = "owner-1"),
+                    ),
+                ),
+            )
+
+            repo.syncNow(uid)
+
+            assertEquals("drive-1", images.byId("img-1")?.driveFileId)
+        }
+
+    @Test
+    fun `sync puts back my uploaded image the cloud manifest lost, only while its content references it`() =
+        runTest {
+            val noteDao = SyncFakeNoteDao()
+            val remote = FakeRemoteNotesDataSource()
+            val images = SyncFakeNoteImageDao()
+            val repo = create(noteDao = noteDao, remote = remote, noteImageDao = images)
+            fun uploaded(imageId: String, ownerUid: String = "owner-1") =
+                NoteImageEntity(
+                    imageId = imageId,
+                    noteId = "r1",
+                    ownerUid = ownerUid,
+                    localPath = null,
+                    driveFileId = "drive-$imageId",
+                    status = ImageStatus.UPLOADED,
+                    width = 10,
+                    height = 20,
+                )
+            images.upsert(uploaded("lost"))
+            images.upsert(uploaded("kept"))
+            images.upsert(uploaded("removed")) // another device took it out of the content
+            images.upsert(uploaded("theirs", ownerUid = "someone-else"))
+            images.upsert(uploaded("pending").copy(driveFileId = null, status = ImageStatus.LOCAL_ONLY))
+            remote.store(
+                RemoteNote(
+                    id = "r1",
+                    content = "tessera-img://lost tessera-img://kept tessera-img://theirs tessera-img://pending",
+                    updatedAt = 10L,
+                    images = mapOf(
+                        "kept" to app.tessera.data.remote.RemoteImageRef(driveFileId = "drive-kept", ownerUid = "owner-1"),
+                    ),
+                ),
+            )
+
+            repo.syncNow(uid)
+
+            assertEquals(
+                listOf(
+                    Triple(
+                        "r1",
+                        "lost",
+                        app.tessera.data.remote.RemoteImageRef(
+                            driveFileId = "drive-lost",
+                            ownerUid = "owner-1",
+                            width = 10,
+                            height = 20,
+                        ),
+                    ),
+                ),
+                remote.manifestWrites,
+            )
+        }
+
+    @Test
     fun `merge keeps local when local is newer and overwrites when remote is newer`() =
         runTest {
             val noteDao = SyncFakeNoteDao()

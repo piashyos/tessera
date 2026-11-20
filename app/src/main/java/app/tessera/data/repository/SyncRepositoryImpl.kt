@@ -32,6 +32,7 @@ import app.tessera.domain.model.UserId
 import app.tessera.domain.model.canDeleteForAll
 import app.tessera.domain.model.canEditContent
 import app.tessera.domain.repository.SyncRepository
+import app.tessera.domain.usecase.TESSERA_IMAGE_SCHEME
 import app.tessera.sync.ImageWorkScheduler
 import app.tessera.sync.NoOpImageWorkScheduler
 import java.util.UUID
@@ -87,6 +88,7 @@ class SyncRepositoryImpl @Inject constructor(
             // Own runCatching: until the `users/{uid}/tags` rules are deployed this fails with
             // PERMISSION_DENIED, which must not stop the notes and folders that already synced.
             syncTagAppearances(uid)
+            republishLostImageRefs(uid, remoteNoteList)
             Log.d(TAG, "syncNow finished uid=${uid.value}")
         }
 
@@ -326,6 +328,9 @@ class SyncRepositoryImpl @Inject constructor(
                 // A note that is now shared lives in `sharedNotes`; the tombstone left behind in the
                 // owner's private subtree on share must not clobber the shared copy.
                 if (local != null && local.shareState == NoteEntity.SHARE_STATE_SHARED) continue
+                // Before the content check: a manifest entry lands after its content edit and doesn't
+                // bump updatedAt, so a snapshot carrying only the new entry is never "newer".
+                mergeImageManifest(remoteNote.id, remoteNote.images)
                 if (local != null && local.updatedAt >= remoteNote.updatedAt) continue
                 // The cloud copy is newer but this device holds an edit that never went out (made
                 // offline): keep it as its own note instead of silently replacing it.
@@ -339,7 +344,6 @@ class SyncRepositoryImpl @Inject constructor(
                 noteDao.upsert(mapper.toEntity(remoteNote, ownerId = uid.value, syncedAt = now))
                 replaceTags(remoteNote.id, remoteNote.tags)
                 replaceFolderAssignment(remoteNote.id, remoteNote.folderId)
-                mergeImageManifest(remoteNote.id, remoteNote.images)
             }
         }
     }
@@ -363,6 +367,31 @@ class SyncRepositoryImpl @Inject constructor(
         if (manifest.isEmpty()) return
         val existing = noteImageDao.byNote(noteId).mapTo(mutableSetOf()) { it.imageId }
         imageMapper.rowsToUpsert(noteId, manifest, existing).forEach { noteImageDao.upsert(it) }
+    }
+
+    /**
+     * Puts back the manifest entries of my uploaded images that the cloud copy lost (older builds
+     * erased `images` on every push) or never got (the upload finished before the note's first push).
+     * Only for images the cloud content still references, so one another device removed stays removed.
+     * A failure never stops the sync; the next run tries again.
+     */
+    private suspend fun republishLostImageRefs(uid: UserId, remoteNotes: List<RemoteNote>) {
+        try {
+            val mine = noteImageDao.byOwnerAndStatus(uid.value, ImageStatus.UPLOADED)
+                .filter { it.driveFileId != null }
+                .groupBy { it.noteId }
+            for (note in remoteNotes) {
+                for (row in mine[note.id].orEmpty()) {
+                    if (row.imageId in note.images) continue
+                    if (TESSERA_IMAGE_SCHEME + row.imageId !in note.content) continue
+                    remote.updateImageManifest(uid.value, note.id, row.imageId, imageMapper.toRemoteRef(row))
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not restore lost image manifest entries; the next sync retries", e)
+        }
     }
 
     /**

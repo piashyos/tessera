@@ -37,6 +37,29 @@ class RemoteNoteSerializationTest {
     }
 
     @Test
+    fun `note push writes every mapped field except the images manifest`() {
+        // A push that carried `images` (even empty) would erase the entries other devices wrote.
+        val note = RemoteNote(
+            id = "n1",
+            title = "t",
+            content = "c",
+            tags = listOf("a"),
+            pinned = true,
+            createdAt = 1L,
+            updatedAt = 2L,
+            deletedAt = 3L,
+            folderId = "f",
+            archived = true,
+            images = mapOf("img" to RemoteImageRef(driveFileId = "d")),
+        )
+
+        @Suppress("UNCHECKED_CAST")
+        val serialized = CustomClassMapper.convertToPlainJavaTypes(note) as Map<String, Any?>
+
+        assertEquals(serialized - "images", note.contentFields())
+    }
+
+    @Test
     fun `remote shared note round-trips pinned and archived through the firestore mapper`() {
         val note = RemoteSharedNote(
             id = "s1",
