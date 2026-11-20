@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import app.tessera.core.text.markdownblocks.TableGrid
 import app.tessera.core.text.notedoc.NoteBlock
+import app.tessera.core.text.notedoc.ParagraphKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -175,6 +176,31 @@ class TesseraEditTextTableTest {
         assertEquals("it is the first one now", h.text.indexOf('￼'), h.view.selectionStart)
         h.view.undo()
         assertEquals(listOf(g1, g2), h.tables().map { it.grid })
+    }
+
+    @Test
+    fun aTableThatReplacesASelectedImageUnderATableIsKeptApartAndMovesAsItself() {
+        val h = host("$table\n![](tessera-img://x)\ntext")
+        val img = h.text.lastIndexOf('￼')
+        h.select(img, img + 1)
+        h.view.insertTable()
+        EditFixture.assertSane("insert over the image", h.text, EngineTestStyle.create())
+        val (first, inserted) = h.tables().map { it.grid }
+        val second = h.text.lastIndexOf('￼')
+        assertTrue(h.view.moveTable(second, -1))
+        assertEquals("the new table went up over the empty paragraph", listOf(inserted, first), h.tables().map { it.grid })
+        assertEquals("text", h.md().substringAfterLast('\n'))
+        assertEquals("the moved table is the selection", h.text.indexOf('￼'), h.view.selectionStart)
+    }
+
+    @Test
+    fun aTableMovedDownPastAnEqualTableIsTheOneSelected() {
+        val g = TableGrid(listOf("a", "b"), listOf(listOf("1", "2")))
+        val doc = app.tessera.core.text.notedoc.NoteDoc(listOf(NoteBlock.Table(g), NoteBlock.Text(ParagraphKind.Body, app.tessera.core.text.notedoc.Inline("x")), NoteBlock.Table(g)))
+        val h = host(app.tessera.core.text.notedoc.NoteMarkdown.serialize(doc))
+        assertTrue(h.view.moveTable(0, +1))
+        assertEquals("x", h.md().substringBefore('\n'))
+        assertEquals("the table that moved, not the one that was there", h.at("￼"), h.view.selectionStart)
     }
 
     @Test

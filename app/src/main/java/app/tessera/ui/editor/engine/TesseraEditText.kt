@@ -470,9 +470,13 @@ class TesseraEditText(context: Context, style: EditorStyle) :
 
     fun formatState(): FormatState {
         val t = text ?: return FormatState.Empty
-        return FormatState.of(t, selectionStart.coerceAtLeast(0), selectionEnd.coerceAtLeast(0), typing)
+        return FormatState.of(t, selFrom, selTo, typing)
             .copy(canUndo = history.canUndo, canRedo = history.canRedo)
     }
+
+    // The selection in text order: one made backwards (Shift+Left, TalkBack) has its start after its end, and the rules take start ≤ end.
+    private val selFrom get() = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
+    private val selTo get() = maxOf(selectionStart, selectionEnd).coerceAtLeast(0)
 
     private fun notifyFormatState() {
         val cb = onFormatStateChanged ?: return
@@ -491,8 +495,8 @@ class TesseraEditText(context: Context, style: EditorStyle) :
     /** A selection: the mark over it. A caret: the mark of the text typed next (not an edit of the document). */
     fun toggleMark(mark: Mark) {
         if (!editable) return
-        val s = selectionStart.coerceAtLeast(0)
-        val t = selectionEnd.coerceAtLeast(0)
+        val s = selFrom
+        val t = selTo
         if (s == t) {
             typing.toggle(text ?: return, s, mark)
             lastFormatState = null
@@ -638,8 +642,8 @@ class TesseraEditText(context: Context, style: EditorStyle) :
     internal fun performBackspace(at: Int = -1): Boolean {
         if (!editable) return false
         val e = text ?: return false
-        val s = selectionStart.coerceAtLeast(0)
-        val t = selectionEnd.coerceAtLeast(0)
+        val s = selFrom
+        val t = selTo
         val pos = if (at >= 0) at.coerceAtMost(e.length) else s
         val ps = paragraphStart(e, pos)
         if ((at >= 0 || s == t) && pos > contentStart(e, ps) && !isObjectParagraph(e, ps)) {
@@ -696,8 +700,8 @@ class TesseraEditText(context: Context, style: EditorStyle) :
     private fun command(at: Int? = null, op: (Editable, Int, Int) -> Sel?): Boolean {
         val e = text ?: return false
         if (!editable) return false
-        val s = at ?: selectionStart.coerceAtLeast(0)
-        val t = at ?: selectionEnd.coerceAtLeast(0)
+        val s = at ?: selFrom
+        val t = at ?: selTo
         val before = snapshot(e, s, t)
         val v0 = versionOf(e)
         val heightBefore = layout?.height
@@ -795,7 +799,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
     /** Tab / Shift+Tab move list items; on anything else the key keeps its default (focus). */
     private fun indentByKey(delta: Int): Boolean {
         val e = text ?: return false
-        val touchesList = touchedParagraphs(e, selectionStart.coerceAtLeast(0), selectionEnd.coerceAtLeast(0)).any { kindOf(e, it) is ParagraphKind.ListItem }
+        val touchesList = touchedParagraphs(e, selFrom, selTo).any { kindOf(e, it) is ParagraphKind.ListItem }
         if (!touchesList) return false
         command { ed, s, t -> rules.changeLevel(ed, s, t, delta) }
         return true
@@ -853,6 +857,15 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         }
     }
 
+    /**
+     * Only an image is taken by a drop (to [onImageCommitted], as from the keyboard). With the platform cursor hidden ([hidePlatformCaret]) TextView
+     * hands a drop to View's default: a plain-text replace of the selection, not a move — a fragment dragged inside the note lost its objects,
+     * marks and kinds and moved nothing. A text drag is refused, so a drag of a selection drops nowhere here.
+     */
+    override fun onDragEvent(event: android.view.DragEvent): Boolean =
+        if (event.action == android.view.DragEvent.ACTION_DRAG_STARTED && event.clipDescription?.hasMimeType("image/*") != true) false
+        else super.onDragEvent(event)
+
     // ------------------------------------------------------------------ check boxes (§6.10)
 
     internal fun checkboxZones(): List<CheckboxZone> {
@@ -905,7 +918,8 @@ class TesseraEditText(context: Context, style: EditorStyle) :
             return true
         }
         val selectionBefore = selectionStart.toLong() shl 32 or selectionEnd.toLong()
-        val handled = handleTouch(event)
+        touching = true
+        val handled = try { handleTouch(event) } finally { touching = false }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             if (caughtFling) { tapTarget = null; imageTapTarget = null; tableTapTarget = null } // downOutside stays: performLongClick ignores a touch that caught a fling
             // after the DOWN is handled: a touch that focuses the editor puts the caret under the finger right there, and that is not a selection drag
@@ -1055,9 +1069,14 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         outsideLongPress = true
         if (!editable || caughtFling) return true // a touch that stopped a fling is not a long press
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) // TextView.performLongClick gives it, and is not called
-        when (out) {
-            Outside.BelowText -> caretAtEndOfNote()
-            is Outside.OffLine -> { requestFocus(); setSelection(out.offset.coerceIn(0, text?.length ?: 0)); showKeyboard() }
+        touching = true // posted, outside onTouchEvent: the caret it puts down is the finger's all the same, not a Left (onSelectionChanged)
+        try {
+            when (out) {
+                Outside.BelowText -> caretAtEndOfNote()
+                is Outside.OffLine -> { requestFocus(); setSelection(out.offset.coerceIn(0, text?.length ?: 0)); showKeyboard() }
+            }
+        } finally {
+            touching = false
         }
         if (isFocused) showPasteMenu() // a note of one object has no caret: nothing to anchor the menu to
         return true
@@ -1180,17 +1199,28 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         super.onSelectionChanged(selStart, selEnd)
         if (!ready) return // the TextView constructor gets here before this class is built
         menu?.finish()
-        updateHighlight(selStart, selEnd)
+        updateHighlight(minOf(selStart, selEnd), maxOf(selStart, selEnd))
         typing.onSelectionChanged(selStart, selEnd)
-        trackSelectedObject(selStart, selEnd)
+        trackSelectedObject(minOf(selStart, selEnd), maxOf(selStart, selEnd))
         val t = text
-        if (!guarded && t != null && selStart == selEnd && selStart >= 0) {
-            val cs = contentStart(t, paragraphStart(t, selStart))
-            if (selStart < cs) setSelection(cs) // a caret never stands before a sentinel (§6.1)
+        val from = lastSelEnd
+        lastSelEnd = selEnd
+        if (!guarded && t != null && selEnd >= 0) {
+            val ps = paragraphStart(t, selEnd)
+            val cs = contentStart(t, ps)
+            // the end of a selection (a caret) never stands before a sentinel (§6.1): one moved there from after it (Left, Shift+Left, TalkBack) goes
+            // on to the end of the paragraph above — sending it back where it came from held the caret there for good; a tap goes after the sentinel
+            if (selEnd < cs) {
+                val to = if (from == cs && ps > 0 && !touching) ps - 1 else cs
+                if (selStart == selEnd) setSelection(to) else setSelection(selStart, to)
+            }
         }
         notifyFormatState()
         restartBlink()
     }
+
+    private var lastSelEnd = -1
+    private var touching = false // a touch event is being handled: a caret it puts down is a tap's
 
     override fun onScrollChanged(horiz: Int, vert: Int, oldHoriz: Int, oldVert: Int) {
         super.onScrollChanged(horiz, vert, oldHoriz, oldVert)

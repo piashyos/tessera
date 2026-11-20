@@ -401,4 +401,137 @@ class TesseraEditTextTest {
         h.view.onTextContextMenuItem(android.R.id.cut)
         assertEquals("a\nb", h.md())
     }
+
+    // ------------------------------------------------------------ a selection made backwards (Shift+Left, TalkBack): its start is after its end
+
+    private fun backwards(md: String = "hello world") = HostFixture(md).also { it.select(11, 6) }
+
+    @Test
+    fun backspaceOverABackwardSelectionDeletesIt() {
+        val h = backwards()
+        assertTrue(h.key(KeyEvent.KEYCODE_DEL))
+        assertEquals("hello ", h.md())
+    }
+
+    @Test
+    fun cutOfABackwardSelectionDeletesWhatItCopied() {
+        ClipboardBridge.forget()
+        val h = backwards()
+        h.view.onTextContextMenuItem(android.R.id.cut)
+        assertEquals("hello ", h.md())
+        assertEquals("world", ClipboardBridge.plainText(h.view.context))
+    }
+
+    @Test
+    fun commandsOverABackwardSelection() {
+        val bold = backwards()
+        assertTrue(bold.key(KeyEvent.KEYCODE_B, KeyEvent.META_CTRL_ON))
+        assertEquals("hello **world**", bold.md())
+        val enter = backwards()
+        assertTrue(enter.key(KeyEvent.KEYCODE_ENTER))
+        assertEquals("hello \n", enter.md())
+        val paste = backwards()
+        paste.select(0, 1)
+        paste.view.onTextContextMenuItem(android.R.id.copy) // a fragment of the editor: the paste is a command
+        paste.select(11, 6)
+        paste.view.onTextContextMenuItem(android.R.id.paste)
+        assertEquals("hello h", paste.md())
+        ClipboardBridge.forget()
+    }
+
+    @Test
+    fun theFormatBarShowsWhatABackwardSelectionCovers() {
+        val h = backwards("hello wor**ld**") // not the typing attributes at the end of it
+        assertEquals(emptySet<Mark>(), h.view.formatState().marks)
+        val all = backwards("hello **world**")
+        assertEquals(setOf(Mark.Bold), all.view.formatState().marks)
+    }
+
+    // ------------------------------------------------------------ the forward Delete next to an object
+
+    @Test
+    fun deleteRightAfterAnObjectKeepsTheKindOfTheParagraphBelow() {
+        for (below in listOf("# Title", "- item", "- [ ] task")) {
+            val h = HostFixture("---\n$below")
+            h.caret(1)
+            assertTrue(h.key(KeyEvent.KEYCODE_FORWARD_DEL))
+            assertEquals("---\n$below", h.md())
+        }
+    }
+
+    @Test
+    fun deleteRightBeforeAnObjectSelectsItFirst() {
+        val h = HostFixture("a\n---\nb")
+        h.caret(2)
+        assertTrue(h.key(KeyEvent.KEYCODE_FORWARD_DEL))
+        assertEquals(2 to 3, h.view.selectionStart to h.view.selectionEnd)
+        assertEquals("a\n---\nb", h.md())
+        assertTrue(h.key(KeyEvent.KEYCODE_FORWARD_DEL))
+        assertEquals("a\nb", h.md())
+    }
+
+    // ------------------------------------------------------------ arrows around the sentinel of an empty last paragraph
+
+    @Test
+    fun leftFromAnEmptyLastItemGoesToTheEndOfTheLineAbove() {
+        val h = HostFixture("- a")
+        h.caret(1)
+        h.ic().commitText("\n", 1)
+        assertEquals("- a\n- ", h.md())
+        assertEquals(3, h.view.selectionStart)
+        // Left / Right as Selection.moveLeft / moveRight do on a device (Layout.getOffsetToLeftOf(3) is 2 there; Robolectric's layout answers 0)
+        h.caret(2)
+        assertEquals("not held after the sentinel", 1 to 1, h.view.selectionStart to h.view.selectionEnd)
+        h.caret(2)
+        assertEquals("Right: after the sentinel", 3 to 3, h.view.selectionStart to h.view.selectionEnd)
+        h.select(3, 2) // Shift+Left: the end of the selection moves one back, onto the sentinel
+        assertEquals("the selection takes the line break, not only the sentinel", 3 to 1, h.view.selectionStart to h.view.selectionEnd)
+    }
+
+    @Test
+    fun aTapOnTheLineOfAnEmptyLastItemLeavesTheCaretOnIt() {
+        val h = HostFixture("- a\n- ")
+        h.caret(h.text.length)
+        val l = h.view.layout!!
+        val y = h.view.totalPaddingTop + (l.getLineTop(l.lineCount - 1) + l.getLineBottom(l.lineCount - 1)) / 2f
+        for (x in listOf(2f, h.view.totalPaddingLeft + 1f, h.width - 2f)) {
+            val t = SystemClock.uptimeMillis()
+            h.view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+            h.view.dispatchTouchEvent(MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_UP, x, y, 0))
+            assertEquals("a tap at $x", h.text.length to h.text.length, h.view.selectionStart to h.view.selectionEnd)
+        }
+    }
+
+    /** performLongClick runs from a posted callback, outside onTouchEvent: the caret it puts down is still the finger's, not a Left. */
+    @Test
+    fun aLongPressOnTheLineOfAnEmptyLastItemLeavesTheCaretOnIt() {
+        for (x in listOf(2f, 30f, 390f)) {
+            val h = HostFixture("- a\n- ")
+            h.caret(h.text.length)
+            val l = h.view.layout!!
+            val y = h.view.totalPaddingTop + (l.getLineTop(l.lineCount - 1) + l.getLineBottom(l.lineCount - 1)) / 2f
+            val t = SystemClock.uptimeMillis()
+            h.view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+            h.view.performLongClick()
+            h.view.dispatchTouchEvent(MotionEvent.obtain(t, t + 800, MotionEvent.ACTION_UP, x, y, 0))
+            assertEquals("a long press at $x", h.text.length to h.text.length, h.view.selectionStart to h.view.selectionEnd)
+        }
+    }
+
+    // ------------------------------------------------------------ drag and drop
+
+    private fun dragStarted(mime: String): android.view.DragEvent =
+        org.robolectric.util.ReflectionHelpers.callStaticMethod<android.view.DragEvent>(android.view.DragEvent::class.java, "obtain").also {
+            org.robolectric.util.ReflectionHelpers.setField(it, "mAction", android.view.DragEvent.ACTION_DRAG_STARTED)
+            org.robolectric.util.ReflectionHelpers.setField(it, "mClipDescription", android.content.ClipDescription("", arrayOf(mime)))
+        }
+
+    /** A text drop would be a plain-text replace of the selection (the platform cursor is hidden): objects, marks and kinds would go. */
+    @Test
+    fun aTextDragIsNotTakenAnImageDragIs() {
+        val h = HostFixture("a")
+        h.view.onImageCommitted = { true }
+        assertFalse(h.view.onDragEvent(dragStarted("text/plain")))
+        assertTrue(h.view.onDragEvent(dragStarted("image/png")))
+    }
 }

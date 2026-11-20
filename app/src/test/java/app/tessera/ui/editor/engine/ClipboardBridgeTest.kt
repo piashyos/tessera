@@ -10,6 +10,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowClipboardManager
 
 /** Spec §6.8: inside Tessera the formatting travels, from anywhere else the text is plain. */
 @RunWith(RobolectricTestRunner::class)
@@ -166,4 +169,56 @@ class ClipboardBridgeTest {
         h.view.onTextContextMenuItem(android.R.id.paste)
         assertEquals("it is pasted as the plain text it is: nothing", before, h.md())
     }
+
+    /** The normalizer puts line breaks around a pasted object: the caret is still where the pasted text ends. */
+    @Test
+    fun theCaretGoesAfterAPastedObject() {
+        val h = HostFixture("abcd\nnext\n---")
+        val o = h.text.lastIndexOf('￼')
+        copy(h, o, o + 1)
+        paste(h, 4)
+        h.ic().commitText("z", 1)
+        assertEquals("abcd\n---\nz\nnext\n---", h.md())
+    }
+
+    @Test
+    fun aListPastedNextToAnImageKeepsTheKindOfItsFirstItem() {
+        val img = "![](tessera-img://x)"
+        val src = HostFixture("- a\n- b")
+        copy(src, 0, src.text.length)
+        val after = HostFixture("$img\nz")
+        paste(after, 1)
+        assertEquals("$img\n- a\n- b\nz", after.md())
+        val before = HostFixture("$img\nz")
+        paste(before, 0)
+        assertEquals("- a\n- b\n$img\nz", before.md())
+    }
+
+    /** A copied check list that ends with an empty item: the empty item pastes as a plain line, the rest of the target line stays plain. */
+    @Test
+    fun aFragmentEndingWithAnEmptyItemDoesNotTurnTheRestOfTheLineIntoAnItem() {
+        val src = HostFixture("- [ ] a\n- [ ] ")
+        copy(src, 0, src.text.length)
+        val h = HostFixture("hello world")
+        paste(h, 6)
+        assertEquals("hello a\nworld", h.md())
+    }
+
+    /** Above the binder's limit (a select-all of a huge note) the clipboard throws: nothing is copied, a cut deletes nothing (as TextView). */
+    @Test
+    @Config(shadows = [RefusingClipboard::class])
+    fun aClipTheClipboardRefusesIsNoCrashAndNoCut() {
+        val h = HostFixture("hello world")
+        h.select(0, 5)
+        h.view.onTextContextMenuItem(android.R.id.copy)
+        h.view.onTextContextMenuItem(android.R.id.cut)
+        assertEquals("hello world", h.md())
+        assertEquals(0 to 5, h.view.selectionStart to h.view.selectionEnd)
+    }
+}
+
+@Implements(ClipboardManager::class)
+class RefusingClipboard : ShadowClipboardManager() {
+    @Implementation
+    override fun setPrimaryClip(clip: ClipData) = throw RuntimeException("android.os.TransactionTooLargeException")
 }

@@ -223,9 +223,13 @@ class TypingAttributes(var style: EditorStyle) {
         val codeCover = p.oldMarks.getValue(Mark.Code)
         val codeNext = if (suf > 0) codeCover[old.length - suf] else p.codeAfter
         // the new part continues the marks of the old character it follows (the first replaced one when nothing was kept before it);
-        // a pure insertion takes the default at the caret
+        // a pure insertion takes the default at the caret. A toggled mark is for what is typed where it was toggled: a new part that starts elsewhere
+        // is the keyboard's correction of the word being composed ("teh" → "the", "helo" → "hello"), it keeps the marks of the word, and the toggle
+        // waits at the end of the corrected word for what is typed next
         val from = if (pre > 0) pre - 1 else 0
-        val typing = p.toggled ?: if (old.isNotEmpty()) {
+        val typed = start + pre == toggledAt
+        if (toggled != null && !typed && toggledAt == start + old.length) toggledAt = end
+        val typing = p.toggled?.takeIf { typed } ?: if (old.isNotEmpty()) {
             MarkOps.ALL.filter { p.oldMarks.getValue(it)[from] && (it != Mark.Code || codeNext) }.toSet()
         } else {
             p.atStart

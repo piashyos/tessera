@@ -2,6 +2,7 @@ package app.tessera.ui.editor.engine
 
 import android.text.Editable
 import android.text.NoCopySpan
+import android.text.Selection
 import android.text.SpanWatcher
 import android.text.Spannable
 import android.text.Spanned
@@ -98,7 +99,13 @@ class Normalizer(var style: EditorStyle, private val steps: List<NormalizeStep> 
             while (o >= 0 && at == null) { if (objectAt(editable, o) != null) at = o else o = indexOfChar(editable, OBJECT_CHAR, o + 1, pe) }
             if (at != null && pe - ps > 1) {
                 if (at + 1 < pe) { editable.insert(at + 1, "\n"); we++; ce++ }
-                if (at > ps) { editable.insert(at, "\n"); we++; ce++ }
+                if (at > ps) {
+                    // a caret at the end of the text typed in front of the object stays there: the selection is a point span, the break would push it past
+                    val s = Selection.getSelectionStart(editable)
+                    val t = Selection.getSelectionEnd(editable)
+                    editable.insert(at, "\n"); we++; ce++
+                    if (s == at || t == at) Selection.setSelection(editable, if (s > at) s + 1 else s, if (t > at) t + 1 else t)
+                }
             }
             ps = paragraphEnd(editable, ps) + 1
         }

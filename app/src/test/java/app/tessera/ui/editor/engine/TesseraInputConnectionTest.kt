@@ -249,4 +249,73 @@ class TesseraInputConnectionTest {
         c.ic().deleteSurroundingText(1, 0)
         assertEquals(q to q + 1, selectedAfter(c))
     }
+
+    /** The text typed right before an object is split off it; the caret stays at the end of that text, not after the new line break. */
+    @Test
+    fun typingRightBeforeAnObjectStaysOnOneLine() {
+        val h = HostFixture("a\n---\nb")
+        h.caret(2)
+        val ic = h.ic()
+        for (c in listOf("1", "2", "3")) ic.commitText(c, 1)
+        assertEquals("a\n123\n---\nb", h.md())
+        assertEquals(5, h.view.selectionStart)
+    }
+
+    @Test
+    fun composingRightBeforeAnObjectStaysOnOneLine() {
+        val h = HostFixture("a\n---\nb")
+        h.caret(2)
+        val ic = h.ic()
+        ic.setComposingText("w", 1)
+        ic.setComposingText("wo", 1)
+        ic.commitText("wo", 1)
+        ic.commitText("x", 1)
+        assertEquals("a\nwox\n---\nb", h.md())
+        assertEquals(5, h.view.selectionStart)
+    }
+
+    @Test
+    fun aPlainPasteRightBeforeAnObjectLeavesTheCaretAfterThePastedText() {
+        val h = HostFixture("a\n---\nb")
+        h.view.setClip("xy")
+        h.caret(2)
+        h.view.onTextContextMenuItem(android.R.id.pasteAsPlainText)
+        assertEquals(4, h.view.selectionStart)
+        h.ic().commitText("z", 1)
+        assertEquals("a\nxyz\n---\nb", h.md())
+    }
+
+    /** API 33 `commitText` with a `TextAttribute` and API 24 `deleteSurroundingTextInCodePoints` are the same Enter and Backspace. */
+    @Test
+    fun commitTextWithATextAttributeIsEnterToo() {
+        val h = HostFixture("# t")
+        h.caret(1)
+        assertEquals(true, h.ic().commitText("\n", 1, null))
+        assertEquals("a heading ends in a Body line", "# t\n", h.md())
+    }
+
+    @Test
+    fun deleteSurroundingTextInCodePointsIsBackspaceToo() {
+        val h = HostFixture("# t\n- b")
+        h.caret(h.at("b"))
+        assertEquals(true, h.ic().deleteSurroundingTextInCodePoints(1, 0))
+        assertEquals("the item becomes Body, it does not merge into the heading", "# t\nb", h.md())
+    }
+
+    /** A mark toggled while a word is being composed is for the text typed next, not for the keyboard's correction of that word. */
+    @Test
+    fun aMarkToggledInsideAComposingWordIsNotGivenToItsCorrection() {
+        for ((typed, corrected) in listOf("teh" to "the", "helo" to "hello")) { // the same length, a letter added (the caret moves)
+            val h = HostFixture("x")
+            h.caret(1)
+            val ic = h.ic()
+            ic.commitText(" ", 1)
+            ic.setComposingText(typed, 1)
+            h.key(KeyEvent.KEYCODE_B, KeyEvent.META_CTRL_ON)
+            ic.commitText(corrected, 1)
+            ic.commitText(" ", 1)
+            ic.commitText("a", 1)
+            assertEquals("$typed -> $corrected", "x $corrected **a**", h.md())
+        }
+    }
 }

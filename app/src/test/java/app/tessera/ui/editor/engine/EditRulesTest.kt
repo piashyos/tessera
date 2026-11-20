@@ -290,6 +290,14 @@ class EditRulesTest(
             row("P2 Delete | the middle of a paragraph: not handled", "a‸b\n---", "forwarddelete", "a‸b\n---"),
             row("P2 Delete | the end of a paragraph before text: not handled", "a‸\nb", "forwarddelete", "a‸\nb"),
             row("P2 Delete | the end of the last paragraph: not handled", "a\n---\nb‸", "forwarddelete", "a\n---\nb‸"),
+            // ---- Delete next to an object mirrors Backspace on the other side of it ----
+            row("P2 Delete | caret before an object: the first Delete selects it", "a\n---\nb", "forwarddelete", "a\n---\nb", "2", "2-3"),
+            row("P2 Delete | caret right after an object, a heading below: untouched, the caret goes to its start", "---\n# Title", "forwarddelete", "---\n# Title", "1", "2"),
+            row("P2 Delete | caret right after an object, a list item below: untouched", "---\n- b", "forwarddelete", "---\n- b", "1", "2"),
+            row("P2 Delete | caret right after an object, an empty line below: the line goes", "---\n\nb", "forwarddelete", "---\nb", "1", "1"),
+            row("P2 Delete | caret right after an object, an empty last item below: it goes", "---\n- ", "forwarddelete", "---", "1", "1"),
+            row("P2 Delete | caret right after an object, an object below: selects it", "---\n---", "forwarddelete", "---\n---", "1", "2-3"),
+            row("P2 Delete | caret right after the last object: nothing", "a\n---", "forwarddelete", "a\n---", "3", "3"),
         )
     }
 }

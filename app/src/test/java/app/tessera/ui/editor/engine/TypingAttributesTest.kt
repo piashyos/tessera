@@ -81,6 +81,35 @@ class TypingAttributesTest {
     }
 
     @Test
+    fun aCorrectionOfTheWordKeepsItsMarksWhateverWasToggled() {
+        val off = ed("**teh**")
+        tp.toggle(off, 3, Mark.Bold)
+        edit(off, 0, 3, "the")
+        assertEquals("**the**", md(off))
+        val on = ed("x teh")
+        tp.toggle(on, 5, Mark.Bold)
+        edit(on, 2, 5, "the")
+        assertEquals("x the", md(on))
+        edit(on, 5, 5, "s")
+        assertEquals("the toggle is for what is typed next", "x the**s**", md(on))
+    }
+
+    /** A correction that adds a letter keeps no old character in the middle: it is told from typing by where it starts, not by what it replaced. */
+    @Test
+    fun aCorrectionThatAddsALetterKeepsTheMarksOfTheWordToo() {
+        val on = ed("x helo")
+        tp.toggle(on, 6, Mark.Bold)
+        edit(on, 2, 6, "hello")
+        assertEquals("x hello", md(on))
+        edit(on, 7, 7, "s")
+        assertEquals("the toggle waits at the end of the corrected word", "x hello**s**", md(on))
+        val off = ed("**helo**")
+        tp.toggle(off, 4, Mark.Bold)
+        edit(off, 0, 4, "hello")
+        assertEquals("**hello**", md(off))
+    }
+
+    @Test
     fun aToggledMarkIsDroppedWhenTheCaretMoves() {
         val e = ed("abc")
         tp.toggle(e, 3, Mark.Bold)

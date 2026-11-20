@@ -24,12 +24,19 @@ object ClipboardBridge {
     /** The label of the clips this bridge puts on the clipboard: what carries it is ours. */
     private const val LABEL = "tessera-fragment"
 
-    /** Puts the text of [start]..[end] on the clipboard. False for an empty range (nothing is copied). */
+    /**
+     * Puts the text of [start]..[end] on the clipboard. False for an empty range and for a clip the clipboard refused (nothing is copied): a clip
+     * over the binder's limit (a select-all of a huge note) throws, and TextView takes that quietly too.
+     */
     fun copy(context: Context, text: Spanned, start: Int, end: Int): Boolean {
         if (end <= start) return false
         val doc = fragmentOf(text, start, end)
         val plain = plainOf(doc)
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(LABEL, plain))
+        try {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(LABEL, plain))
+        } catch (_: Throwable) {
+            return false
+        }
         memory = Entry(plain, NoteMarkdown.serialize(doc))
         return true
     }

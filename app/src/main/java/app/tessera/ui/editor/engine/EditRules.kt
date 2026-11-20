@@ -320,21 +320,29 @@ class EditRules(style: EditorStyle) {
     /**
      * A fragment copied inside Tessera (spec §6.8) over [selStart]..[selEnd]. Its first paragraph joins the paragraph of the caret, which
      * keeps its kind — except an empty Body paragraph, which takes the kind of the fragment's first one; the other paragraphs keep their
-     * kinds, the last one is joined by the rest of the paragraph the caret was in. The marks of the pasted text are the fragment's own.
+     * kinds, the last one is joined by the rest of the paragraph the caret was in. The marks of the pasted text are the fragment's own. Next to
+     * an object the fragment goes into a new empty line before or after it.
      */
     fun insertDoc(e: Editable, selStart: Int, selEnd: Int, doc: NoteDoc): Sel {
         val blocks = normalize(doc).blocks
-        val c0 = if (selEnd > selStart) deleteRange(e, selStart, selEnd) else selStart
+        val kinds = blocks.mapTo(ArrayList()) { (it as? NoteBlock.Text)?.kind ?: ParagraphKind.Body }
+        var c = if (selEnd > selStart) deleteRange(e, selStart, selEnd) else selStart
         val frag = DocBinder.build(NoteDoc(blocks), style)
         frag.getSpans(0, frag.length, SentinelSpan::class.java).firstOrNull()?.let { // an empty last item cannot be pasted: it is a Body line
             val i = frag.getSpanStart(it)
             frag.removeSpan(it)
             frag.getSpans(i, frag.length, BlockSpan::class.java).forEach { b -> frag.removeSpan(b) }
             frag.delete(i, i + 1)
+            kinds[kinds.lastIndex] = ParagraphKind.Body
         }
         val text = frag.toString()
-        val ps0 = paragraphStart(e, c0)
-        val c = if (isObjectParagraph(e, ps0)) (if (c0 <= ps0) ps0 else paragraphEnd(e, ps0)) else c0
+        val ops = paragraphStart(e, c)
+        if (isObjectParagraph(e, ops)) { // nothing joins an object: the fragment goes into an empty Body line of its own before or after it
+            val at = if (c <= ops) ops else paragraphEnd(e, ops)
+            e.insert(at, "\n")
+            c = if (c <= ops) ops else at + 1
+        }
+        val ps0 = paragraphStart(e, c)
         val targetKind = kindOf(e, ps0)
         val targetEmpty = contentStart(e, ps0) == paragraphEnd(e, ps0)
         e.insert(c, text)
@@ -343,7 +351,6 @@ class EditRules(style: EditorStyle) {
         val starts = ArrayList<Int>()
         starts += ps0
         text.forEachIndexed { i, ch -> if (ch == '\n') starts += c + i + 1 }
-        val kinds = blocks.map { (it as? NoteBlock.Text)?.kind ?: ParagraphKind.Body }
         for (i in starts.indices.reversed()) {
             val k = kinds.getOrElse(i) { ParagraphKind.Body }
             val kind = if (i == 0) (if (targetEmpty && targetKind == ParagraphKind.Body) k else targetKind) else k
@@ -356,8 +363,9 @@ class EditRules(style: EditorStyle) {
         for (m in frag.getSpans(0, frag.length, MarkSpan::class.java)) {
             for (r in MarkOps.eligibleRanges(e, c + frag.getSpanStart(m), c + frag.getSpanEnd(m))) MarkOps.add(e, r.first, r.last + 1, m.mark, style)
         }
+        val tail = e.length - end // the normalizer puts line breaks around a pasted object: the caret stays in front of what followed the paste
         finish(e, c, end)
-        return Sel(afterSentinel(e, minOf(end, e.length)))
+        return Sel(afterSentinel(e, (e.length - tail).coerceIn(0, e.length)))
     }
 
     // ------------------------------------------------------------- Objects
@@ -405,7 +413,8 @@ class EditRules(style: EditorStyle) {
         val fresh = ObjectSpan(block, style).also { it.widthPx = maxOf(old.widthPx, objectWidthPx) }
         e.removeSpan(old)
         e.setSpan(fresh, ps, ps + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (ps + 1 >= e.length) { e.insert(ps + 1, "\n"); finish(e, ps, ps + 2) }
+        if (ps + 1 >= e.length) e.insert(ps + 1, "\n")
+        finish(e, ps, ps + 2) // also when it is not the last: a table that took the place of an image next to a table is kept apart from it (rule 9)
         return Sel(afterSentinel(e, e.getSpanStart(fresh) + 2))
     }
 
@@ -474,9 +483,9 @@ class EditRules(style: EditorStyle) {
         val to = moveTarget(blocks, index, delta) ?: return null
         val moved = blocks[index]
         val endedWithObject = blocks.last() !is NoteBlock.Text
-        val same = (0 until to).count { blocks[it] == moved } // which of equal blocks it is, to find it again after the binding
         blocks[index] = blocks[to]
         blocks[to] = moved
+        val same = (0 until to).count { blocks[it] == moved } // which of equal blocks it is, to find it again after the binding (counted after the swap)
         if (!endedWithObject && blocks.last() !is NoteBlock.Text) blocks += NoteBlock.Text(ParagraphKind.Body, app.tessera.core.text.notedoc.Inline("")) // the caret needs a paragraph after an object
         DocBinder.bind(NoteDoc(blocks), e, style)
         val now = DocBinder.read(e).blocks
@@ -488,16 +497,26 @@ class EditRules(style: EditorStyle) {
 
     /**
      * Delete (the forward key) next to an object: over a selected object its paragraph goes whole, as with Backspace; with the caret at the end of the
-     * paragraph before an object the first Delete selects it (as Backspace does from the other side, [backspaceAtObject]). Anything else is not
-     * handled here (`null`): the platform deletes the character, and the normalizer repairs what that leaves.
+     * paragraph before an object, or right before the object, the first Delete selects it (as Backspace does from the other side, [backspaceAtObject]).
+     * Right after an object the paragraph below is not touched (the platform would join it into the object's paragraph, which takes its kind away):
+     * an empty one goes, otherwise the caret goes to its start. Anything else is not handled here (`null`): the platform deletes the character, and
+     * the normalizer repairs what that leaves.
      */
     fun forwardDelete(e: Editable, selStart: Int, selEnd: Int): Sel? {
         if (selEnd - selStart == 1 && isObjectParagraph(e, selStart)) return Sel(deleteObjectParagraph(e, selStart))
         if (selEnd != selStart) return null
-        val pe = paragraphEnd(e, paragraphStart(e, selStart))
+        val ps = paragraphStart(e, selStart)
+        val pe = paragraphEnd(e, ps)
+        if (isObjectParagraph(e, ps) && selStart == ps) return Sel(ps, pe)
         if (selStart != pe || pe >= e.length) return null
         val next = pe + 1
-        return if (isObjectParagraph(e, next)) Sel(next, next + 1) else null
+        if (isObjectParagraph(e, next)) return Sel(next, next + 1)
+        if (!isObjectParagraph(e, ps)) return null
+        val ne = paragraphEnd(e, next)
+        if (contentStart(e, next) != ne) return Sel(contentStart(e, next))
+        e.delete(pe, ne)
+        finish(e, pe, pe)
+        return Sel(pe)
     }
 
     /** Deletes a selection as typing would; a selection of one whole object takes its paragraph with it. Returns the caret. */
