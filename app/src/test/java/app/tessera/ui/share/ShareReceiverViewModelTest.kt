@@ -80,7 +80,7 @@ class ShareReceiverViewModelTest {
         }
 
     @Test
-    fun `save into existing note appends text and merges tags`() =
+    fun `save into existing note puts the shared text first and merges tags`() =
         runTest(dispatcher.scheduler) {
             val existing = sampleNote("n1", content = "old content\n", tags = listOf("work"))
             val repository = FakeShareNotesRepository(listOf(existing))
@@ -95,7 +95,7 @@ class ShareReceiverViewModelTest {
 
             val saved = repository.updatedNotes.single()
             assertEquals("n1", saved.id.value)
-            assertEquals("old content\n\nshared body", saved.content)
+            assertEquals("shared body\n\nold content", saved.content) // the shared text goes first (31c531c)
             assertEquals(listOf("work", "new"), saved.tags.map(Tag::name))
         }
 
