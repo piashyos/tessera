@@ -33,6 +33,7 @@ Resume in a new session by reading this file + the plan, then continuing with th
 | Оформление тегов и папок | [plans/2026-11-11-tag-folder-appearance.md](plans/2026-11-11-tag-folder-appearance.md) | ✅ done (2026-11-12), ждёт коммита | спека `specs/2026-11-11-tag-folder-appearance-design.md`; QA `qa/tag-folder-appearance.md`; Room 7→8; правила Firestore — деплой пользователем |
 | Шапка редактора, свайп в модалках, размытие 28dp | [plans/2026-11-12-editor-header-and-popup-gestures.md](plans/2026-11-12-editor-header-and-popup-gestures.md) | ✅ done (2026-11-12), влито в master | спека `specs/2026-11-12-editor-header-and-popup-gestures-design.md`; QA `qa/editor-header-and-popup-gestures-gestures.md`, `qa/editor-header-and-popup-gestures-design-diff.md`; ветка `feature/editor-header-and-popup-gestures` (влито) |
 | Живой фон: градиент от касаний, размер зерна | [plans/2026-11-13-animated-background.md](plans/2026-11-13-animated-background.md) | ✅ done (2026-11-13), влито в master | спека `specs/2026-11-13-animated-background-design.md`; ветка `feature/animated-background` (влито) |
+| Ссылки, карточки-превью, пикер иконок и эмодзи | [plans/2026-11-20-links-and-icon-picker.md](plans/2026-11-20-links-and-icon-picker.md) | ✅ done (2026-11-23), влито в master | спека `specs/2026-11-20-links-and-icon-picker-design.md`; QA `qa/links-and-icon-picker-design-diff.md`; ветка `feature/links-and-icon-picker` (влито); релиз 0.8.0 (18); Room 8→9; Mac-клиент — отдельная задача |
 
 Legend: ✅ done · ⏳ in progress · ⬜ pending · ⚠️ blocked
 
