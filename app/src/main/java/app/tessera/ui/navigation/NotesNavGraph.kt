@@ -306,6 +306,7 @@ private fun NavGraphBuilder.editorDestination(navController: NavHostController) 
                 onDismissMembers = viewModel::dismissMembersSheet,
                 onClearShareError = viewModel::clearShareError,
                 imageSource = viewModel.imageSource,
+                linkCardSource = viewModel.linkCardSource,
                 onInsertImageUri = viewModel::insertImage,
                 insertedImageIds = viewModel.imageInserts,
                 consentRequests = viewModel.consentRequests,

@@ -306,6 +306,43 @@ class EditRules(style: EditorStyle) {
         return Sel(selStart, selEnd)
     }
 
+    /**
+     * The link button (link spec §4.4). A selection: a link to [url] over what can carry a mark (the links that were there go). A caret in a
+     * link: the address of the whole link changes. Elsewhere: [url] is typed at the caret as text of a link, the caret goes after it.
+     */
+    fun applyLink(e: Editable, selStart: Int, selEnd: Int, url: String): Sel {
+        if (selEnd > selStart) {
+            val a = pairStart(e, selStart)
+            val b = pairStart(e, selEnd)
+            for (r in MarkOps.eligibleRanges(e, a, b)) MarkOps.setLink(e, r.first, r.last + 1, url, style)
+            return Sel(selEnd) // the caret after what was linked
+        }
+        val inLink = e.getSpans(selStart, selStart, MarkSpan::class.java).firstOrNull { it.mark is Mark.Link }
+        if (inLink != null) {
+            val a = e.getSpanStart(inLink)
+            val b = e.getSpanEnd(inLink)
+            MarkOps.setLink(e, a, b, url, style)
+            return Sel(selStart)
+        }
+        val ps = paragraphStart(e, selStart)
+        if (kindOf(e, ps) == ParagraphKind.Mono || isObjectParagraph(e, ps) || selStart < contentStart(e, ps)) return Sel(selStart)
+        val kind = kindOf(e, ps)
+        e.insert(selStart, url)
+        val end = selStart + url.length
+        MarkOps.setLink(e, selStart, end, url, style)
+        val tail = e.length - end // the normalizer takes the sentinel of an empty last paragraph away: the caret stays after the address
+        finish(e, selStart, end, kind)
+        return Sel(afterSentinel(e, (e.length - tail).coerceIn(0, e.length)))
+    }
+
+    /** "Remove" of the link dialog: every link that the caret touches or the selection overlaps goes, whole (not only the selected part). */
+    fun removeLinks(e: Editable, selStart: Int, selEnd: Int): Sel {
+        val links = e.getSpans(selStart, selEnd, MarkSpan::class.java).filter { it.mark is Mark.Link }
+        // a caret between two links shows the address of the first (`FormatState.link`): only that one goes
+        for (sp in if (selStart == selEnd) listOfNotNull(links.minByOrNull { e.getSpanStart(it) }) else links) e.removeSpan(sp)
+        return Sel(selStart, selEnd)
+    }
+
     /** The check box of the list item whose paragraph starts at [ps] (a tap, TalkBack). False when it is not a check item. */
     fun toggleChecked(e: Editable, ps: Int): Boolean {
         val k = kindOf(e, ps) as? ParagraphKind.ListItem ?: return false
@@ -360,6 +397,7 @@ class EditRules(style: EditorStyle) {
             e.setSpan(ObjectSpan(o.block, style).also { it.widthPx = objectWidthPx }, c + frag.getSpanStart(o), c + frag.getSpanEnd(o), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         for (m in MarkOps.ALL) MarkOps.remove(e, c, end, m, style)
+        MarkOps.removeLinks(e, c, end, style) // the pasted text is not a part of the link around it; the fragment's own links come next
         for (m in frag.getSpans(0, frag.length, MarkSpan::class.java)) {
             for (r in MarkOps.eligibleRanges(e, c + frag.getSpanStart(m), c + frag.getSpanEnd(m))) MarkOps.add(e, r.first, r.last + 1, m.mark, style)
         }

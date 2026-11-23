@@ -311,6 +311,7 @@ class Normalizer(var style: EditorStyle, private val steps: List<NormalizeStep> 
         internal fun isForeignFormatting(span: Any, flags: Int): Boolean {
             if (span !is CharacterStyle && span !is ParagraphStyle) return false
             if (DocBinder.isEngineSpan(span)) return false
+            if (span is app.tessera.ui.editor.engine.spans.AutoLinkSpan) return false // the look of a bare address (link spec §4.2): the editor's own, no mark
             if (span is NoCopySpan || span is SpanWatcher || span is TextWatcher) return false
             if (span is SuggestionSpan || span.javaClass.name == "android.text.style.SuggestionRangeSpan") return false
             return flags and Spanned.SPAN_COMPOSING == 0

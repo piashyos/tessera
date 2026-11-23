@@ -18,9 +18,25 @@ data class FormatState(
     val canOutdent: Boolean = false,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    /** The address of the link that the caret is in or at an edge of, or that covers the whole selection; `null` otherwise. */
+    val link: String? = null,
+    /** The link button works: the selection (the caret) is not only mono lines and objects. */
+    val canLink: Boolean = true,
 ) {
     companion object {
         val Empty = FormatState()
+
+        /** A caret in a paragraph that holds text (an empty one too): not a mono line, not an object. */
+        private fun canTypeAt(text: Spanned, caret: Int): Boolean {
+            val ps = paragraphStart(text, caret)
+            return kindOf(text, ps) != ParagraphKind.Mono && !isObjectParagraph(text, ps)
+        }
+
+        private fun linkOf(text: Spanned, s: Int, t: Int): String? {
+            val links = text.getSpans(s, t, app.tessera.ui.editor.engine.spans.MarkSpan::class.java).filter { it.mark is Mark.Link }
+            if (s == t) return links.minByOrNull { text.getSpanStart(it) }?.let { (it.mark as Mark.Link).url }
+            return links.firstOrNull { text.getSpanStart(it) <= s && text.getSpanEnd(it) >= t }?.let { (it.mark as Mark.Link).url }
+        }
 
         /**
          * The state at [selStart]..[selEnd]. A mark is active when it covers the whole selection (line breaks, objects, sentinels
@@ -49,6 +65,8 @@ data class FormatState(
                 marks = marks,
                 canIndent = items.any { it.level < MAX_LEVEL },
                 canOutdent = items.any { it.level > 0 },
+                link = linkOf(text, selStart, selEnd),
+                canLink = if (selEnd > selStart) MarkOps.eligibleRanges(text, selStart, selEnd).isNotEmpty() else canTypeAt(text, selStart),
             )
         }
     }

@@ -1,5 +1,6 @@
 package app.tessera.core.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -37,11 +38,16 @@ fun TesseraInputField(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     minHeight: Dp = 52.dp,
+    // Applied to the inner text field (the node that takes text), e.g. a test tag; the default changes nothing.
+    fieldModifier: Modifier = Modifier,
+    // Off by default; popups on a glass card pass an outline so the field reads in dark palettes.
+    border: BorderStroke? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = shape,
         modifier = modifier,
+        border = border,
     ) {
         TesseraTextField(
             value = value,
@@ -53,7 +59,7 @@ fun TesseraInputField(
             onImeAction = onImeAction,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
-            modifier = Modifier
+            modifier = fieldModifier
                 .fillMaxWidth()
                 .heightIn(min = minHeight)
                 .padding(horizontal = 16.dp, vertical = 14.dp),

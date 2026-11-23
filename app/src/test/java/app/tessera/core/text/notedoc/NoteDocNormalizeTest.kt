@@ -160,4 +160,71 @@ class NoteDocNormalizeTest {
         // an object block is untouched
         assertEquals(listOf(NoteBlock.Divider), norm(NoteBlock.Divider))
     }
+
+    // 14-16 (link spec §3.3)
+
+    private fun links(vararg m: MarkRange): List<MarkRange> =
+        (norm(body("0123456789", *m)).single() as NoteBlock.Text).content.marks.filter { it.mark is Mark.Link }
+
+    private fun lk(a: Int, b: Int, url: String) = mr(a, b, Mark.Link(url))
+
+    // 14
+    @Test fun `a link with a non-canonical address goes`() {
+        assertEquals(emptyList<MarkRange>(), links(lk(0, 3, "example.com"), lk(4, 6, "HTTPS://x"), lk(1, 2, ""), lk(5, 7, "javascript:1"), lk(2, 4, "https://a b")))
+        assertEquals(listOf(lk(0, 3, "https://x")), links(lk(0, 3, "https://x")))
+    }
+
+    // 15 (b)
+    @Test fun `links to one address that touch or overlap merge, a gap keeps them apart`() {
+        assertEquals(listOf(lk(0, 6, "https://x")), links(lk(0, 3, "https://x"), lk(3, 6, "https://x")))
+        assertEquals(listOf(lk(0, 6, "https://x")), links(lk(0, 4, "https://x"), lk(2, 6, "https://x")))
+        assertEquals(listOf(lk(0, 2, "https://x"), lk(3, 5, "https://x")), links(lk(0, 2, "https://x"), lk(3, 5, "https://x")))
+    }
+
+    // 15 (c)
+    @Test fun `of two addresses that overlap the earlier one wins and the other is cut`() {
+        assertEquals(listOf(lk(0, 4, "https://a"), lk(4, 7, "https://b")), links(lk(0, 4, "https://a"), lk(2, 7, "https://b")))
+        assertEquals(listOf(lk(0, 4, "https://a"), lk(4, 7, "https://b")), links(lk(2, 7, "https://b"), lk(0, 4, "https://a")))
+        // inside the winner: gone
+        assertEquals(listOf(lk(0, 8, "https://a")), links(lk(0, 8, "https://a"), lk(2, 5, "https://b")))
+        assertEquals(listOf(lk(0, 9, "https://b")), links(lk(1, 4, "https://a"), lk(0, 9, "https://b")))
+    }
+
+    @Test fun `equal start - the longer wins, equal range - the first in the input`() {
+        assertEquals(listOf(lk(0, 6, "https://a")), links(lk(0, 6, "https://a"), lk(0, 5, "https://b")))
+        assertEquals(listOf(lk(0, 6, "https://a")), links(lk(0, 5, "https://b"), lk(0, 6, "https://a")))
+        assertEquals(listOf(lk(0, 4, "https://b")), links(lk(0, 4, "https://b"), lk(0, 4, "https://a")))
+        assertEquals(listOf(lk(0, 4, "https://a")), links(lk(0, 4, "https://a"), lk(0, 4, "https://b")))
+    }
+
+    // 15 (d)
+    @Test fun `a link does not start or end with whitespace and follows the code rule`() {
+        val b = norm(body("a b  c", lk(0, 2, "https://x"), lk(2, 6, "https://y"))).single() as NoteBlock.Text
+        assertEquals(listOf(lk(0, 1, "https://x"), lk(2, 6, "https://y")), b.content.marks)
+        assertEquals(listOf(lk(0, 3, "https://x"), mr(3, 6, Mark.Code)), marksOf(lk(0, 5, "https://x"), mr(3, 6, Mark.Code)))
+        assertEquals(listOf(lk(0, 8, "https://x"), mr(2, 5, Mark.Code)), marksOf(lk(0, 8, "https://x"), mr(2, 5, Mark.Code)))
+        assertEquals(listOf(mr(2, 5, Mark.Code)), marksOf(mr(2, 5, Mark.Code), lk(3, 4, "https://x")))
+    }
+
+    @Test fun `a link ranks after code`() =
+        assertEquals(listOf(mr(0, 3, Mark.Code), lk(0, 3, "https://x")), marksOf(lk(0, 3, "https://x"), mr(0, 3, Mark.Code)))
+
+    @Test fun `normalization with links is idempotent`() {
+        val ms = arrayOf(lk(0, 4, "https://a"), lk(2, 7, "https://b"), lk(6, 9, "https://a"), mr(1, 3, Mark.Code), mr(0, 5, Mark.Bold))
+        val once = norm(body("0123456789", *ms))
+        assertEquals(once, normalize(NoteDoc(once)).blocks)
+    }
+
+    // 16
+    @Test fun `a card with a non-canonical address is a body line`() {
+        assertEquals(listOf(body("<example.com>")), norm(NoteBlock.LinkCard("example.com")))
+        assertEquals(listOf(body("<HTTPS://X>")), norm(NoteBlock.LinkCard("HTTPS://X")))
+        assertEquals(listOf(NoteBlock.LinkCard("https://x")), norm(NoteBlock.LinkCard("https://x")))
+    }
+
+    @Test fun `a line break in a card address is a space first, so the card becomes a body line`() =
+        assertEquals(listOf(body("<https://x y>")), norm(NoteBlock.LinkCard("https://x\ny")))
+
+    @Test fun `the object character is gone from a card turned into text`() =
+        assertEquals(listOf(body("<ab>")), norm(NoteBlock.LinkCard("a\uFFFCb")))
 }

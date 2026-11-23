@@ -41,6 +41,23 @@ internal fun TesseraEditText.tableZones(): List<TableZone> {
         }
 }
 
+/** A link card of the text on screen: its paragraph, where it is in the view, its address and what TalkBack says (its title, or the address). */
+internal class CardZone(val ps: Int, val rect: Rect, val url: String, val label: String)
+
+/** The link cards on screen (and a little beyond it). */
+internal fun TesseraEditText.cardZones(): List<CardZone> {
+    val t = text ?: return emptyList()
+    if (layout == null || t.isEmpty()) return emptyList()
+    val visible = Rect(0, 0, width, height)
+    return t.getSpans(0, t.length, ObjectSpan::class.java)
+        .filter { it.block is NoteBlock.LinkCard }
+        .sortedBy { t.getSpanStart(it) }
+        .mapNotNull { span ->
+            val ps = t.getSpanStart(span)
+            objectRect(ps)?.takeIf { Rect.intersects(it, visible) }?.let { CardZone(ps, it, (span.block as NoteBlock.LinkCard).url, span.cardTexts().first) }
+        }
+}
+
 /** The images on screen (and a little beyond it): the objects TalkBack announces. */
 internal fun TesseraEditText.imageZones(): List<ObjectZone> {
     val t = text ?: return emptyList()

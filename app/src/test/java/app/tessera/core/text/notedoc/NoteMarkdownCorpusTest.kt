@@ -13,6 +13,7 @@ class NoteMarkdownCorpusTest {
             is NoteBlock.Text -> it.kind.toString() to it.content.text
             is NoteBlock.Image -> "Image" to it.src
             is NoteBlock.Table -> "Table" to it.grid.headers.joinToString("|")
+            is NoteBlock.LinkCard -> "LinkCard" to it.url
             NoteBlock.Divider -> "Divider" to ""
         }
     }
@@ -47,6 +48,17 @@ class NoteMarkdownCorpusTest {
             "before\n![](tessera-img://abc-1?w=50&rot=90)\nafter", "![](tessera-img://p-1?w=30&rot=180)\n- item\n\n![](tessera-img://p-2?rot=270)",
         )
         for (md in canonical) assertEquals(md, NoteMarkdown.serialize(NoteMarkdown.parse(md)), "<$md>")
+    }
+
+    @Test fun `old literals stay literal text, read and written`() {
+        for (md in NoteDocFixtures.oldLinkLiterals) {
+            val block = NoteMarkdown.parse(md).blocks.single()
+            assertTrue(block is NoteBlock.Text, "<$md> -> $block")
+            block as NoteBlock.Text
+            assertEquals(emptyList<MarkRange>(), block.content.marks, "<$md>")
+            assertEquals(md.removePrefix("- ").removePrefix("> ").removePrefix("# "), block.content.text, "<$md>")
+            assertEquals(md, NoteMarkdown.serialize(NoteMarkdown.parse(md)), "written back changed <$md>")
+        }
     }
 
     @Test fun `pipe lines without a separator keep their text`() {

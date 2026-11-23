@@ -63,4 +63,10 @@ class AutoTitleTest {
         // a bare `#` is body text in the editor, so it is the title
         assertEquals("#", deriveTitleFromContent("#\nHello"))
     }
+
+    @Test fun `a link is its text and a card is its address`() {
+        assertEquals("Read the docs", deriveTitleFromContent("[Read the docs](https://example.com/a)"))
+        assertEquals("example.com/a", deriveTitleFromContent("<https://example.com/a>\nsome text"))
+        assertEquals("Plans", deriveTitleFromContent("# [Plans](https://example.com)"))
+    }
 }

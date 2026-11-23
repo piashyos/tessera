@@ -205,4 +205,27 @@ class EditorFormatBarNativeTest {
         assertEquals(listOf("h1", "h2", "subheading", "paragraph", "code", "quote"), actions.calls)
         assertEquals(6, dismissed)
     }
+
+    @Test fun the_link_button_is_after_strikethrough_and_calls_the_screen() {
+        var clicks = 0
+        rule.setContent {
+            TesseraTheme(darkTheme = false, dynamicColor = false) {
+                EditorFormatBar(actions = Recording(), formatState = FormatState.Empty, onLinkClick = { clicks++ })
+            }
+        }
+        fun left(d: String) = rule.onNodeWithContentDescription(d).fetchSemanticsNode().positionInRoot.x
+        assertTrue(left("Link") > left("Strikethrough"))
+        rule.onNodeWithContentDescription("Link").performScrollTo().performClick()
+        assertEquals(1, clicks)
+    }
+
+    @Test fun the_link_button_is_active_in_a_link() {
+        bar(FormatState.Empty.copy(link = "https://x.io"))
+        rule.onNodeWithContentDescription("Link").assertIsSelected()
+    }
+
+    @Test fun the_link_button_is_off_where_nothing_can_be_linked() {
+        bar(FormatState.Empty.copy(canLink = false))
+        rule.onNodeWithContentDescription("Link").assertIsNotEnabled()
+    }
 }

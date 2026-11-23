@@ -38,6 +38,8 @@ object EngineTextCorpus {
         "é комбинируемый", "á̂̃ стопка", "ö́",
         "שלום עולם", "مرحبا بالعالم", "abc שלום def مرحبا 123", "‫право-налево‬", "اللغة العربية 2024 مع numbers",
         "* _ \\ # - + > [ ] | ` ~ < & !", "a*b*c", "**", "~~~", "<u>x</u>", "5 < 3 & 7 > 2", "[link](url)", "![](x)", "\\*\\_\\\\", "snake_case_name", "2 * 3 * 4",
+        // links (link spec): bare addresses, the dialect's links and cards as plain text
+        "https://example.com/a?b=1", "see https://a.com. ok", "(https://a.com/x_(y))", "[a](https://b)", "<https://x>", "[a [b](https://u1)](https://u2)", "http://", "HTTPS://A.com/Z",
         "1.", "1. x", "2024. год", "3) x", "- [ ]", "- [ ] x", "- [x] y", "---", "***", "___", "```", "``` x", "<!-- -->", "# x", "## y", "> q", "| a | b |", "|", "- ", "+ ", "* ",
         " a b ", "a\tb\t", "\ttab", "  лидирующие", "хвостовые  ", "  both  ", "a  b   c",
         "a​b", "​", "a￼b", "￼", "﻿a", "﻿", "a b", "a\rb",
@@ -97,7 +99,8 @@ object EngineTextCorpus {
         }
         for (l in NoteDocFixtures.legacyCorpus) add(NoteMarkdown.parse(l))
         addAll(NoteDocFixtures.sampleDocs)
-        addAll(NoteDocFixtures.randomDocs(4242, 120))
+        addAll(NoteDocFixtures.randomDocs(4242, 120, links = true)) // with links, cards and link-looking text
+        add(NoteMarkdown.parse("a [link](https://x.io/a) b\n<https://card.example/p>\nbare https://bare.example/z. and **[bold](https://x.io/(b))** end\n- item [i](https://i.io)\n> q"))
         addAll(matrix)
     }
 

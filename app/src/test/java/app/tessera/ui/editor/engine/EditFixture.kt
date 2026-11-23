@@ -6,6 +6,7 @@ import android.text.Spanned
 import app.tessera.core.text.notedoc.NoteDoc
 import app.tessera.core.text.notedoc.NoteMarkdown
 import app.tessera.core.text.notedoc.normalize
+import app.tessera.ui.editor.engine.spans.AutoLinkSpan
 import app.tessera.ui.editor.engine.spans.ListItemSpan
 import app.tessera.ui.editor.engine.spans.MarkSpan
 import app.tessera.ui.editor.engine.spans.SENTINEL_CHAR
@@ -70,11 +71,21 @@ internal class EditFixture(md: String, inSel: String = "", style: EditorStyle) {
                 if (e[i].isWhitespace()) continue
                 assertEquals("$label: marks of the character at $i", marksOf(fresh, i), marksOf(e, i))
             }
+            assertAutoLinks(label, e, style)
             val live = e.getSpans(0, e.length, ListItemSpan::class.java).sortedBy { e.getSpanStart(it) }.map { it.number }
             val want = fresh.getSpans(0, fresh.length, ListItemSpan::class.java).sortedBy { fresh.getSpanStart(it) }.map { it.number }
             assertEquals("$label: numbers", want, live)
             assertTrue("$label: sentinel only as a whole last paragraph",
                 e.getSpans(0, e.length, SentinelSpan::class.java).all { e.getSpanEnd(it) == e.length })
+        }
+
+        /** The bare-address spans a recompute of the whole text would put: the editor's incremental refresh agrees with it. */
+        private fun assertAutoLinks(label: String, e: Editable, style: EditorStyle) {
+            fun spansOf(t: Spanned) = t.getSpans(0, t.length, AutoLinkSpan::class.java).map { Triple(t.getSpanStart(it), t.getSpanEnd(it), it.url) }.sortedBy { it.first }
+            val fresh = android.text.SpannableStringBuilder(e)
+            for (s in fresh.getSpans(0, fresh.length, AutoLinkSpan::class.java)) fresh.removeSpan(s)
+            AutoLinks.refresh(fresh, 0, fresh.length, style)
+            assertEquals("$label: bare addresses", spansOf(fresh), spansOf(e))
         }
 
         private fun marksOf(t: Spanned, i: Int) = t.getSpans(i, i + 1, MarkSpan::class.java).map { it.mark }.toSet()

@@ -75,6 +75,7 @@ import app.tessera.core.ui.theme.tesseraGlassShadow
 import app.tessera.core.ui.theme.TesseraMotion
 import app.tessera.core.ui.theme.TesseraTheme
 import app.tessera.ui.editor.components.EditorFormatBar
+import app.tessera.ui.editor.components.LinkPopup
 import app.tessera.ui.editor.components.MarkdownFormatMenu
 import app.tessera.ui.editor.components.NoteBody
 import app.tessera.ui.editor.engine.FormatState
@@ -126,6 +127,7 @@ fun NoteEditorScreen(
     onDismissMembers: () -> Unit = {},
     onClearShareError: () -> Unit = {},
     imageSource: ObjectImageSource? = null,
+    linkCardSource: app.tessera.ui.editor.engine.LinkCardSource? = null,
     onInsertImageUri: (Uri) -> Unit = {},
     insertedImageIds: Flow<String> = emptyFlow(),
     consentRequests: Flow<android.app.PendingIntent> = emptyFlow(),
@@ -196,6 +198,8 @@ fun NoteEditorScreen(
 
     val hazeState = remember { HazeState() }
     var tagPickerVisible by remember { mutableStateOf(false) }
+    var linkPopupVisible by remember { mutableStateOf(false) }
+    var linkPopupUrl by remember { mutableStateOf<String?>(null) } // the address of the link the caret was in when the dialog opened
     var overflowVisible by remember { mutableStateOf(false) }
     var formatMenuExpanded by remember { mutableStateOf(false) } // the ⋯ sheet; the bar's ⋯ button toggles it
     var leaveConfirmVisible by remember { mutableStateOf(false) }
@@ -443,6 +447,7 @@ fun NoteEditorScreen(
                             editable = !state.isReadOnly,
                             onStopFlushed = onFlush,
                             imageSource = imageSource,
+                            linkCardSource = linkCardSource,
                             onImageCommitted = onImageCommitted,
                             onTableBarChanged = { nativeTableBar = it },
                             bottomInsetPx = barInsetPx,
@@ -531,6 +536,7 @@ fun NoteEditorScreen(
                             menuExpanded = formatMenuExpanded,
                             onToggleMenu = { if (!formatMenuExpanded) actions?.dismissTextMenu(); formatMenuExpanded = !formatMenuExpanded },
                             formatState = formatState,
+                            onLinkClick = { actions?.dismissTextMenu(); actions?.beginLink(); linkPopupUrl = formatState.link; linkPopupVisible = true },
                         )
                     }
                     }
@@ -545,6 +551,16 @@ fun NoteEditorScreen(
             availableTags = state.availableTags,
             onAddTag = { onAddTag(it); tagPickerVisible = false },
             onDismiss = { tagPickerVisible = false },
+            hazeState = hazeState,
+        )
+
+        // The link dialog of the format bar's link button.
+        LinkPopup(
+            visible = linkPopupVisible,
+            initialUrl = linkPopupUrl,
+            onSave = { url -> actions?.applyLink(url); linkPopupVisible = false; actions?.endLink() },
+            onRemove = { actions?.removeLink(); linkPopupVisible = false; actions?.endLink() },
+            onDismiss = { linkPopupVisible = false; actions?.endLink() },
             hazeState = hazeState,
         )
 

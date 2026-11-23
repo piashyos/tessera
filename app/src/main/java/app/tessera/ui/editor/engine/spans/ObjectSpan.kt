@@ -2,12 +2,21 @@ package app.tessera.ui.editor.engine.spans
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
 import android.text.Spanned
 import android.text.style.LineHeightSpan
 import android.text.style.ReplacementSpan
 import android.util.Size
+import app.tessera.core.text.linkHost
+import app.tessera.core.text.linkWithoutScheme
 import app.tessera.core.text.notedoc.NoteBlock
 import app.tessera.domain.model.ImageRef
 import app.tessera.domain.model.parseImageRef
@@ -55,19 +64,35 @@ internal class ImageState {
     fun resolve(): ImageState { var s = this; while (true) s = s.forward ?: return s }
 }
 
+/** What a link card holds besides its block (link spec §4.5); one instance lives through [ObjectSpan.restyled], as an [ImageState] does. */
+internal class LinkCardState {
+    var content: app.tessera.ui.editor.engine.LinkCardContent? = null
+
+    // the bookkeeping of LinkCardObjects
+    var requested: String? = null
+    var cancel: (() -> Unit)? = null
+    var span: ObjectSpan? = null
+    var forward: LinkCardState? = null
+
+    fun resolve(): LinkCardState { var s = this; while (true) s = s.forward ?: return s }
+}
+
 /**
  * A [NoteBlock.Image] / [NoteBlock.Table] / [NoteBlock.Divider] on a single [OBJECT_CHAR] that fills its paragraph.
  * Holds the source block, so serializing writes it back untouched. Stage 1: divider = a line, image and table =
  * a captioned frame (D9, no icon).
  */
-class ObjectSpan internal constructor(val block: NoteBlock, val style: EditorStyle, state: ImageState?) : ReplacementSpan(), LineHeightSpan {
-    constructor(block: NoteBlock, style: EditorStyle) : this(block, style, null)
+class ObjectSpan internal constructor(val block: NoteBlock, val style: EditorStyle, state: ImageState?, cardState: LinkCardState?) : ReplacementSpan(), LineHeightSpan {
+    constructor(block: NoteBlock, style: EditorStyle) : this(block, style, null, null)
+
+    /** The state of a link card; `null` for the other objects. */
+    internal val card: LinkCardState? = (block as? NoteBlock.LinkCard)?.let { cardState ?: LinkCardState() }
 
     /** The state of an image; `null` for the other objects. */
     internal val image: ImageState? = (block as? NoteBlock.Image)?.let { state ?: ImageState() }
     private val ref: ImageRef? = (block as? NoteBlock.Image)?.let { parseImageRef(it.src) }
 
-    init { image?.span = this }
+    init { image?.span = this; card?.span = this }
 
     /** Width the host gives the object (the text area); until set, the placeholder is as wide as its caption. */
     @Volatile var widthPx: Int = 0
@@ -83,7 +108,7 @@ class ObjectSpan internal constructor(val block: NoteBlock, val style: EditorSty
         get() = when (block) {
             is NoteBlock.Image -> if (image?.failed == true) style.imageUnavailableLabel else style.imageLabel
             is NoteBlock.Table -> style.tableLabel
-            else -> null
+            is NoteBlock.Text, NoteBlock.Divider, is NoteBlock.LinkCard -> null
         }
 
     /** Margins above and below the object (see [Spacing]), as measured by the last layout pass. */
@@ -134,7 +159,23 @@ class ObjectSpan internal constructor(val block: NoteBlock, val style: EditorSty
         if (block is NoteBlock.Table) Size(if (widthPx > 0) widthPx else 1, tableHeightPx.coerceAtLeast(1)) else null
 
     /** The box of an object whose size its content sets (an image, a table); `null` for a divider. */
-    internal fun objectBox(): Size? = imageBox() ?: tableBox()
+    internal fun objectBox(): Size? = imageBox() ?: tableBox() ?: cardBox()
+
+    /** The size of a link card: the text width and the one height of every state (the data that arrives later is a repaint, not a measure); `null` for the other objects. */
+    internal fun cardBox(): Size? =
+        if (block is NoteBlock.LinkCard) Size(if (widthPx > 0) widthPx else 1, cardHeightPx()) else null
+
+    /**
+     * The one height of a card in every state, known before any data: [EditorStyle.cardHeightPx] (80dp), but not less than what the text needs —
+     * padding, two lines of the title, 4dp, a line of the site, padding — in the fonts and sizes of the style (the system font scale is in them).
+     */
+    internal fun cardHeightPx(): Int = maxOf(style.cardHeightPx, cardTextNeedPx).toInt().coerceAtLeast(1)
+
+    private val cardTextNeedPx: Float by lazy {
+        val t = titlePaint.fontMetrics
+        val d = domainPaint.fontMetrics
+        2 * style.cardPaddingPx + 2 * (t.descent - t.ascent) + style.cardPaddingPx / 2 + (d.descent - d.ascent)
+    }
 
     override fun getSize(p: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
         val box = objectBox()
@@ -157,6 +198,7 @@ class ObjectSpan internal constructor(val block: NoteBlock, val style: EditorSty
         if (block is NoteBlock.Table) return // the overlay of the host is drawn there
         val box = imageBox()
         if (box != null) return drawImage(c, box, x, top, p)
+        if (block is NoteBlock.LinkCard) return drawCard(c, x, top)
         val bottom = lineBottom - (baked?.gapBottom ?: 0)
         val right = x + width(p)
         val cy = (top + bottom) / 2f
@@ -173,6 +215,96 @@ class ObjectSpan internal constructor(val block: NoteBlock, val style: EditorSty
         rect.set(x + half, top + half, right - half, bottom - half)
         c.drawRoundRect(rect, style.placeholderCornerPx, style.placeholderCornerPx, paint)
         drawCaption(c, label ?: return, x, right, cy, p)
+    }
+
+    // ---- the link card (spec §4.5): a tile or the picture on the left, the title (two lines) and the site under it
+    private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = this@ObjectSpan.style.cardTitleColor
+        textSize = this@ObjectSpan.style.cardTitleSizePx
+        typeface = this@ObjectSpan.style.cardTitleTypeface ?: Typeface.DEFAULT_BOLD
+    }
+    private val domainPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = this@ObjectSpan.style.cardDomainColor
+        textSize = this@ObjectSpan.style.cardDomainSizePx
+        typeface = this@ObjectSpan.style.cardDomainTypeface ?: Typeface.DEFAULT
+    }
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val thumbRect = RectF()
+    private val thumbPath = Path()
+    private val srcRect = Rect()
+
+    /** A copy of the shared icon of the style: it is tinted here, the original (the style is a value that the host shares) stays as it is. */
+    private val icon: Drawable? by lazy {
+        style.cardLinkIcon?.constantState?.newDrawable()?.mutate()?.also { it.setTint(style.cardDomainColor) }
+    }
+
+    private var titleLayout: StaticLayout? = null
+    private var titleLayoutKey: Pair<String, Int>? = null
+
+    /** What the card says now: the title (the address without its scheme until there is one) and the site (the host). */
+    internal fun cardTexts(): Pair<String, String> {
+        val url = (block as? NoteBlock.LinkCard)?.url ?: return "" to ""
+        val c = card?.content
+        return (c?.title?.takeIf { it.isNotBlank() } ?: linkWithoutScheme(url)) to (c?.siteName?.takeIf { it.isNotBlank() } ?: linkHost(url))
+    }
+
+    private fun drawCard(c: Canvas, x: Float, top: Int) {
+        val box = cardBox() ?: return
+        val right = x + box.width
+        val h = box.height.toFloat()
+        rect.set(x, top.toFloat(), right, top + h)
+        c.save()
+        c.clipRect(rect) // a safeguard: nothing of the card is drawn outside of its height
+        drawCardInside(c, x, top, right, h)
+        c.restore()
+    }
+
+    private fun drawCardInside(c: Canvas, x: Float, top: Int, right: Float, h: Float) {
+        paint.style = Paint.Style.FILL
+        paint.color = style.cardBackground
+        c.drawRoundRect(rect, style.cardCornerPx, style.cardCornerPx, paint)
+        val pad = style.cardPaddingPx
+        val thumb = minOf(style.cardThumbPx, h - 2 * pad).coerceAtLeast(1f)
+        val tl = x + pad
+        val tt = top + (h - thumb) / 2f
+        thumbRect.set(tl, tt, tl + thumb, tt + thumb)
+        val bmp = (card?.content?.thumbnail as? BitmapDrawable)?.bitmap
+        if (bmp != null && bmp.width > 0 && bmp.height > 0) { // centre crop
+            val scale = maxOf(thumb / bmp.width, thumb / bmp.height)
+            val sw = (thumb / scale).toInt().coerceIn(1, bmp.width)
+            val sh = (thumb / scale).toInt().coerceIn(1, bmp.height)
+            srcRect.set((bmp.width - sw) / 2, (bmp.height - sh) / 2, (bmp.width + sw) / 2, (bmp.height + sh) / 2)
+            c.save()
+            thumbPath.reset()
+            thumbPath.addRoundRect(thumbRect, style.cardThumbCornerPx, style.cardThumbCornerPx, Path.Direction.CW)
+            c.clipPath(thumbPath)
+            c.drawBitmap(bmp, srcRect, thumbRect, bitmapPaint)
+            c.restore()
+        } else {
+            paint.color = style.cardPlaceholderBackground
+            c.drawRoundRect(thumbRect, style.cardThumbCornerPx, style.cardThumbCornerPx, paint)
+            icon?.let {
+                val s = style.cardIconPx.toInt()
+                val l = (thumbRect.centerX() - s / 2f).toInt()
+                val t = (thumbRect.centerY() - s / 2f).toInt()
+                it.setBounds(l, t, l + s, t + s)
+                it.draw(c)
+            }
+        }
+        val tx = tl + thumb + style.cardGapPx
+        val maxW = (right - pad - tx).toInt().coerceAtLeast(1)
+        val (title, domain) = cardTexts()
+        val layout = titleLayout?.takeIf { titleLayoutKey == title to maxW } ?: StaticLayout.Builder.obtain(title, 0, title.length, titlePaint, maxW)
+            .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).build().also { titleLayout = it; titleLayoutKey = title to maxW }
+        val fm = domainPaint.fontMetrics
+        val gap = pad / 2
+        val domainH = fm.descent - fm.ascent
+        val y0 = top + (h - (layout.height + gap + domainH)) / 2f
+        c.save()
+        c.translate(tx, y0)
+        layout.draw(c)
+        c.restore()
+        c.drawText(TextUtils.ellipsize(domain, domainPaint, maxW.toFloat(), TextUtils.TruncateAt.END).toString(), tx, y0 + layout.height + gap - fm.ascent, domainPaint)
     }
 
     private fun drawImage(c: Canvas, box: Size, x: Float, top: Int, p: Paint) {
@@ -201,13 +333,13 @@ class ObjectSpan internal constructor(val block: NoteBlock, val style: EditorSty
     }
 
     /** The same object with the colors of [style]; an image keeps its state (and its load in flight). */
-    fun restyled(style: EditorStyle) = ObjectSpan(block, style, image).also { it.widthPx = widthPx; it.tableHeightPx = tableHeightPx }
+    fun restyled(style: EditorStyle) = ObjectSpan(block, style, image, card).also { it.widthPx = widthPx; it.tableHeightPx = tableHeightPx }
 
     /**
      * The span of a block that replaces this one on the same character (a resized or rotated image): until its own decode comes, it shows the picture
      * of the old one, scaled by the new `w` percent over the one that picture was baked at (a rotation shows it as it was).
      */
-    internal fun replacedBy(block: NoteBlock, style: EditorStyle): ObjectSpan = ObjectSpan(block, style, null).also {
+    internal fun replacedBy(block: NoteBlock, style: EditorStyle): ObjectSpan = ObjectSpan(block, style, null, null).also {
         it.tableHeightPx = tableHeightPx // an edited table keeps its height until its overlay measures the new grid
         val from = image ?: return@also
         val to = it.image ?: return@also

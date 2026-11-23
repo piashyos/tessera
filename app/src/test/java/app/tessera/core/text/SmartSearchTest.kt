@@ -89,4 +89,12 @@ class SmartSearchTest {
         assertEquals(false, withinEditDistance("kitten", "sitting", 1))
         assertEquals(false, withinEditDistance("abc", "xyz", 0))
     }
+
+    @Test
+    fun `finds the text of a link and its address in the raw content`() {
+        val body = "see [the docs](https://example.com/guide) and\n<https://other.org/page>"
+        assertNotNull(score(title = "", body = body, query = "docs"))
+        assertNotNull(score(title = "", body = body, query = "example guide"))
+        assertNotNull(score(title = "", body = body, query = "other.org"))
+    }
 }

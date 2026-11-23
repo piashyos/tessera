@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import app.tessera.R
+import app.tessera.core.ui.tessera.EmojiCatalog
 import app.tessera.core.ui.tessera.LocalTagAppearances
 import app.tessera.core.ui.tessera.TagStyle
 import app.tessera.core.ui.tessera.TesseraChip
@@ -100,6 +101,7 @@ class AppearanceScreenshotTest {
             onSave = { _, _, _ -> },
             onDismiss = {},
             hazeState = haze,
+            emojiCategories = EmojiCatalog,
         )
     }
 
@@ -116,6 +118,7 @@ class AppearanceScreenshotTest {
             onSave = { _, _, _ -> },
             onDismiss = {},
             hazeState = haze,
+            emojiCategories = EmojiCatalog,
         )
     }
 

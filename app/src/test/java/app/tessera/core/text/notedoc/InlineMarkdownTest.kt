@@ -205,4 +205,129 @@ class InlineMarkdownTest {
 
     @Test fun `star a double star b star is not touched by the legacy pass`() =
         assertEquals(inl("a**b", i(0, 4)), p("*a**b*"))
+
+    // ---- links (link spec §3.2) ----
+
+    private fun lk(url: String, a: Int, e: Int) = Triple(a, e, Mark.Link(url))
+
+    @Test fun `a link in both destination forms`() {
+        assertEquals(inl("a", lk("https://b", 0, 1)), p("[a](https://b)"))
+        assertEquals(inl("a", lk("https://b", 0, 1)), p("[a](<https://b>)"))
+        assertEquals(inl("see a now", lk("https://b/x?y=1#z", 4, 5)), p("see [a](https://b/x?y=1#z) now"))
+        assertEquals(inl("a b", lk("https://b/c", 0, 1), lk("https://d", 2, 3)), p("[a](https://b/c) [b](https://d)"))
+    }
+
+    @Test fun `parentheses in the destination`() {
+        assertEquals(inl("a", lk("https://x/(a)b", 0, 1)), p("[a](https://x/(a)b)"))
+        assertEquals(inl("a", lk("https://x/a)b(", 0, 1)), p("[a](<https://x/a)b(>)"))
+        assertEquals("[a](https://x/(a)b)", ser(inl("a", lk("https://x/(a)b", 0, 1))))
+        assertEquals("[a](<https://x/a)b(>)", ser(inl("a", lk("https://x/a)b(", 0, 1))))
+        assertEquals("[a](<https://x/a(b>)", ser(inl("a", lk("https://x/a(b", 0, 1))))
+    }
+
+    @Test fun `the destination is not markup`() {
+        for (url in listOf("https://x/**a****b**", "https://x/~~a~~", "https://u_v/%60c%60/", "https://x/a\\b", "https://x/*a")) {
+            val md = "[a](<$url>)"
+            assertEquals(inl("a", lk(url, 0, 1)), p(md), md)
+            assertEquals(inl("a", lk(url, 0, 1)), p("[a]($url)"), url)
+            assertEquals(inl("a", lk(url, 0, 1)), p(ser(inl("a", lk(url, 0, 1)))), url)
+        }
+        // the legacy pass must not touch the address: `**a****b**` stays
+        assertEquals("[a](https://x/**a****b**)", ser(inl("a", lk("https://x/**a****b**", 0, 1))))
+    }
+
+    @Test fun `other marks and code inside a link`() {
+        assertEquals(inl("bold c", b(0, 4), lk("https://x", 0, 6)), p("[**bold** c](https://x)"))
+        assertEquals(inl("a code", lk("https://x", 0, 6), Triple(2, 6, Mark.Code)), p("[a `code`](https://x)"))
+        assertEquals(inl("a b", i(0, 3), lk("https://x", 0, 3)), p("*[a b](https://x)*"))
+        assertEquals(inl("x link y", b(0, 8), lk("https://x", 2, 6)), p("**x [link](https://x) y**"))
+    }
+
+    @Test fun `a mark that crosses the link edge`() {
+        val doc = inl("ab cd", b(0, 4), lk("https://x", 2, 5))
+        assertEquals(normalizeInline(doc), p(ser(doc)), ser(doc))
+    }
+
+    @Test fun `link brackets pair by balance, escapes and code do not count`() {
+        assertEquals(inl("a [b](https://u1)", lk("https://u2", 0, 17)), p("[a [b](https://u1)](https://u2)"))
+        assertEquals(inl("[a b", lk("https://u1", 3, 4)), p("[a [b](https://u1)"))
+        assertEquals(inl("a [b]", lk("https://x", 0, 5)), p("[a \\[b\\]](https://x)"))
+        assertEquals(inl("a ]b", lk("https://x", 0, 4), Triple(2, 3, Mark.Code)), p("[a `]`b](https://x)"))
+        assertEquals(inl("!alt", lk("https://x", 1, 4)), p("![alt](https://x)"))
+    }
+
+    @Test fun `code binds tighter, an escape makes a literal`() {
+        assertEquals(inl("[a](https://b)", Triple(0, 14, Mark.Code)), p("`[a](https://b)`"))
+        assertEquals(Inline("[a](https://b)"), p("\\[a](https://b)"))
+        assertEquals(Inline("[a](https://b)"), p("[a\\](https://b)"))
+        // the backtick in the address pairs with the one before it: the link never starts
+        assertEquals(inl("[a b](https://x/)", Triple(3, 16, Mark.Code)), p("[a `b](https://x/`)"))
+        assertEquals(inl(" [a](https://x/)", Triple(1, 15, Mark.Code)), p("` [a](https://x/`)"))
+    }
+
+    @Test fun `what is not a link stays literal`() {
+        for (s in NoteDocFixtures.oldLinkLiterals.filterNot { it.startsWith("- ") || it.startsWith("> ") || it.startsWith("# ") }) {
+            assertEquals(emptyList<MarkRange>(), p(s).marks, s)
+            assertEquals(s, p(s).text, s)
+        }
+    }
+
+    @Test fun `a backtick in the address makes no link, the address of a link has none`() {
+        assertEquals(Inline("[a](https://x/`) y"), p("[a](https://x/`) y"), "a raw backtick is text")
+        assertEquals("[a](https://x/`)", p("[a](https://x/`)").text)
+        assertEquals(inl("a", lk("https://x/%60", 0, 1)), p("[a](https://x/%60)"), "the address with %60 is a link")
+    }
+
+    @Test fun `adjacent links to one address merge`() =
+        assertEquals(inl("ab", lk("https://x", 0, 2)), p("[a](https://x)[b](https://x)"))
+
+    @Test fun `links are written outermost and read back`() {
+        for (doc in listOf(
+            inl("a b c", lk("https://x", 2, 3)),
+            inl("ab cd", b(0, 4), lk("https://x", 2, 5)),
+            inl("ab cd", i(1, 5), lk("https://x", 0, 2), lk("https://y", 3, 5)),
+            inl("x [y] z", lk("https://x", 0, 7)),
+            inl("a\\", lk("https://x", 0, 2)),
+            inl("a code", lk("https://x", 0, 6), Triple(2, 6, Mark.Code)),
+            inl("[a](https://b)"),
+            inl("a]b[c"),
+            inl("before [a](https://b)", lk("https://x", 0, 6)),
+        )) {
+            val md = ser(doc)
+            assertEquals(normalizeInline(doc), p(md), "<$md>")
+        }
+    }
+
+    @Test fun `link text brackets are always escaped`() {
+        assertEquals("[x \\[y\\] z](https://x)", ser(inl("x [y] z", lk("https://x", 0, 7))))
+        assertEquals("a [b](https://x)]", ser(inl("a b]", lk("https://x", 2, 3))))
+    }
+
+    @Test fun `literal link-looking text is written escaped`() {
+        assertEquals("\\[a\\](https://b)", ser(Inline("[a](https://b)")))
+        assertEquals("[a](b)", ser(Inline("[a](b)")))
+        assertEquals("\\[a\\](https://b) [c](https://d)", ser(inl("[a](https://b) c", lk("https://d", 15, 16))))
+        assertEquals("[x] and a]", ser(Inline("[x] and a]")))
+    }
+
+    @Test fun `fallback form writes a link and escapes brackets`() {
+        val doc = inl("ab", b(0, 1), lk("https://x", 0, 2))
+        assertEquals("[<b>a</b>b](https://x)", serializeInline(doc) { !it.contains("**") })
+        assertEquals(normalizeInline(doc), p("[<b>a</b>b](https://x)"))
+        assertEquals("\\[a\\]\\*", serializeInline(Inline("[a]*")) { !it.contains("[a]*") })
+    }
+
+    @Test fun `a mark that covers the whole link stays open over it`() {
+        assertEquals("**a [b](https://u)**", ser(inl("a b", b(0, 3), lk("https://u", 2, 3))))
+        assertEquals("**[a](https://u) b**", ser(inl("a b", b(0, 3), lk("https://u", 0, 1))))
+        assertEquals("*one **two** three*", ser(inl("one two three", i(0, 13), b(4, 7))))
+        assertEquals("**one [two](https://x) three**", ser(inl("one two three", b(0, 13), lk("https://x", 4, 7))))
+        assertEquals("**a [b](https://u)** c", ser(inl("a b c", b(0, 3), lk("https://u", 2, 3))))
+    }
+
+    @Test fun `a mark inside a link stays inside, one that crosses an edge closes and opens again`() {
+        assertEquals("[a **b** c](https://u)", ser(inl("a b c", lk("https://u", 0, 5), b(2, 3))))
+        val crossing = listOf(inl("ab cd", b(0, 4), lk("https://u", 3, 5)), inl("ab cd", b(3, 5), lk("https://u", 0, 4)), inl("ab cd ef", i(0, 7), lk("https://u", 3, 5), b(4, 8)))
+        for (d in crossing) assertEquals(normalizeInline(d), p(ser(d)), ser(d))
+    }
 }

@@ -1,6 +1,7 @@
 package app.tessera.ui.editor.engine
 
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 
 /**
  * Everything the spans paint with: ARGB colors and px sizes, built from `MaterialTheme`, the tokens and the mockup by `NoteBody`
@@ -73,4 +74,27 @@ data class EditorStyle(
     val imageFillColor: Int,
     val imageUnavailableLabel: String,
     val imagePlaceholderHeightPx: Float,
+    // links (link spec §4.1) and the link card (§4.5); the defaults keep a style that does not care (tests) valid
+    /** Text of a link, `primary`. */
+    val linkColor: Int = accentColor,
+    /** The card: `surfaceContainerHigh`; its tile without a picture: `surfaceContainerHighest`. */
+    val cardBackground: Int = imageFillColor,
+    val cardPlaceholderBackground: Int = imageFillColor,
+    val cardTitleColor: Int = textColor,
+    val cardDomainColor: Int = mutedTextColor,
+    /** Inter SemiBold / Inter Regular; `null` is the platform font. */
+    val cardTitleTypeface: Typeface? = null,
+    val cardDomainTypeface: Typeface? = null,
+    val cardTitleSizePx: Float = bodyTextSizePx,
+    val cardDomainSizePx: Float = bodyTextSizePx * 0.85f,
+    /** The tile's icon (`ic_link`); the card paints it with [cardDomainColor]. */
+    val cardLinkIcon: Drawable? = null,
+    // geometry of the card (spec §4.5, dp of the mockup-less design): the height is the same in every state
+    val cardHeightPx: Float = 80f,
+    val cardCornerPx: Float = 16f,
+    val cardPaddingPx: Float = 8f,
+    val cardThumbPx: Float = 64f,
+    val cardThumbCornerPx: Float = 12f,
+    val cardGapPx: Float = 12f,
+    val cardIconPx: Float = 24f,
 )

@@ -13,12 +13,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class EntityIconTest {
-  @Test fun lucideSet_has30UniqueKeysInSpecOrder() {
+  @Test fun lucideSet_keepsTheFirst30KeysInOrderAndGrows() {
     val keys = LucideIconSet.map { it.key }
-    assertEquals(30, keys.size)
-    assertEquals(30, keys.toSet().size)
-    assertEquals("folder", keys.first())
-    assertEquals("gift", keys.last())
+    assertTrue("${keys.size} icons", keys.size >= 75)
+    assertEquals(keys.size, keys.toSet().size)
+    assertEquals(
+      listOf(
+        "folder", "house", "briefcase", "book-open", "lightbulb", "star", "heart", "shopping-cart", "plane", "car",
+        "dumbbell", "utensils", "coffee", "music", "camera", "gamepad-2", "graduation-cap", "code", "palette", "wallet",
+        "calendar", "clock", "flag", "bookmark", "tag", "users", "baby", "paw-print", "leaf", "gift",
+      ),
+      keys.take(30),
+    )
+  }
+
+  @Test fun everyLucideIcon_hasItsOwnNonBlankLabel() {
+    val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+    val labels = LucideIconSet.map { context.getString(lucideIconLabelRes(it.key)) }
+    assertTrue(labels.none { it.isBlank() })
+    assertEquals("labels must be unique: ${labels.groupBy { it }.filter { it.value.size > 1 }.keys}", labels.size, labels.toSet().size)
   }
 
   @Test fun parse_lucide() {

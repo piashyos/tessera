@@ -4,11 +4,13 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import app.tessera.data.local.dao.FolderDao
+import app.tessera.data.local.dao.LinkPreviewDao
 import app.tessera.data.local.dao.NoteDao
 import app.tessera.data.local.dao.NoteImageDao
 import app.tessera.data.local.dao.SharedMemberDao
 import app.tessera.data.local.dao.TagDao
 import app.tessera.data.local.entity.FolderEntity
+import app.tessera.data.local.entity.LinkPreviewEntity
 import app.tessera.data.local.entity.NoteEntity
 import app.tessera.data.local.entity.NoteFolderCrossRef
 import app.tessera.data.local.entity.NoteFtsEntity
@@ -27,8 +29,9 @@ import app.tessera.data.local.entity.TagEntity
         NoteFolderCrossRef::class,
         SharedMemberEntity::class,
         NoteImageEntity::class,
+        LinkPreviewEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 @TypeConverters(ImageStatusConverter::class)
@@ -42,4 +45,6 @@ abstract class NotesDatabase : RoomDatabase() {
     abstract fun sharedMemberDao(): SharedMemberDao
 
     abstract fun noteImageDao(): NoteImageDao
+
+    abstract fun linkPreviewDao(): LinkPreviewDao
 }

@@ -219,7 +219,7 @@ abstract class AppearanceAppTest {
         d.settle(500)
     }
 
-    /** The popup's name field: its top-most text field (the emoji field is below). */
+    /** The popup's name field: its top-most text field. */
     internal fun nameField(): UiNode = d.nodes().filter { it.inPopup && it.editable }.minByOrNull { it.bounds.top } ?: error("no name field")
 
     /** A popup button; when the keyboard covers it, the keyboard is put away first (Back), as a user would. */

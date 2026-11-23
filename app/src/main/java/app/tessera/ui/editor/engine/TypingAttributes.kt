@@ -13,7 +13,34 @@ import app.tessera.ui.editor.engine.spans.markSpanOf
 internal object MarkOps {
     val ALL = listOf(Mark.Bold, Mark.Italic, Mark.Underline, Mark.Strike, Mark.Code)
 
-    fun marksAt(t: Spanned, i: Int): Set<Mark> = t.getSpans(i, i + 1, MarkSpan::class.java).map { it.mark }.toSet()
+    /** The marks of the format bar at [i]; a link is no such mark (it has an address and its own button), see [linkAt]. */
+    fun marksAt(t: Spanned, i: Int): Set<Mark> = t.getSpans(i, i + 1, MarkSpan::class.java).map { it.mark }.filter { it !is Mark.Link }.toSet()
+
+    /** The address of the link over the character at [i], `null` when there is none. */
+    fun linkAt(t: Spanned, i: Int): String? =
+        if (i < 0 || i >= t.length) null else t.getSpans(i, i + 1, MarkSpan::class.java).firstNotNullOfOrNull { (it.mark as? Mark.Link)?.url }
+
+    /**
+     * Takes a link off [a]..[b]: a link that reaches out of it stays outside (cut around), one inside goes. Links are not [ALL] marks: an address
+     * replaces another, it is not toggled.
+     */
+    fun removeLinks(e: Editable, a: Int, b: Int, style: EditorStyle) {
+        for (sp in e.getSpans(a.coerceAtLeast(0), b.coerceAtMost(e.length), MarkSpan::class.java)) {
+            val link = sp.mark as? Mark.Link ?: continue
+            val s = e.getSpanStart(sp)
+            val en = e.getSpanEnd(sp)
+            if (en <= a || s >= b) continue // a span that only touches
+            e.removeSpan(sp)
+            if (s < a) e.setSpan(markSpanOf(link, style), s, a, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (en > b) e.setSpan(markSpanOf(link, style), b, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /** [a]..[b] is a link to [url] (and nothing else's), joined with a link to the same address that touches it; `null` only takes the links off. */
+    fun setLink(e: Editable, a: Int, b: Int, url: String?, style: EditorStyle) {
+        removeLinks(e, a, b, style)
+        if (url != null && a < b) add(e, a, b, Mark.Link(url), style)
+    }
 
     /** Runs of characters in [a]..[b] that may carry a mark: not a line break, an object, a sentinel, nor a mono line. */
     fun eligibleRanges(t: Spanned, a: Int, b: Int): List<IntRange> {
@@ -146,6 +173,8 @@ class TypingAttributes(var style: EditorStyle) {
         val atStart: Set<Mark>,
         /** `Code` on the character right after the replaced range. */
         val codeAfter: Boolean,
+        /** The address of the link over each replaced character. */
+        val oldLinks: Array<String?>,
     )
 
     /** Marks of the next typed character at [caret]. */
@@ -200,7 +229,12 @@ class TypingAttributes(var style: EditorStyle) {
         }
         val codeAfter = end < text.length && Mark.Code in MarkOps.marksAt(text, end)
         val atStart = if (typesMarks(text, start)) defaultAt(text, start, end) else emptySet()
-        pending = Snapshot(start, old, marks, if (typesMarks(text, start)) toggled else emptySet(), atStart, codeAfter)
+        val links = arrayOfNulls<String>(old.length)
+        for (s in text.getSpans(start, end, MarkSpan::class.java)) {
+            val url = (s.mark as? Mark.Link)?.url ?: continue
+            for (i in maxOf(text.getSpanStart(s), start) until minOf(text.getSpanEnd(s), end)) links[i - start] = url
+        }
+        pending = Snapshot(start, old, marks, if (typesMarks(text, start)) toggled else emptySet(), atStart, codeAfter, links)
     }
 
     /**
@@ -244,7 +278,36 @@ class TypingAttributes(var style: EditorStyle) {
             if (m in typing) for (i in pre until n - suf) want[i] = eligible[i]
             apply(e, start, m, want)
         }
+        applyLinks(e, start, n, p, pre, suf, eligible)
         return start + pre until end - suf
+    }
+
+    /**
+     * The links of the edited range: the kept prefix and suffix get theirs back; the new middle continues a link only if the character before it
+     * and the one after it are in the same link (typing inside a link, an IME that replaces a word inside it; at the end of a link typing leaves it).
+     */
+    private fun applyLinks(e: Editable, start: Int, n: Int, p: Snapshot, pre: Int, suf: Int, eligible: BooleanArray) {
+        val oldLen = p.oldText.length
+        val before = if (pre > 0) p.oldLinks[pre - 1] else MarkOps.linkAt(e, start - 1)
+        val after = if (suf > 0) p.oldLinks[oldLen - suf] else MarkOps.linkAt(e, start + n)
+        // also a replaced text that lay whole in one link (an autocorrection of the last word of a link) goes on being that link
+        val replaced = pre + suf < oldLen // old characters are really gone, not just a word taken up again by the IME with a letter added at an edge
+        val whole = p.oldLinks.firstOrNull()?.takeIf { replaced && p.oldLinks.all { u -> u == it } }
+        val middle = before?.takeIf { it == after } ?: whole
+        val want = arrayOfNulls<String>(n)
+        for (i in 0 until pre) want[i] = p.oldLinks[i]
+        for (j in 0 until suf) want[n - suf + j] = p.oldLinks[oldLen - suf + j]
+        for (i in pre until n - suf) want[i] = middle
+        for (i in 0 until n) if (!eligible[i]) want[i] = null
+        var i = 0
+        while (i < n) {
+            val have = MarkOps.linkAt(e, start + i)
+            if (have == want[i]) { i++; continue }
+            var j = i
+            while (j < n && want[j] == want[i] && MarkOps.linkAt(e, start + j) != want[j]) j++
+            MarkOps.setLink(e, start + i, start + j, want[i], style)
+            i = j
+        }
     }
 
     /** Makes the coverage of [mark] on `start until start + want.size` equal to [want]; spans that already agree are not touched. */

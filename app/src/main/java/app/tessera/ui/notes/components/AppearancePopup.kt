@@ -1,6 +1,5 @@
 package app.tessera.ui.notes.components
 
-import android.icu.text.BreakIterator
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -38,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,16 +58,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tessera.R
-import app.tessera.core.ui.components.FloatingCapsule
+import app.tessera.core.ui.components.TesseraInputField
 import app.tessera.core.ui.components.TesseraPopup
-import app.tessera.core.ui.components.TesseraTextField
+import app.tessera.core.ui.tessera.EmojiCategory
 import app.tessera.core.ui.tessera.EntityIcon
 import app.tessera.core.ui.tessera.EntityIconView
 import app.tessera.core.ui.tessera.LocalTagAppearances
 import app.tessera.core.ui.tessera.LucideIconSet
 import app.tessera.core.ui.tessera.TagChipColors
+import app.tessera.core.ui.tessera.TesseraChip
+import app.tessera.core.ui.tessera.TesseraChipRow
+import app.tessera.core.ui.tessera.deviceEmojiCategories
+import app.tessera.core.ui.tessera.emojiMatches
+import app.tessera.core.ui.tessera.lucideIconLabelRes
 import app.tessera.core.ui.tessera.chipColors
-import app.tessera.core.ui.tessera.isAcceptableEmoji
 import app.tessera.core.ui.tessera.parseEntityIcon
 import app.tessera.core.ui.tessera.rememberTagChipColors
 import app.tessera.core.ui.tessera.toRaw
@@ -84,7 +88,6 @@ import dev.chrisbanes.haze.HazeState
  * save worked is the caller's business ([nameTaken] shows the error under the name field, and
  * [onNameEdited] tells the caller to hide it again). Swipe, scrim and back close without saving.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppearancePopup(
     visible: Boolean,
@@ -99,12 +102,34 @@ fun AppearancePopup(
     showReset: Boolean = false,
     nameTaken: Boolean = false,
     onNameEdited: () -> Unit = {},
+    // `null` = what the device font can draw (computed once, and only when the popup is first shown); tests and
+    // screenshots pass a set so as not to depend on the host font.
+    emojiCategories: List<EmojiCategory>? = null,
 ) {
     var nameText by remember(visible, name) { mutableStateOf(name.orEmpty()) }
     var color by remember(visible, initialColor) { mutableStateOf(AccentColor.fromKey(initialColor)) }
     var icon by remember(visible, initialIcon) { mutableStateOf(parseEntityIcon(initialIcon)) }
-    var emojiText by remember(visible, initialIcon) {
-        mutableStateOf((parseEntityIcon(initialIcon) as? EntityIcon.Emoji)?.text.orEmpty())
+    // The emoji set is not computed before the first show, and stays through the fade-out: the tab row and the grid
+    // must not change while the card leaves. The tab and the category follow the opening (not `visible`), so
+    // they are not reset on the frames of the close either; a new opening starts from the icon again.
+    var shown by remember { mutableStateOf(false) }
+    var wasVisible by remember { mutableStateOf(false) }
+    var opening by remember { mutableIntStateOf(0) }
+    if (visible && !wasVisible) opening++
+    wasVisible = visible
+    if (visible) shown = true
+    val categories = emojiCategories ?: if (shown) deviceEmojiCategories else emptyList()
+    var emojiTabChosen by remember(opening, initialIcon) { mutableStateOf(icon is EntityIcon.Emoji) }
+    // A font that draws no emoji at all leaves nothing to pick: no tab row, icons only.
+    val emojiTab = emojiTabChosen && categories.isNotEmpty()
+    var categoryIndex by remember(opening, initialIcon) {
+        val emoji = (icon as? EntityIcon.Emoji)?.text
+        mutableStateOf(categories.indexOfFirst { c -> emoji != null && c.emojis.any { emojiMatches(it, emoji) } }.coerceAtLeast(0))
+    }
+    // The saved emoji the set does not have stays in the grid as long as the popup is open, whatever is picked meanwhile.
+    val extraEmoji = remember(opening, initialIcon, categories) {
+        (parseEntityIcon(initialIcon) as? EntityIcon.Emoji)?.text
+            ?.takeIf { saved -> categories.none { c -> c.emojis.any { emojiMatches(it, saved) } } }
     }
     // A key this version does not know (written by a newer one) reads as "none" here; saving without
     // touching the field must hand it back unchanged, not erase it.
@@ -156,7 +181,6 @@ fun AppearancePopup(
                     onClick = {
                         color = null
                         icon = null
-                        emojiText = ""
                         colorTouched = true
                         iconTouched = true
                     },
@@ -167,25 +191,18 @@ fun AppearancePopup(
         }
         if (name != null) {
             Column(verticalArrangement = Arrangement.spacedBy(TesseraSpacing.xs)) {
-                FloatingCapsule(
+                TesseraInputField(
+                    value = nameText,
+                    onValueChange = {
+                        nameText = it
+                        onNameEdited()
+                    },
+                    placeholder = stringResource(R.string.folders_new_hint),
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    TesseraTextField(
-                        value = nameText,
-                        onValueChange = {
-                            nameText = it
-                            onNameEdited()
-                        },
-                        placeholder = stringResource(R.string.folders_new_hint),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 24.dp),
-                        imeAction = ImeAction.Done,
-                        onImeAction = submit,
-                    )
-                }
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    imeAction = ImeAction.Done,
+                    onImeAction = submit,
+                )
                 if (nameTaken) {
                     Text(
                         text = stringResource(R.string.folders_name_taken),
@@ -225,72 +242,81 @@ fun AppearancePopup(
 
         SectionLabel(R.string.appearance_icon)
         val iconTint = color?.chipColors()?.content ?: MaterialTheme.colorScheme.onSurfaceVariant
-        // A FlowRow, not a lazy grid: a lazy grid inside the popup's scrolling column would scroll against the swipe-to-close.
-        // As many 44 dp cells per row as fit (7 on a wide card, 6 at 360 dp), sharing the width evenly (no dead strip
-        // on the right); the last row is topped up with empty cells so its items stand in the columns above.
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val columns = maxOf(1, (maxWidth / 44.dp).toInt())
-        FlowRow(modifier = Modifier.fillMaxWidth(), maxItemsInEachRow = columns) {
+        if (categories.isNotEmpty()) {
+            TesseraChipRow(
+                chips = listOf(
+                    TesseraChip(TabIcons, stringResource(R.string.appearance_tab_icons), !emojiTab),
+                    TesseraChip(TabEmoji, stringResource(R.string.appearance_emoji), emojiTab),
+                ),
+                onChipClick = { emojiTabChosen = it == TabEmoji },
+                contentPadding = PaddingValues(0.dp),
+            )
+        }
+        val noIconCell: @Composable (Modifier) -> Unit = { cellModifier ->
             IconCell(
-                modifier = Modifier.weight(1f),
+                modifier = cellModifier,
                 selected = icon == null,
                 label = stringResource(R.string.appearance_icon_none),
                 onClick = {
                     icon = null
-                    emojiText = ""
                     iconTouched = true
                 },
             ) {
                 Icon(Icons.Rounded.Block, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
             }
-            LucideIconSet.forEach { cell ->
-                IconCell(
-                    modifier = Modifier.weight(1f),
-                    selected = (icon as? EntityIcon.Vector)?.key == cell.key,
-                    label = stringResource(iconLabelRes(cell.key)),
-                    onClick = {
-                        icon = cell
-                        emojiText = ""
-                        iconTouched = true
-                    },
-                ) {
-                    EntityIconView(cell, tint = iconTint, size = 22.dp)
-                }
-            }
-            repeat((columns - (LucideIconSet.size + 1) % columns) % columns) {
-                Spacer(Modifier.weight(1f).height(44.dp))
-            }
         }
-        }
-        FloatingCapsule(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            TesseraTextField(
-                value = emojiText,
-                onValueChange = { typed ->
-                    if (typed.isEmpty()) {
-                        emojiText = ""
-                        if (icon is EntityIcon.Emoji) {
-                            icon = null
-                            iconTouched = true
-                        }
-                    } else {
-                        // Several graphemes: the last one wins. One that is not an emoji changes nothing,
-                        // and the field snaps back to the previous value.
-                        val last = lastGrapheme(typed)
-                        if (isAcceptableEmoji(last)) {
-                            emojiText = last
-                            icon = EntityIcon.Emoji(last)
-                            iconTouched = true
+        if (!emojiTab) {
+            IconGrid(
+                listOf(noIconCell) + LucideIconSet.map { cell ->
+                    { cellModifier: Modifier ->
+                        IconCell(
+                            modifier = cellModifier,
+                            selected = (icon as? EntityIcon.Vector)?.key == cell.key,
+                            label = stringResource(lucideIconLabelRes(cell.key)),
+                            onClick = {
+                                icon = cell
+                                iconTouched = true
+                            },
+                        ) {
+                            EntityIconView(cell, tint = iconTint, size = 22.dp)
                         }
                     }
                 },
-                placeholder = stringResource(R.string.appearance_emoji),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 24.dp),
+            )
+        } else {
+            // Category slots scroll like the colour row; the picked category's sample sits on a secondaryContainer disc.
+            // Opens scrolled to the picked category, like the colour row.
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState(initial = slotPx * categoryIndex))) {
+                categories.forEachIndexed { index, category ->
+                    DotSlot(selected = index == categoryIndex, label = stringResource(category.label), onClick = { categoryIndex = index }) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(if (index == categoryIndex) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            EntityIconView(EntityIcon.Emoji(category.emojis.first()), tint = iconTint, size = 22.dp)
+                        }
+                    }
+                }
+            }
+            val shown = categories[categoryIndex].emojis
+            IconGrid(
+                listOf(noIconCell) + listOfNotNull(extraEmoji).plus(shown).map { emoji ->
+                    { cellModifier: Modifier ->
+                        IconCell(
+                            modifier = cellModifier,
+                            selected = (icon as? EntityIcon.Emoji)?.text?.let { emojiMatches(it, emoji) } == true,
+                            label = emoji,
+                            onClick = {
+                                icon = EntityIcon.Emoji(emoji)
+                                iconTouched = true
+                            },
+                        ) {
+                            EntityIconView(EntityIcon.Emoji(emoji), tint = iconTint, size = 22.dp)
+                        }
+                    }
+                },
             )
         }
 
@@ -368,6 +394,28 @@ private fun DotSlot(selected: Boolean, label: String, onClick: () -> Unit, dot: 
     ) { dot() }
 }
 
+/**
+ * A FlowRow, not a lazy grid: a lazy grid inside the popup's scrolling column would scroll against the swipe-to-close.
+ * As many 44 dp cells per row as fit (7 on a wide card, 6 at 360 dp), sharing the width evenly (no dead strip
+ * on the right); the last row is topped up with empty cells so its items stand in the columns above.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IconGrid(cells: List<@Composable (Modifier) -> Unit>) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val columns = maxOf(1, (maxWidth / 44.dp).toInt())
+        FlowRow(modifier = Modifier.fillMaxWidth(), maxItemsInEachRow = columns) {
+            cells.forEach { it(Modifier.weight(1f)) }
+            repeat((columns - cells.size % columns) % columns) {
+                Spacer(Modifier.weight(1f).height(44.dp))
+            }
+        }
+    }
+}
+
+private const val TabIcons = "icons"
+private const val TabEmoji = "emoji"
+
 @Composable
 private fun IconCell(modifier: Modifier, selected: Boolean, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(modifier = modifier.height(44.dp), contentAlignment = Alignment.Center) {
@@ -440,15 +488,6 @@ private fun FolderPreview(name: String, color: AccentColor?, icon: EntityIcon?) 
     }
 }
 
-/** The last user-perceived character of [text] (a ZWJ family or a flag is one). */
-private fun lastGrapheme(text: String): String {
-    val it = BreakIterator.getCharacterInstance()
-    it.setText(text)
-    val end = it.last()
-    val start = it.previous()
-    return if (start == BreakIterator.DONE) text else text.substring(start, end)
-}
-
 @StringRes
 private fun colorLabelRes(accent: AccentColor): Int = when (accent) {
     AccentColor.Red -> R.string.color_red
@@ -461,39 +500,4 @@ private fun colorLabelRes(accent: AccentColor): Int = when (accent) {
     AccentColor.Purple -> R.string.color_purple
     AccentColor.Pink -> R.string.color_pink
     AccentColor.Brown -> R.string.color_brown
-}
-
-/** `contentDescription` of a Lucide cell, by its stored key. */
-@StringRes
-private fun iconLabelRes(key: String): Int = when (key) {
-    "folder" -> R.string.icon_folder
-    "house" -> R.string.icon_house
-    "briefcase" -> R.string.icon_briefcase
-    "book-open" -> R.string.icon_book_open
-    "lightbulb" -> R.string.icon_lightbulb
-    "star" -> R.string.icon_star
-    "heart" -> R.string.icon_heart
-    "shopping-cart" -> R.string.icon_shopping_cart
-    "plane" -> R.string.icon_plane
-    "car" -> R.string.icon_car
-    "dumbbell" -> R.string.icon_dumbbell
-    "utensils" -> R.string.icon_utensils
-    "coffee" -> R.string.icon_coffee
-    "music" -> R.string.icon_music
-    "camera" -> R.string.icon_camera
-    "gamepad-2" -> R.string.icon_gamepad_2
-    "graduation-cap" -> R.string.icon_graduation_cap
-    "code" -> R.string.icon_code
-    "palette" -> R.string.icon_palette
-    "wallet" -> R.string.icon_wallet
-    "calendar" -> R.string.icon_calendar
-    "clock" -> R.string.icon_clock
-    "flag" -> R.string.icon_flag
-    "bookmark" -> R.string.icon_bookmark
-    "tag" -> R.string.icon_tag
-    "users" -> R.string.icon_users
-    "baby" -> R.string.icon_baby
-    "paw-print" -> R.string.icon_paw_print
-    "leaf" -> R.string.icon_leaf
-    else -> R.string.icon_gift
 }

@@ -7,6 +7,7 @@ import app.tessera.core.text.markdownblocks.applyMeta
 import app.tessera.core.text.markdownblocks.metaComment
 import app.tessera.core.text.markdownblocks.parseGfmTable
 import app.tessera.core.text.markdownblocks.serializeGfmTable
+import app.tessera.core.text.normalizeLinkUrl
 
 /**
  * Markdown dialect of the editor (spec §5). One line is one paragraph, an empty line is an empty paragraph.
@@ -54,8 +55,8 @@ object NoteMarkdown {
                 continue
             }
             numbering.reset()
-            when {
-                block is NoteBlock.Text && block.kind == ParagraphKind.Mono -> {
+            when (block) {
+                is NoteBlock.Text -> if (block.kind == ParagraphKind.Mono) {
                     val run = blocks.drop(i).takeWhile { it is NoteBlock.Text && it.kind == ParagraphKind.Mono }
                         .map { (it as NoteBlock.Text).content.text }
                     val fence = "`".repeat(maxOf(3, run.maxOf { backtickRunAtStart(it) + 1 }))
@@ -64,11 +65,13 @@ object NoteMarkdown {
                     lines += fence
                     i += run.size
                     continue
+                } else {
+                    lines += writeText(block, 0)
                 }
-                block is NoteBlock.Text -> lines += writeText(block, 0)
-                block is NoteBlock.Image -> lines += "![](${block.src})"
-                block is NoteBlock.Table -> lines += tableLines(block.grid)
-                else -> lines += "---"
+                is NoteBlock.Image -> lines += "![](${block.src})"
+                is NoteBlock.Table -> lines += tableLines(block.grid)
+                is NoteBlock.LinkCard -> lines += "<${block.url}>"
+                NoteBlock.Divider -> lines += "---"
             }
             i++
         }
@@ -112,9 +115,17 @@ internal fun tableLines(grid: TableGrid): List<String> =
 
 internal val DIVIDER = Regex("""^(?:-{3,}|\*{3,}|_{3,})[ \t]*$""")
 
+/** The card line `<url>`, the whole line without indent; returns the canonical url. */
+internal fun cardLineUrl(line: String): String? {
+    if (line.length < 3 || line[0] != '<' || line.last() != '>') return null
+    val url = line.substring(1, line.length - 1)
+    return if (normalizeLinkUrl(url) == url) url else null
+}
+
 /** A line that is neither inside a fence nor part of a table. */
 private fun readLine(line: String): NoteBlock {
     imageLineSrc(line)?.let { return NoteBlock.Image(it) }
+    cardLineUrl(line)?.let { return NoteBlock.LinkCard(it) }
     if (DIVIDER.matches(line)) return NoteBlock.Divider
     var hashes = 0
     while (hashes < line.length && line[hashes] == '#') hashes++

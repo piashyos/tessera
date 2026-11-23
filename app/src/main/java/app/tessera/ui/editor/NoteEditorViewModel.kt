@@ -70,6 +70,7 @@ class NoteEditorViewModel @Inject constructor(
     private val unshareNoteUseCase: UnshareNoteUseCase,
     private val insertImageUseCase: InsertImageUseCase,
     private val objectImageSourceFactory: NoteObjectImageSourceFactory,
+    private val linkCardSourceFactory: app.tessera.ui.editor.components.NoteLinkCardSourceFactory,
     private val driveAuthManager: app.tessera.data.drive.DriveAuthManager,
     private val authRepository: AuthRepository,
     private val folderRepository: FolderRepository,
@@ -83,6 +84,9 @@ class NoteEditorViewModel @Inject constructor(
 
     /** Pictures of the editor, bound to [viewModelScope] so loads end with the ViewModel. The screen hands it to the editor. */
     val imageSource by lazy { objectImageSourceFactory.create(viewModelScope) }
+
+    /** Metadata of the link cards, bound to [viewModelScope] as [imageSource] is. */
+    val linkCardSource by lazy { linkCardSourceFactory.create(viewModelScope) }
 
     /**
      * Consent prompts from the Drive auth flow. A recipient's first image download (or an owner's

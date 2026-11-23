@@ -1225,6 +1225,10 @@ internal class FakeEditorRepository(
             objectImageSourceFactory = NoteObjectImageSourceFactory(
                 NoteImageDecoder(imageDao, java.io.File("build/tmp/vm-test-files"), java.io.File("build/tmp/vm-test-cache"), ImageDownloader { null }),
             ),
+            linkCardSourceFactory = app.tessera.ui.editor.components.NoteLinkCardSourceFactory(
+                app.tessera.test.fakes.FakeLinkPreviewRepository(), android.content.ContextWrapper(null), // never asked: the card source is built lazily by the screen
+                okhttp3.OkHttpClient(),
+            ),
             driveAuthManager = object : app.tessera.data.drive.DriveAuthManager {
                 override val consentRequests: kotlinx.coroutines.flow.SharedFlow<android.app.PendingIntent> =
                     kotlinx.coroutines.flow.MutableSharedFlow()

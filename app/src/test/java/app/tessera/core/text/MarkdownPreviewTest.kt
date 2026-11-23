@@ -190,4 +190,52 @@ class MarkdownPreviewTest {
         assertEquals("C\\.x", markdownToPreviewPlainText("```\nC\\.x\n```"))
         assertEquals("in \\* fence", markdownBodyPreviewPlainText("t\n```\nin \\* fence\n```"))
     }
+
+    @Test
+    fun `a link shows its text`() {
+        assertEquals("see site now", markdownToPreviewPlainText("see [site](https://x.io/a?b=1) now"))
+        assertEquals("site", markdownToPreviewPlainText("[site](<https://x.io/a)b>)"))
+        assertEquals("site", markdownToPreviewPlainText("[site](https://x.io/(a)b)"))
+        assertEquals("bold link", markdownToPreviewPlainText("**bold** [link](https://x.io/**a****b**)"))
+        assertEquals("a [b] c", markdownToPreviewPlainText("[a \\[b\\] c](https://x.io)"))
+        assertEquals("note", markdownToPreviewPlainText("- [note](https://x.io)"))
+    }
+
+    @Test
+    fun `text that only looks like a link is kept`() {
+        assertEquals("[a](b)", markdownToPreviewPlainText("[a](b)"))
+        assertEquals("[x](javascript:alert(1))", markdownToPreviewPlainText("[x](javascript:alert(1))"))
+        assertEquals("[a](https://b)", markdownToPreviewPlainText("\\[a](https://b)"))
+        assertEquals("[a](https://b)", markdownToPreviewPlainText("```\n[a](https://b)\n```"))
+    }
+
+    @Test
+    fun `a card line shows its address without the scheme`() {
+        assertEquals("example.com/path?q=1", markdownToPreviewPlainText("<https://example.com/path?q=1>"))
+        assertEquals("example.com", markdownToPreviewPlainText("<http://example.com>"))
+        assertEquals("title", markdownToPreviewPlainText("title\n<https://example.com>"))
+        assertEquals("example.com", markdownBodyPreviewPlainText("title\n<https://example.com>"))
+        // not a card: the line is text as it is
+        assertEquals("<https://example.com>", markdownToPreviewPlainText("- <https://example.com>"))
+        assertEquals("a <https://x> b", markdownToPreviewPlainText("a <https://x> b"))
+    }
+
+    @Test
+    fun `an address of any length does not break the preview`() {
+        val long = "https://x.io/" + "b".repeat(200_000)
+        // longer than an address may be: not a link, so the text stays as it is; the point is that nothing throws
+        assertEquals("[a](", markdownToPreviewPlainText("[a]($long)").take(4))
+        assertEquals("[a](", markdownToPreviewPlainText("[a](<$long>)").take(4))
+        markdownToPreviewPlainText("[a](https://x.io/" + "(b)".repeat(70_000) + ")")
+        deriveTitleFromContent("[note]($long)")
+        assertEquals("note", markdownToPreviewPlainText("[note](https://x.io/" + "b".repeat(1500) + ")"))
+    }
+
+    @Test
+    fun `the preview reads links as the editor does`() {
+        assertEquals("[x](https://a@b)", markdownToPreviewPlainText("[x](https://a@b)"))
+        assertEquals("[a](https://x)", markdownToPreviewPlainText("`[a](https://x)`"))
+        assertEquals("a [b](https://u1)", markdownToPreviewPlainText("[a [b](https://u1)](https://u2)"))
+        assertEquals("[a b", markdownToPreviewPlainText("[a [b](https://u1)"))
+    }
 }

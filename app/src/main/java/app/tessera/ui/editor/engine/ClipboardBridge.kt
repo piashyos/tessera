@@ -74,7 +74,8 @@ object ClipboardBridge {
         when (it) {
             is NoteBlock.Text -> it.content.text
             NoteBlock.Divider -> "---"
-            else -> ""
+            is NoteBlock.LinkCard -> it.url
+            is NoteBlock.Image, is NoteBlock.Table -> ""
         }
     }
 }

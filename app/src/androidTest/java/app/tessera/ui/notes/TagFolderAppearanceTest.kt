@@ -82,14 +82,13 @@ class TagFolderAppearanceTest : AppearanceAppTest() {
         d.awaitTrue("#alpha is stored red with a star") { tagRow("alpha")?.color == "red" }
         assertEquals("lucide:star", tagRow("alpha")?.icon)
 
-        // Blue and an emoji pasted into the emoji field
+        // Blue and an emoji picked on the Emoji tab (category "Travel & places")
         d.longPress(chip("beta")!!)
         d.await("the popup of #beta") { d.nodes().firstOrNull { it.inPopup && it.text == "#beta" } }
         d.tap(d.descs(s(R.string.color_blue)).single { it.inPopup })
-        d.setClip(House)
-        d.tap(revealInPopup("the emoji field") { d.nodes().singleOrNull { it.inPopup && it.editable } })
-        d.key("KEYCODE_PASTE")
-        d.awaitTrue("the emoji is in the field") { d.nodes().any { it.inPopup && it.editable && it.text == House } }
+        d.tap(revealInPopup("the Emoji tab") { d.texts(s(R.string.appearance_emoji)).singleOrNull { it.inPopup } })
+        d.tap(revealInPopup("the Travel category") { d.descs(s(R.string.emoji_category_travel)).singleOrNull { it.inPopup } })
+        d.tap(revealInPopup("the house emoji") { d.descs(House).singleOrNull { it.inPopup } })
         d.save("tag-popup-blue-emoji")
         tapPopupButton(s(R.string.folders_save))
         d.awaitTrue("Save closes the popup") { !d.popupOpen() }

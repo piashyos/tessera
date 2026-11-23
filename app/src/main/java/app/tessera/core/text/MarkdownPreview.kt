@@ -2,6 +2,8 @@ package app.tessera.core.text
 
 import app.tessera.core.text.markdownblocks.TESSERA_META
 import app.tessera.core.text.notedoc.DIVIDER
+import app.tessera.core.text.notedoc.cardLineUrl
+import app.tessera.core.text.notedoc.linksAsText
 
 private val BLOCK_PREFIX = Regex("""^\s*(?:#{1,6}\s+|[-*]\s+\[[ xX]?]\s+|[-*+]\s+|>\s+|\d+\.\s+)""")
 // Non-greedy with non-space boundaries: content may contain lone markers ("**220 000 * 0.2**"),
@@ -19,12 +21,14 @@ private val WHITESPACE = Regex("""\s+""")
 // Code spans are matched first and returned as is: `\` is a literal there (and inside fences).
 private val ESCAPE = Regex("""`[^`]+`|\\([!-/:-@\[-`{-~])""")
 private const val ESCAPED_BASE = 0xE000
+// A link of the dialect shows its text (`linksAsText`: the scanner of the editor, not a regex — a regex dies on an address of 10 000 characters).
+private val URL_SCHEME = Regex("^https?://")
 private val IMAGE_REF_LINE = Regex("""^!\[[^\]]*]\(tessera-img://[^)]*\)$""")
 
 /**
  * Produces a single-line, marker-free preview of canonical Markdown for note-card display.
  * Picks the first non-blank line, strips supported block prefixes (#, ##, -, - [ ], - [x], 1.),
- * unwraps inline emphasis (**bold**, *italic*, ~~strike~~, `code`), removes the dialect's own tags
+ * unwraps inline emphasis (**bold**, *italic*, ~~strike~~, `code`) and links (`[text](https://…)` shows `text`; a card line `<https://x.y/z>` shows `x.y/z`), removes the dialect's own tags
  * (`<u>` `<b>` `<i>` `<s>`), and collapses internal whitespace. A block marker without text (`# `, `- [ ] `)
  * and divider lines show nothing and are skipped, as are the table sizing comment and
  * image-ref lines (`![](tessera-img://…)`). Returns "" for genuinely
@@ -51,6 +55,8 @@ private fun previewLines(markdown: String): Sequence<String> = sequence {
         if (line.startsWith("```")) { inFence = !inFence; continue }
         if (line.isEmpty() || isTableSeparatorRow(line) || IMAGE_REF_LINE.matches(line) || TESSERA_META.matches(line)) continue
         if (!inFence && DIVIDER.matches(raw)) continue
+        val card = if (inFence) null else cardLineUrl(raw) // a link card shows its address without the scheme
+        if (card != null) { yield(card.replace(URL_SCHEME, "")); continue }
         // the block marker is matched before the trailing blanks go: `# ` is an empty heading, a bare `#` is text
         val text = sanitizePreviewLine(stripTableMarkup(raw.trimStart()), unescape = !inFence)
         if (text.isNotEmpty()) yield(text)
@@ -79,6 +85,7 @@ fun markdownBodyPreviewPlainText(markdown: String): String =
 private fun sanitizePreviewLine(line: String, unescape: Boolean): String =
     line
         .replace(BLOCK_PREFIX, "")
+        .let { l -> if (unescape) linksAsText(l) else l } // before the escapes are taken off: `\[` is no bracket
         .let { l ->
             if (!unescape) l
             else l.replace(ESCAPE) { m ->

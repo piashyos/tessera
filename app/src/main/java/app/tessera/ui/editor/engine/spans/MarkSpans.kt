@@ -2,7 +2,9 @@ package app.tessera.ui.editor.engine.spans
 
 import android.graphics.Typeface
 import android.text.TextPaint
+import android.view.View
 import android.text.style.MetricAffectingSpan
+import android.text.style.ClickableSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
@@ -43,10 +45,25 @@ class CodeMarkSpan(val style: EditorStyle) : MetricAffectingSpan(), MarkSpan {
     }
 }
 
+/**
+ * A link (link spec §4.1). A tap of a finger is handled by `TesseraEditText.handleTouch`; [onClick] is what TalkBack calls (the same callback of the host).
+ * The look is [EditorStyle.linkColor] and an underline.
+ */
+class LinkMarkSpan(val url: String, val style: EditorStyle) : ClickableSpan(), MarkSpan {
+    override val mark: Mark get() = Mark.Link(url)
+    override fun onClick(widget: View) = openLinkOf(widget, url)
+
+    override fun updateDrawState(ds: TextPaint) {
+        ds.color = style.linkColor
+        ds.isUnderlineText = true
+    }
+}
+
 fun markSpanOf(mark: Mark, style: EditorStyle): Any = when (mark) {
     Mark.Bold -> BoldMarkSpan()
     Mark.Italic -> ItalicMarkSpan()
     Mark.Underline -> UnderlineMarkSpan()
     Mark.Strike -> StrikeMarkSpan()
     Mark.Code -> CodeMarkSpan(style)
+    is Mark.Link -> LinkMarkSpan(mark.url, style)
 }

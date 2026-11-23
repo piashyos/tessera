@@ -37,6 +37,8 @@ internal object EngineFuzz {
         IMG_INSERT, IMG_RESIZE, IMG_ROTATE, IMG_RESULT, IMG_CANCEL, FORWARD_DEL,
         // phase 2: tables — insert, a cell is committed (also a row or a column), a selected table is deleted
         TABLE_INSERT, TABLE_EDIT, TABLE_DELETE, TABLE_MOVE,
+        // links: the dialog's "Save" over a selection or a caret (the address from [urls]), its "Remove"
+        LINK, UNLINK,
     }
 
     data class Step(val a: A, val x: Double = 0.0, val y: Double = 0.0, val z: Double = 0.0, val i: Int = 0, val s: String = "") {
@@ -52,7 +54,9 @@ internal object EngineFuzz {
         A.UNDO_RUN to 1, A.UNDO_CMD to 1,
         A.IMG_INSERT to 2, A.IMG_RESIZE to 2, A.IMG_ROTATE to 1, A.IMG_RESULT to 3, A.IMG_CANCEL to 1, A.FORWARD_DEL to 2,
         A.TABLE_INSERT to 2, A.TABLE_EDIT to 3, A.TABLE_DELETE to 1, A.TABLE_MOVE to 2,
+        A.LINK to 3, A.UNLINK to 1,
     )
+    private val urls = listOf("https://a.com", "https://b.org/x_(y)", "http://c.io/p?q=*1*", "https://пример.рф", "https://d.net/a)b(")
     private val total = weights.sumOf { it.second }
     private val words = listOf("при", "привет", "hello", "wor", "мир", "ok", "x", "é", "😀", "שלום", "مر")
     private val pauses = listOf(50, 200, 350, 600, 1500)
@@ -69,7 +73,7 @@ internal object EngineFuzz {
                 A.COMPOSE, A.COMPOSE_REGION -> words[rnd.nextInt(words.size)]
                 A.MARKER -> g.markers[rnd.nextInt(g.markers.size)]
                 A.PASTE_EXT, A.PASTE_STYLED -> g.texts[rnd.nextInt(g.texts.size)].take(300)
-                A.KIND, A.MARK, A.UNDO_CMD -> if (rnd.nextInt(3) == 0) "sel" else ""
+                A.KIND, A.MARK, A.UNDO_CMD, A.LINK, A.UNLINK -> if (rnd.nextInt(3) == 0) "sel" else ""
                 else -> ""
             },
         )
@@ -298,6 +302,11 @@ internal object EngineFuzz {
                 A.DELETE_SEL -> { val c = ic() ?: return; select(step.x, step.y); if (step.i % 2 == 0) icKey(c, KeyEvent.KEYCODE_DEL) else c.commitText(step.s.ifEmpty { "q" }, 1) }
                 A.KIND -> { if (step.s == "sel") select(step.x, step.y) else h.caret(pos(step.x)); h.view.toggleKind(kindsOfPanel[step.i % kindsOfPanel.size]) }
                 A.MARK -> { if (step.s == "sel") select(step.x, step.y) else h.caret(pos(step.x)); h.view.toggleMark(marksOfPanel[step.i % marksOfPanel.size]) }
+                A.LINK -> {
+                    if (step.s == "sel") select(step.x, step.y) else h.caret(pos(step.x))
+                    h.view.applyLink(urls[step.i % urls.size])
+                }
+                A.UNLINK -> { if (step.s == "sel") select(step.x, step.y) else h.caret(pos(step.x)); h.view.removeLink() }
                 A.INDENT -> { select(step.x, step.y); if (step.i % 2 == 0) h.view.indent() else h.key(KeyEvent.KEYCODE_TAB) }
                 A.OUTDENT -> { select(step.x, step.y); if (step.i % 2 == 0) h.view.outdent() else h.key(KeyEvent.KEYCODE_TAB, KeyEvent.META_SHIFT_ON) }
                 A.HR -> { h.caret(pos(step.x)); h.view.insertHorizontalRule() }

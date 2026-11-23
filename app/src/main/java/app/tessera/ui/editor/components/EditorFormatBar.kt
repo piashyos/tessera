@@ -37,6 +37,7 @@ import com.composables.icons.lucide.Heading1
 import com.composables.icons.lucide.Heading2
 import com.composables.icons.lucide.IndentDecrease
 import com.composables.icons.lucide.IndentIncrease
+import com.composables.icons.lucide.Link
 import com.composables.icons.lucide.ListMinus
 import com.composables.icons.lucide.Lucide
 import app.tessera.core.text.notedoc.ListType
@@ -63,8 +64,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Remove
 
 /**
- * IME-anchored formatting bar that replaces the old `MarkdownToolbar` inside a
- * `FloatingCapsule`. A horizontally-scrollable 48dp row of 36dp toggle buttons grouped by
+ * IME-anchored formatting bar that replaces the old `MarkdownToolbar`. A horizontally-scrollable 48dp row of 36dp toggle buttons grouped by
  * function, with thin [outlineVariant] separators between groups. Active formats render on
  * a `secondaryContainer` pill.
  *
@@ -78,6 +78,8 @@ fun EditorFormatBar(
   menuExpanded: Boolean = false,
   onToggleMenu: () -> Unit = {},
   formatState: FormatState = FormatState.Empty,
+  /** The link button: the screen opens its [LinkPopup]. */
+  onLinkClick: () -> Unit = {},
 ) {
   val fs = formatState
   val kind = ((fs.paragraph as? ParagraphFormat.Single)?.kind)
@@ -114,6 +116,7 @@ fun EditorFormatBar(
       FormatToggle(Icons.Rounded.FormatItalic, R.string.toolbar_italic, marked(Mark.Italic)) { actions?.toggleItalic() }
       FormatToggle(Icons.Rounded.FormatUnderlined, R.string.toolbar_underline, marked(Mark.Underline)) { actions?.toggleUnderline() }
       FormatToggle(Icons.Rounded.FormatStrikethrough, R.string.toolbar_strikethrough, marked(Mark.Strike)) { actions?.toggleStrikethrough() }
+      FormatToggle(Lucide.Link, R.string.editor_link, active = fs.link != null, enabled = fs.canLink, onClick = onLinkClick)
       GroupSeparator()
       FormatToggle(Lucide.Heading1, R.string.toolbar_h1, kind == ParagraphKind.Title) { actions?.toggleHeading1() }
       FormatToggle(Lucide.Heading2, R.string.toolbar_h2, kind == ParagraphKind.Heading) { actions?.toggleHeading2() }

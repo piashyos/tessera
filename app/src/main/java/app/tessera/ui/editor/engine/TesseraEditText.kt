@@ -39,6 +39,7 @@ import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.view.ContentInfoCompat
 import androidx.core.view.OnReceiveContentListener
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.tessera.core.text.markdownblocks.TableGrid
 import app.tessera.core.text.notedoc.NoteBlock
 import app.tessera.core.text.notedoc.ListType
@@ -46,7 +47,9 @@ import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.text.notedoc.NoteMarkdown
 import app.tessera.core.text.notedoc.ParagraphKind
 import app.tessera.ui.editor.engine.EditHistory.Snapshot
+import app.tessera.ui.editor.engine.spans.AutoLinkSpan
 import app.tessera.ui.editor.engine.spans.ListItemSpan
+import app.tessera.ui.editor.engine.spans.MarkSpan
 import app.tessera.ui.editor.engine.spans.ObjectSpan
 import java.io.File
 import java.util.UUID
@@ -126,10 +129,33 @@ class TesseraEditText(context: Context, style: EditorStyle) :
             val len = text?.length ?: 0
             setSelection(s.coerceAtMost(len), t.coerceAtMost(len))
             typing.reset()
+            text?.let { t2 -> guard { AutoLinks.refresh(t2, 0, t2.length, editorStyle) } }
             applyObjectWidth()
             a11y.invalidateRoot()
             notifyFormatState()
             restartBlink()
+        }
+
+    /**
+     * The host opens [url] (a link, a bare address, a card): a tap of a finger in the view mode, TalkBack's click on a link span. The engine does not
+     * start an Activity itself (link spec §4.3).
+     */
+    var onOpenLink: ((String) -> Unit)? = null
+
+    internal fun openLink(url: String) { onOpenLink?.invoke(url) }
+
+    /** Is the keyboard on screen. A parameter of the tests: Robolectric has no window insets. */
+    internal var imeShown: () -> Boolean = { ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
+
+    /** Is a physical keyboard attached: the keyboard is not on the screen then, and the editor in focus is still typed in. */
+    internal var hardKeyboard: () -> Boolean = { resources.configuration.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO }
+
+    /** Where the metadata of the link cards comes from (link spec §4.5); without it a card shows its address only. */
+    var linkCardSource: LinkCardSource? = null
+        set(value) {
+            field = value
+            cards.setSource(value)
+            if (ready) guard { applyObjectWidth() }
         }
 
     /** Where the pictures of the image objects come from (phase 2 §3.1); without it they are tiles. */
@@ -177,6 +203,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
     internal var copyExecutor: java.util.concurrent.Executor = copyPool
 
     private val images = ImageObjects { span -> deliverImage(span) }
+    private val cards = LinkCardObjects { span -> deliverImage(span) } // the same delivery: the span is set again, quietly, the card keeps its height
     private val normalizer = Normalizer(style)
     private val rules = EditRules(style)
     private val typing = TypingAttributes(style)
@@ -245,6 +272,9 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         return selectedObject >= 0 && selectedObjectVersion == t.version && selectedObjectIn === t && at == selectedObject + 1 && selectionStart == selectionEnd
     }
 
+    private var linkTap: String? = null // the address of the link or bare address under this gesture's DOWN; dropped when the finger moves
+    private var linkTapOpens = false
+    private var downCardPs = -1 // the paragraph of the link card this gesture began on, else -1: a long press selects it whole
     private var tapTarget: Int? = null
     private var imageTapTarget: Int? = null
     private var tableTapTarget: Int? = null
@@ -306,6 +336,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
                         repaintFrom = paragraphStart(s, it.caret.coerceIn(0, s.length))
                     }
                 }
+                AutoLinks.refresh(s, changeStart, changeEnd, editorStyle)
                 applyObjectWidth()
                 healLayout()
                 if (repaintFrom >= 0) repaintBelow(repaintFrom, heightBefore, linesBefore) // "# " made a heading: the lines under it move (after the layout is healed, as in command())
@@ -443,12 +474,14 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         flushPendingEdit()
         disposed = true
         images.cancelAll()
+        cards.cancelAll()
         emitHandler.removeCallbacksAndMessages(null)
         onImageSelectionChanged = null
         onImageCommitted = null
         onMarkdownChange = null
         onFormatStateChanged = null
         onBeforeExternalUpdate = null
+        onOpenLink = null
     }
 
     private fun commitUserEdit() {
@@ -462,7 +495,11 @@ class TesseraEditText(context: Context, style: EditorStyle) :
     /** Replaces the whole text with [doc]; the engine's spans, the width of the objects and the IME state follow. */
     private fun rebuild(doc: app.tessera.core.text.notedoc.NoteDoc) {
         images.carryOver(text)
-        guard { setText(DocBinder.build(doc, editorStyle), TextView.BufferType.EDITABLE) }
+        cards.carryOver(text)
+        guard {
+            setText(DocBinder.build(doc, editorStyle), TextView.BufferType.EDITABLE)
+            text?.let { AutoLinks.refresh(it, 0, it.length, editorStyle) }
+        }
         applyObjectWidth()
     }
 
@@ -503,6 +540,61 @@ class TesseraEditText(context: Context, style: EditorStyle) :
             notifyFormatState()
         } else {
             command { e, a, b -> rules.toggleMark(e, a, b, mark) }
+        }
+    }
+
+    /** The link dialog's "Save" (link spec §4.4): [url] is canonical (`normalizeLinkUrl`). One history step. */
+    fun applyLink(url: String) { command(range = linkRange()) { e, s, t -> rules.applyLink(e, s, t, url) } }
+
+    /** The link dialog's "Remove": with a selection the links it overlaps go, whole; with a caret the link whose address the dialog shows. One history step. */
+    fun removeLink() { command(range = linkRange()) { e, s, t -> rules.removeLinks(e, s, t) } }
+
+    private class LinkTarget(val start: Int, val end: Int, val version: Int?, val keyboard: Boolean)
+    private var linkTarget: LinkTarget? = null
+
+    /**
+     * The link button was pressed (link spec §4.4): the selection or caret now, and the version of the text. The focus goes to the dialog's field and the
+     * platform's selection panel closes and collapses the selection, so [applyLink] / [removeLink] work on this target while the text is the same.
+     */
+    fun beginLink() {
+        val e = text ?: return
+        linkTarget = LinkTarget(selFrom, selTo, versionOf(e), isFocused && imeShown())
+        // The platform's selection panel (Cut / Copy / Paste) and its handles are windows above the dialog: its "Cut" would cut the word behind it. The
+        // target is kept, the selection may collapse. (The editor's own "Paste / Select all" menu is `dismissTextMenu`.)
+        platformMode?.finish()
+    }
+
+    /** The platform's selection or insertion ActionMode while one is shown ([platformModes]); `null` otherwise. */
+    private var platformMode: ActionMode? = null
+
+    /** Remembers the mode and changes nothing in it: `true` from `onCreate` keeps the default menu, `false` elsewhere leaves the items to the platform. */
+    private val platformModes = object : ActionMode.Callback {
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean { platformMode = mode; return true }
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean = false
+        override fun onDestroyActionMode(mode: ActionMode) { if (platformMode === mode) platformMode = null }
+    }
+
+    init { // after the declarations above: an initializer runs in the order of the class body
+        customSelectionActionModeCallback = platformModes
+        customInsertionActionModeCallback = platformModes
+    }
+
+    private fun linkRange(): Sel? {
+        val tg = linkTarget ?: return null
+        val e = text ?: return null
+        return if (tg.version == versionOf(e) && tg.end <= e.length) Sel(tg.start, tg.end) else null
+    }
+
+    /** The dialog is over: the focus comes back to the editor, and the keyboard if it was up when the button was pressed. */
+    fun endLink() {
+        val keyboard = linkTarget?.keyboard == true
+        linkTarget = null
+        if (!editable || disposed) return
+        emitHandler.post { // not View.post: that waits for a window
+            if (disposed) return@post
+            requestFocus()
+            if (keyboard) (context.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(this, 0)
         }
     }
 
@@ -658,6 +750,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
                 } else {
                     setSelection(r.start.coerceAtMost(e.length), r.end.coerceAtMost(e.length))
                 }
+                AutoLinks.refresh(e, (pos - 1).coerceAtLeast(0), pos, editorStyle)
             }
             commitUserEdit()
         } else {
@@ -697,19 +790,21 @@ class TesseraEditText(context: Context, style: EditorStyle) :
      * Runs [op] over the selection under the guard as one history step. [op] returns the new selection, or `null` for a command that
      * did nothing. Whatever changed the document (text, a kind, a mark, a check mark) is a user edit. True when something changed.
      */
-    private fun command(at: Int? = null, op: (Editable, Int, Int) -> Sel?): Boolean {
+    private fun command(at: Int? = null, range: Sel? = null, op: (Editable, Int, Int) -> Sel?): Boolean {
         val e = text ?: return false
         if (!editable) return false
-        val s = at ?: selFrom
-        val t = at ?: selTo
+        val s = range?.start ?: at ?: selFrom
+        val t = range?.end ?: at ?: selTo
         val before = snapshot(e, s, t)
         val v0 = versionOf(e)
         val heightBefore = layout?.height
         val linesBefore = layout?.lineCount
+        val lengthBefore = e.length
         var sel: Sel? = null
         guard {
             inCommand = true
             try { sel = op(e, s, t) } finally { inCommand = false }
+            AutoLinks.refresh(e, minOf(s, t), maxOf(s, t) + (e.length - lengthBefore), editorStyle) // what the command touched, shifted by what it added
             applyObjectWidth()
             healLayout()
             repaintBelow(paragraphStart(e, minOf(s, t).coerceIn(0, e.length)), heightBefore, linesBefore)
@@ -846,6 +941,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
             return
         }
         val e = text ?: return
+        if (!plainOnly && pasteAsCard(e)) return
         val before = snapshot(e)
         val v0 = versionOf(e)
         pasting = true
@@ -855,6 +951,20 @@ class TesseraEditText(context: Context, style: EditorStyle) :
             history.step(before)
             notifyFormatState() // the watcher notified before the step: canUndo / canRedo were stale
         }
+    }
+
+    /**
+     * A web address alone on the clipboard, pasted into an empty Body line with no selection, is a link card (link spec §4.6). Only here: "Paste as plain
+     * text" and the text an IME commits are text, or a typed address would turn into a card. `true` when it was taken.
+     */
+    private fun pasteAsCard(e: Editable): Boolean {
+        if (selFrom != selTo) return false
+        val clip = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 } ?: return false
+        val url = app.tessera.core.text.singleUrlOrNull(clip.getItemAt(0).coerceToText(context).toString()) ?: return false
+        val ps = paragraphStart(e, selFrom)
+        if (kindOf(e, ps) != ParagraphKind.Body || isObjectParagraph(e, ps) || contentStart(e, ps) != paragraphEnd(e, ps)) return false
+        insertObject(NoteBlock.LinkCard(url))
+        return true
     }
 
     /**
@@ -911,7 +1021,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         if (event.actionMasked == MotionEvent.ACTION_UP && caughtFling && abs(event.y - flingDownY) <= touchSlop) {
             // a touch that stopped a moving fling is not a tap: no caret, no keyboard
             caughtFling = false
-            downOutside = null; outsideLongPress = false; outsideMoved = false // the gesture is over: a TalkBack long click must not read it
+            downOutside = null; downCardPs = -1; outsideLongPress = false; outsideMoved = false // the gesture is over: a TalkBack long click must not read it
             val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
             super.onTouchEvent(cancel)
             cancel.recycle()
@@ -929,6 +1039,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
             MotionEvent.ACTION_UP -> {
                 caughtFling = false
                 downOutside = null
+                downCardPs = -1
                 outsideLongPress = false
                 outsideMoved = false
                 val moved = abs(scrollY - scrollYAtDown) > touchSlop
@@ -939,7 +1050,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
                 if (moved && sameSelection && abs(v) >= viewConfig.scaledMinimumFlingVelocity) startFling(v)
                 tracker.recycle(); velocityTracker = null
             }
-            MotionEvent.ACTION_CANCEL -> { caughtFling = false; downOutside = null; outsideLongPress = false; outsideMoved = false; tracker.recycle(); velocityTracker = null }
+            MotionEvent.ACTION_CANCEL -> { caughtFling = false; downOutside = null; downCardPs = -1; outsideLongPress = false; outsideMoved = false; tracker.recycle(); velocityTracker = null }
         }
         return handled
     }
@@ -986,10 +1097,30 @@ class TesseraEditText(context: Context, style: EditorStyle) :
                     downY = event.y
                     downOutside = null
                     if (!editable) downOutside = outsideAt(event.x, event.y) // no targets for a viewer
+                    val card = cardZones().firstOrNull { it.rect.contains(event.x.toInt(), event.y.toInt()) }
+                    downCardPs = card?.ps ?: -1
+                    linkTap = card?.url ?: linkUrlAt(event.x, event.y)
+                    // a tap opens a link only when nobody is typing: the editor is not in focus with the keyboard up (link spec §4.3)
+                    // typing: the editor in focus with the keyboard up or a physical one attached; a mouse click there is typing too
+                    val mouse = event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
+                    // a card has no text for a caret: its tap opens it in every mode
+                    linkTapOpens = linkTap != null && (card != null || !(editable && isFocused && (imeShown() || hardKeyboard() || mouse)))
                 }
-                MotionEvent.ACTION_MOVE -> if (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop) outsideMoved = true // the decision holds to the end of the gesture (§3.2)
+                MotionEvent.ACTION_MOVE -> if (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop) { outsideMoved = true; linkTap = null } // the decision holds to the end of the gesture (§3.2)
+                MotionEvent.ACTION_CANCEL -> linkTap = null
                 MotionEvent.ACTION_UP -> if (outsideLongPress) { // the long press has put the caret and the menu: the platform must not see the lift
                     cancelToPlatform(event)
+                    return true
+                }
+            }
+            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                val url = linkTap
+                linkTap = null
+                if (url != null && linkTapOpens && event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()) {
+                    // a tap on a link in the view mode: it opens, no caret, no keyboard, no double opening by the platform
+                    tapTarget = null; imageTapTarget = null; tableTapTarget = null
+                    cancelToPlatform(event)
+                    openLink(url)
                     return true
                 }
             }
@@ -1053,6 +1184,31 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         cancel.recycle()
     }
 
+    /** The address of the link or bare address under the point [x], [y] (in the view): where its text is on that line, not the nearest character. */
+    internal fun linkUrlAt(x: Float, y: Float): String? {
+        val l = layout ?: return null
+        val t = text ?: return null
+        if (t.isEmpty() || outsideAt(x, y) != null) return null
+        val lx = x - totalPaddingLeft + scrollX
+        val line = l.getLineForVertical((y - totalPaddingTop + scrollY).toInt())
+        val ls = l.getLineStart(line)
+        val le = l.getLineEnd(line)
+        fun hit(start: Int, end: Int): Boolean {
+            val from = maxOf(start, ls)
+            val to = minOf(end, le)
+            if (from >= to) return false
+            val a = l.getPrimaryHorizontal(from)
+            val b = if (to >= le) l.getLineLeft(line) + l.getLineWidth(line) else l.getPrimaryHorizontal(to)
+            return lx >= minOf(a, b) && lx <= maxOf(a, b)
+        }
+        for (s in t.getSpans(ls, le, MarkSpan::class.java)) {
+            val url = (s.mark as? Mark.Link)?.url ?: continue
+            if (hit(t.getSpanStart(s), t.getSpanEnd(s))) return url
+        }
+        for (s in t.getSpans(ls, le, AutoLinkSpan::class.java)) if (hit(t.getSpanStart(s), t.getSpanEnd(s))) return s.url
+        return null
+    }
+
     /** [x], [y] in the view; `null` when the point is on the text (or there is no layout). */
     internal fun outsideAt(x: Float, y: Float): Outside? {
         val l = layout ?: return null
@@ -1064,6 +1220,16 @@ class TesseraEditText(context: Context, style: EditorStyle) :
      * nearest line). A viewer gets nothing.
      */
     override fun performLongClick(): Boolean {
+        if (ready && downCardPs >= 0 && !caughtFling) { // a long press on a link card selects its paragraph: the platform's menu (Cut, Copy) is for it
+            val ps = downCardPs
+            val t = text
+            if (t != null && ps + 1 <= t.length && isObjectParagraph(t, ps)) { // the card may be gone since the touch (a key, an undo)
+                if (!isFocused) requestFocus()
+                setSelection(ps, ps + 1)
+                return super.performLongClick()
+            }
+            downCardPs = -1
+        }
         val out = downOutside
         if (!ready || out == null) return super.performLongClick()
         outsideLongPress = true
@@ -1371,6 +1537,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
             if (o.tableHeightPx == 0) { o.tableHeightPx = plannedTableHeight(table.grid); if (o !in again) again += o }
         }
         for (o in images.sync(t, spans, w)) if (o !in again) again += o
+        for (o in cards.sync(t, spans)) if (o !in again) again += o
         if (again.isEmpty()) return
         val reset = { for (o in again) t.setSpan(o, t.getSpanStart(o), t.getSpanEnd(o), t.getSpanFlags(o)) }
         if (t is EngineEditable) t.quietly(reset) else reset()

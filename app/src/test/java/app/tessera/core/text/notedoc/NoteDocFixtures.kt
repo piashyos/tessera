@@ -39,6 +39,14 @@ object NoteDocFixtures {
         "```\na\n````\n*b*\n```\n# T",
     )
 
+    /** Link-looking text that is not a link of the dialect (no web scheme, other schemes, tags, `- <url>`): literal before the link feature and after it. */
+    val oldLinkLiterals: List<String> = listOf(
+        "[a](b)", "[x](javascript:alert(1))", "[x](tessera-note://abc-123)", "[x](example.com)", "[x](HTTPS://y)", "[x](ftp://y)",
+        "[](https://x)", "[a] (https://b)", "see [a](b) and [c](d)", "a <https://x> b", "<https://x> tail", "head <https://x>",
+        "- <https://x>", "> <https://x>", "# <https://x>", " <https://x>", "<https://x> ", "<example.com>", "<javascript:alert(1)>",
+        "[a](https://b title)", "[a](<https://b)", "[a](https://b", "[a]", "[a](", "x](https://y)",
+    )
+
     private fun body(text: String, vararg marks: MarkRange) =
         NoteBlock.Text(ParagraphKind.Body, Inline(text, marks.toList()))
 
@@ -97,33 +105,50 @@ object NoteDocFixtures {
         "\\", "\\*", "**a **b", "** a**", "~~a~~~~b~~", "\n", "\r", "\uD83D\uDE00", "\uFFFC", "a\uFFFCb", "snake_case", "__init__", "<strong>", "a <fake> tag", "\"x\"", "  ", "\t", " ",
     )
 
-    fun randomText(rnd: Random, maxPieces: Int = 8): String = buildString {
+    /** Extra pieces when [links] is on (the engine fuzz keeps its streams: it has no link oracle before the engine chunk). */
+    private val linkTokens = listOf(
+        "[", "]", "](", "[a](https://b)", "[a [b](https://u1)](https://u2)", "[](https://x)", "[x](javascript:alert(1))", "[x](example.com)",
+        "<https://x>", "- <https://x>", "(", ")", "https://a.com/x", "[**b**](https://x/**a**)", "[`c`](https://x/(a)b)",
+    )
+    private val allTokens = tokens + linkTokens
+
+    /** [links]: link-looking pieces in the text. Off (the default), the stream is the one from before the link feature. */
+    fun randomText(rnd: Random, maxPieces: Int = 8, links: Boolean = false): String = buildString {
+        val pool = if (links) allTokens else tokens
         repeat(rnd.nextInt(0, maxPieces + 1)) {
             when (rnd.nextInt(6)) {
                 0 -> append(letters[rnd.nextInt(letters.length)])
                 1 -> append(rnd.nextInt(10))
                 2 -> append(' ')
                 3 -> append(punct[rnd.nextInt(punct.length)])
-                4 -> append(tokens[rnd.nextInt(tokens.size)])
+                4 -> append(pool[rnd.nextInt(pool.size)])
                 else -> repeat(rnd.nextInt(1, 4)) { append(letters[rnd.nextInt(letters.length)]) }
             }
         }
     }
 
+    /** Canonical addresses with markup characters and parentheses, and ones `normalize` must refuse. */
+    private val linkUrls = listOf(
+        "https://a.com", "https://x/**a****b**", "http://y.org/(a)", "https://z/a)b(", "https://u_v/~t~/`c`", "https://u_v/~t~/%60c%60", "https://q.com/a\\b",
+        "https://x/a(b", "https://x/<u>t</u>", "https://x/[1]", "https://пример.рф/п", "https://a.com/x?y=*1*",
+        "https://x.io/a b", "javascript:alert(1)", "example.com", "HTTPS://Y.com", "https://bank.com@evil", "", "https://x/\nz",
+    )
+
     private val markKinds = listOf(Mark.Bold, Mark.Italic, Mark.Underline, Mark.Strike, Mark.Code)
 
-    private fun randomMarks(rnd: Random, len: Int): List<MarkRange> {
+    private fun randomMarks(rnd: Random, len: Int, links: Boolean): List<MarkRange> {
         if (len == 0) return emptyList()
         return List(rnd.nextInt(0, 5)) {
             val a = rnd.nextInt(0, len + 1)
             val b = rnd.nextInt(0, len + 1)
-            MarkRange(minOf(a, b), maxOf(a, b), markKinds[rnd.nextInt(markKinds.size)])
+            val mark = if (links && rnd.nextInt(3) == 0) Mark.Link(linkUrls[rnd.nextInt(linkUrls.size)]) else markKinds[rnd.nextInt(markKinds.size)]
+            MarkRange(minOf(a, b), maxOf(a, b), mark)
         }
     }
 
-    private fun randomInline(rnd: Random): Inline {
-        val t = randomText(rnd)
-        return Inline(t, randomMarks(rnd, t.length))
+    private fun randomInline(rnd: Random, links: Boolean): Inline {
+        val t = randomText(rnd, links = links)
+        return Inline(t, randomMarks(rnd, t.length, links))
     }
 
     private fun randomKind(rnd: Random): ParagraphKind = when (rnd.nextInt(12)) {
@@ -136,40 +161,41 @@ object NoteDocFixtures {
         else -> ParagraphKind.Body
     }
 
-    private fun randomTable(rnd: Random): TableGrid {
+    private fun randomTable(rnd: Random, links: Boolean): TableGrid {
         val cols = rnd.nextInt(1, 4)
-        fun cell() = randomText(rnd, 3)
+        fun cell() = randomText(rnd, 3, links)
         val rows = List(rnd.nextInt(0, 4)) { List(cols) { cell() } }
         val widths = if (rnd.nextInt(3) == 0) List(if (rnd.nextInt(4) == 0) cols + 1 else cols) { rnd.nextInt(40, 400) + 0.4f } else null
         val heights = if (rnd.nextInt(3) == 0) List(if (rnd.nextInt(4) == 0) rows.size else rows.size + 1) { rnd.nextInt(30, 200) + 0.6f } else null
         return TableGrid(List(cols) { cell() }, rows, widths, heights)
     }
 
-    private fun randomBlock(rnd: Random, afterTable: Boolean): NoteBlock {
+    private fun randomBlock(rnd: Random, afterTable: Boolean, links: Boolean): NoteBlock {
         if (afterTable && rnd.nextInt(3) != 0) {
-            val t = if (rnd.nextBoolean()) "| " + randomText(rnd, 3) else randomText(rnd, 3)
-            return NoteBlock.Text(ParagraphKind.Body, Inline(t, randomMarks(rnd, t.length)))
+            val t = if (rnd.nextBoolean()) "| " + randomText(rnd, 3, links) else randomText(rnd, 3, links)
+            return NoteBlock.Text(ParagraphKind.Body, Inline(t, randomMarks(rnd, t.length, links)))
         }
-        return when (rnd.nextInt(20)) {
+        return when (rnd.nextInt(if (links) 22 else 20)) {
+            20, 21 -> NoteBlock.LinkCard(linkUrls[rnd.nextInt(linkUrls.size)])
             0 -> NoteBlock.Divider
             1 -> NoteBlock.Image(
                 listOf(
                     "tessera-img://abc-1", "tessera-img://p-1?w=30&rot=180", "http://x/y", "tessera-img://", "a)b", "",
                 )[rnd.nextInt(6)],
             )
-            2, 3 -> NoteBlock.Table(randomTable(rnd))
-            else -> NoteBlock.Text(randomKind(rnd), randomInline(rnd))
+            2, 3 -> NoteBlock.Table(randomTable(rnd, links))
+            else -> NoteBlock.Text(randomKind(rnd), randomInline(rnd, links))
         }
     }
 
-    fun randomDoc(rnd: Random): NoteDoc {
+    fun randomDoc(rnd: Random, links: Boolean = false): NoteDoc {
         val blocks = ArrayList<NoteBlock>()
-        repeat(rnd.nextInt(1, 9)) { blocks += randomBlock(rnd, blocks.lastOrNull() is NoteBlock.Table) }
+        repeat(rnd.nextInt(1, 9)) { blocks += randomBlock(rnd, blocks.lastOrNull() is NoteBlock.Table, links) }
         return NoteDoc(blocks)
     }
 
-    fun randomDocs(seed: Int, count: Int): List<NoteDoc> {
+    fun randomDocs(seed: Int, count: Int, links: Boolean = false): List<NoteDoc> {
         val rnd = Random(seed)
-        return List(count) { randomDoc(rnd) }
+        return List(count) { randomDoc(rnd, links) }
     }
 }

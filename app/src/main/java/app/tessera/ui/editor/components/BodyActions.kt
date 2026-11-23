@@ -76,6 +76,18 @@ interface RichBodyActions {
     /** Move the selected list items one level left. */
     fun outdent() {}
 
+    /** The link button was pressed: the dialog works on the selection or caret of this moment, whatever the focus does meanwhile. */
+    fun beginLink() {}
+
+    /** The dialog is over (saved, removed, cancelled): the focus and the keyboard come back to the editor. */
+    fun endLink() {}
+
+    /** The link dialog's "Save": [url] (canonical) over the selection, or as the address of the link the caret is in, or typed at the caret. One undo step. */
+    fun applyLink(url: String) {}
+
+    /** The link dialog's "Remove": the links the caret touches or the selection overlaps go, whole. One undo step. */
+    fun removeLink() {}
+
     /** Hand over an edit the editor still holds back (its debounce) to the host now. */
     fun flushPendingEdit() {}
 

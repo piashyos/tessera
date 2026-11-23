@@ -7,7 +7,9 @@ import org.junit.jupiter.api.Test
 /** §5.3 fixed point on random documents (fixed seed, no dependencies). */
 class NoteMarkdownPropertyTest {
 
-    private val docs = NoteDocFixtures.randomDocs(seed = 20261106, count = 6000)
+    // NOTEDOC_PROPERTY_COUNT raises the number of documents for a long local run
+    private val count = System.getenv("NOTEDOC_PROPERTY_COUNT")?.toIntOrNull() ?: 6000
+    private val docs = NoteDocFixtures.randomDocs(seed = 20261106, count = count, links = true)
 
     @Test fun `parse of serialize is the normalized document, and the record is stable`() {
         assertTrue(docs.size >= 2000)
@@ -17,6 +19,7 @@ class NoteMarkdownPropertyTest {
             val back = NoteMarkdown.parse(md)
             assertEquals(expected, back, "parse(serialize(doc)) != normalize(doc)\ndoc = $doc\nmd = <$md>")
             assertEquals(md, NoteMarkdown.serialize(back), "serialize is not stable\ndoc = $doc\nmd = <$md>")
+            assertEquals(expected, normalize(expected), "normalize is not idempotent\ndoc = $doc")
         }
     }
 
@@ -25,6 +28,13 @@ class NoteMarkdownPropertyTest {
         assertTrue(any { it is NoteBlock.Table })
         assertTrue(any { it is NoteBlock.Image })
         assertTrue(any { it is NoteBlock.Divider })
+        assertTrue(any { it is NoteBlock.LinkCard })
+        assertTrue(docs.any { d -> d.blocks.any { it is NoteBlock.LinkCard && normalize(NoteDoc(listOf(it))).blocks.single() == it } })
+        assertTrue(any { it is NoteBlock.Text && it.content.marks.any { m -> m.mark is Mark.Link } })
+        // a link that survives normalization, one with parentheses in the address, one around other marks
+        val kept = docs.flatMap { normalize(it).blocks }.filterIsInstance<NoteBlock.Text>().flatMap { b -> b.content.marks.filter { it.mark is Mark.Link } }
+        assertTrue(kept.any { (it.mark as Mark.Link).url.let { u -> "(" in u || ")" in u } })
+        assertTrue(kept.size > 200)
         assertTrue(any { it is NoteBlock.Text && it.kind == ParagraphKind.Mono })
         assertTrue(any { it is NoteBlock.Text && it.content.marks.any { m -> m.mark == Mark.Code } && it.content.text.contains('`') })
         assertTrue(docs.any { d -> d.blocks.zipWithNext().any { (a, b) -> a is NoteBlock.Table && b is NoteBlock.Text && b.kind == ParagraphKind.Body } })
@@ -36,7 +46,7 @@ class NoteMarkdownPropertyTest {
     @Test fun `any markdown parses to a canonical document`() {
         val rnd = kotlin.random.Random(5)
         repeat(3000) {
-            val md = List(rnd.nextInt(1, 6)) { NoteDocFixtures.randomText(rnd) }.joinToString("\n")
+            val md = List(rnd.nextInt(1, 6)) { NoteDocFixtures.randomText(rnd, links = true) }.joinToString("\n")
             val doc = NoteMarkdown.parse(md)
             assertEquals(doc, normalize(doc), md)
             assertEquals(doc, NoteMarkdown.parse(NoteMarkdown.serialize(doc)), "<$md>")

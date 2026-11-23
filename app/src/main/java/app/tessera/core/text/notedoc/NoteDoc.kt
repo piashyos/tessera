@@ -1,6 +1,7 @@
 package app.tessera.core.text.notedoc
 
 import app.tessera.core.text.markdownblocks.TableGrid
+import app.tessera.core.text.normalizeLinkUrl
 
 /** Never empty after [normalize]: at least one block. */
 data class NoteDoc(val blocks: List<NoteBlock>)
@@ -11,6 +12,8 @@ sealed interface NoteBlock {
     /** `tessera-img://…` as is, including `?w=&rot=`. */
     data class Image(val src: String) : NoteBlock
     data class Table(val grid: TableGrid) : NoteBlock
+    /** A line `<url>`; [url] is canonical (`normalizeLinkUrl(url) == url`). */
+    data class LinkCard(val url: String) : NoteBlock
 }
 
 sealed interface ParagraphKind {
@@ -36,6 +39,8 @@ sealed interface Mark {
     data object Underline : Mark
     data object Strike : Mark
     data object Code : Mark
+    /** [url] is canonical (`normalizeLinkUrl(url) == url`), else [normalize] drops the mark. */
+    data class Link(val url: String) : Mark
 }
 
 internal val EMPTY_BODY = NoteBlock.Text(ParagraphKind.Body, Inline(""))
@@ -47,7 +52,7 @@ internal fun imageLineSrc(line: String): String? = IMAGE_SRC.matchEntire(line)?.
 
 internal const val MAX_LEVEL = 4
 
-/** The canonical form (spec §4, rules 1-10). [NoteMarkdown.parse] always returns a canonical document. */
+/** The canonical form (spec §4 rules 1-13, link spec §3.3 rules 14-16). [NoteMarkdown.parse] always returns a canonical document. */
 fun normalize(doc: NoteDoc): NoteDoc {
     val out = ArrayList<NoteBlock>(doc.blocks.size + 1)
     for (block in doc.blocks) {
@@ -68,6 +73,11 @@ private fun normalizeBlock(block: NoteBlock): NoteBlock = when (block) {
         else NoteBlock.Text(ParagraphKind.Body, Inline("![]($src)")) // rule 10
     }
     is NoteBlock.Table -> normalizeTable(block)
+    is NoteBlock.LinkCard -> {
+        val url = oneLine(block.url) // rule 11
+        if (normalizeLinkUrl(url) == url) NoteBlock.LinkCard(url)
+        else normalizeBlock(NoteBlock.Text(ParagraphKind.Body, Inline("<$url>"))) // rule 16
+    }
 }
 
 private fun normalizeKind(kind: ParagraphKind): ParagraphKind =
@@ -114,6 +124,7 @@ private fun rank(mark: Mark) = when (mark) {
     Mark.Underline -> 2
     Mark.Strike -> 3
     Mark.Code -> 4
+    is Mark.Link -> 5
 }
 
 /** Unicode white space of CommonMark (Zs, tab, LF, FF, CR). The parser's flanking rules use the same set. */
@@ -121,6 +132,49 @@ internal fun isWs(c: Char) =
     c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000C' || Character.getType(c) == Character.SPACE_SEPARATOR.toInt()
 
 private class Span(var start: Int, var end: Int)
+
+private class LinkSpan(var start: Int, var end: Int, val url: String, var order: Int)
+
+/**
+ * Rules 14-15 (a)-(c): canonical urls only, equal urls that touch merge, of two different urls that overlap the one that starts
+ * earlier wins (equal start: the longer, then the first in the input); a loser is cut to its part outside the winners, the left
+ * part if that splits it. Whitespace and code (rule 15 (d)) are the caller's.
+ */
+private fun resolvedLinks(inline: Inline, snap: (Int) -> Int): List<LinkSpan> {
+    val n = inline.text.length
+    val canonical = inline.marks.withIndex().mapNotNull { (i, m) ->
+        val url = (m.mark as? Mark.Link)?.url
+        if (url == null || normalizeLinkUrl(url) != url) null else LinkSpan(snap(m.start.coerceIn(0, n)), snap(m.end.coerceIn(0, n)), url, i)
+    }.filter { it.start < it.end }
+    val merged = ArrayList<LinkSpan>()
+    for (group in canonical.groupBy { it.url }.values) {
+        var last: LinkSpan? = null
+        for (s in group.sortedBy { it.start }) {
+            if (last != null && s.start <= last.end) {
+                last.end = maxOf(last.end, s.end)
+                last.order = minOf(last.order, s.order)
+            } else {
+                merged += s
+                last = s
+            }
+        }
+    }
+    // The winners come out in the order of their starts and do not overlap, so only the last of them can reach a new candidate (a trimmed
+    // winner starts where the ones before it end): looking at the tail keeps a line of thousands of links linear.
+    val won = ArrayList<LinkSpan>()
+    for (c in merged.sortedWith(compareBy({ it.start }, { -(it.end - it.start) }, { it.order }))) {
+        var first = won.size
+        while (first > 0 && won[first - 1].end > c.start) first--
+        for (k in first until won.size) {
+            val w = won[k]
+            if (w.start >= c.end) break
+            if (w.start <= c.start) c.start = w.end else c.end = w.start
+            if (c.start >= c.end) break
+        }
+        if (c.start < c.end) won += c
+    }
+    return won
+}
 
 internal fun normalizeInline(inline: Inline): Inline {
     val t = inline.text
@@ -150,18 +204,23 @@ internal fun normalizeInline(inline: Inline): Inline {
 
     val codes = merged(Mark.Code).filter(::trim)
     val result = codes.map { MarkRange(it.start, it.end, Mark.Code) }.toMutableList()
-    for (mark in listOf(Mark.Bold, Mark.Italic, Mark.Underline, Mark.Strike)) {
-        for (s in merged(mark)) {
-            if (!trim(s)) continue
-            for (c in codes) {
-                if (s.start <= c.start && c.end <= s.end) continue // covers the code: stays
-                if (c.start <= s.start && s.start < c.end) s.start = c.end // starts inside the code
-                else if (c.start < s.end && s.end <= c.end) s.end = c.start // ends inside the code
-                if (s.start >= s.end) break
-            }
-            if (s.start < s.end && trim(s)) result += MarkRange(s.start, s.end, mark)
+
+    // rule 3: a mark that covers a code stays, one that starts or ends inside it is cut at its boundary
+    fun settle(s: Span, mark: Mark) {
+        if (!trim(s)) return
+        for (c in codes) {
+            if (s.start <= c.start && c.end <= s.end) continue // covers the code: stays
+            if (c.start <= s.start && s.start < c.end) s.start = c.end // starts inside the code
+            else if (c.start < s.end && s.end <= c.end) s.end = c.start // ends inside the code
+            if (s.start >= s.end) break
         }
+        if (s.start < s.end && trim(s)) result += MarkRange(s.start, s.end, mark)
     }
+
+    for (mark in listOf(Mark.Bold, Mark.Italic, Mark.Underline, Mark.Strike)) {
+        for (s in merged(mark)) settle(s, mark)
+    }
+    for (l in resolvedLinks(inline, ::snap)) settle(Span(l.start, l.end), Mark.Link(l.url))
     result.sortWith(compareBy({ it.start }, { it.end }, { rank(it.mark) }))
     return Inline(t, result)
 }

@@ -1,7 +1,11 @@
 package app.tessera.core.text.notedoc
 
+import app.tessera.core.text.MAX_URL_LENGTH
+import app.tessera.core.text.normalizeLinkUrl
+
 // Inline half of the dialect (spec §5.3): CommonMark delimiter runs for `*` / `**` / `~` / `~~` (GFM: one or two tildes,
-// the mac client writes `~x~`), code spans, the tags we write ourselves (<u> <b> <i> <s>) and `\` escapes. Everything else is literal.
+// the mac client writes `~x~`), code spans, the tags we write ourselves (<u> <b> <i> <s>), `\` escapes and links
+// `[text](https://…)` (link spec §3.2). Everything else is literal.
 
 private const val ASCII_PUNCT = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
 
@@ -41,6 +45,8 @@ private class Delim(val ch: Char, val len: Int, val canOpen: Boolean, val canClo
     val remaining get() = len - consumedAsCloser - consumedAsOpener
 }
 private class Match(val open: Node, val close: Node, val mark: Mark)
+/** Start (`[`) or end (`](url)`) of a link, put in the source by [withLinkEdges]. */
+private class LinkEdge(val opening: Boolean) : Node()
 
 private fun tagAt(s: String, i: Int): Tag? {
     val closing = i + 1 < s.length && s[i + 1] == '/'
@@ -65,8 +71,10 @@ private fun closingRun(s: String, from: Int, n: Int): Int {
 private fun stripCodePadding(c: String) =
     if (c.length >= 2 && c.first() == ' ' && c.last() == ' ' && c.any { it != ' ' }) c.substring(1, c.length - 1) else c
 
-private fun tokenize(s: String): List<Node> {
+private fun tokenize(s: String, edges: LinkEdges?): List<Node> {
     val nodes = ArrayList<Node>()
+    // a link edge stands for `[` or `)`: punctuation for the flanking rules
+    fun flank(c: Char) = if (edges != null && (c == edges.open || c == edges.close)) '[' else c
     val lit = StringBuilder()
     fun flush() {
         if (lit.isNotEmpty()) { nodes += TextNode(lit.toString()); lit.clear() }
@@ -89,6 +97,7 @@ private fun tokenize(s: String): List<Node> {
                     i = close + (j - i)
                 }
             }
+            edges != null && (c == edges.open || c == edges.close) -> { flush(); nodes += LinkEdge(c == edges.open); i++ }
             c == '*' || c == '~' -> {
                 var j = i
                 while (j < s.length && s[j] == c) j++
@@ -96,8 +105,8 @@ private fun tokenize(s: String): List<Node> {
                     lit.append(s, i, j)
                 } else {
                     flush()
-                    val prev = if (i == 0) ' ' else s[i - 1]
-                    val next = if (j == s.length) ' ' else s[j]
+                    val prev = if (i == 0) ' ' else flank(s[i - 1])
+                    val next = if (j == s.length) ' ' else flank(s[j])
                     nodes += Delim(c, j - i, canOpen(prev, next), canClose(prev, next))
                 }
                 i = j
@@ -174,6 +183,140 @@ private fun literalOf(n: Node): String = when (n) {
     is Tag -> if (n.matched) "" else n.raw
     is Delim -> n.ch.toString().repeat(n.remaining)
     else -> ""
+}
+
+// ---- links (link spec §3.2) ----
+
+internal class LinkHit(val open: Int, val close: Int, val end: Int, val url: String)
+
+/** End (exclusive) of the code span that the run of backticks [i] until [j] opens, `-1` if nothing closes it. */
+private fun codeSpanEnd(s: String, i: Int, j: Int): Int {
+    val close = closingRun(s, j, j - i)
+    return if (close < 0) -1 else close + (j - i)
+}
+
+/**
+ * The pairs of `[` and `]` of [s] in one pass (a stack): [match] is the index of the `]` of a `[` (`-1`: none). Escapes and code spans hold no
+ * brackets. This is what the old search from every `[` found, one `[` at a time, a thousand `[` took a million steps.
+ */
+private class Brackets(private val s: String) {
+    val match = IntArray(s.length) { -1 }
+    private val stack = IntArray(s.length)
+
+    init {
+        var sp = 0
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            when {
+                c == '\\' && i + 1 < s.length && isAsciiPunct(s[i + 1]) -> i += 2
+                c == '`' -> {
+                    var j = i
+                    while (j < s.length && s[j] == '`') j++
+                    val end = codeSpanEnd(s, i, j)
+                    i = if (end < 0) j else end
+                }
+                c == '[' -> stack[sp++] = i++
+                c == ']' -> { if (sp > 0) match[stack[--sp]] = i; i++ }
+                else -> i++
+            }
+        }
+    }
+}
+
+/** The link whose `[` is at [open] and `]` at [close]: `(url)` / `(<url>)` after it, with a canonical url. */
+private fun linkAt(s: String, open: Int, close: Int): LinkHit? {
+    if (close < 0 || close == open + 1 || !s.startsWith("(", close + 1)) return null
+    val from = close + 2
+    val limit = minOf(s.length, from + MAX_URL_LENGTH + 2) // a longer address is none (normalizeLinkUrl): the search is bounded
+    val url: String
+    val end: Int
+    if (s.startsWith("<", from)) {
+        var gt = from + 1
+        while (gt < limit && s[gt] != '>' && s[gt] != '<') gt++
+        if (gt >= limit || s[gt] != '>' || !s.startsWith(")", gt + 1)) return null
+        url = s.substring(from + 1, gt)
+        end = gt + 2
+    } else {
+        var k = from
+        var parens = 0
+        while (k < limit && !isWs(s[k]) && !(s[k] == ')' && parens == 0)) {
+            if (s[k] == '(') parens++ else if (s[k] == ')') parens--
+            k++
+        }
+        if (k >= limit || s[k] != ')') return null
+        url = s.substring(from, k)
+        end = k + 1
+    }
+    return if (normalizeLinkUrl(url) == url) LinkHit(open, close, end, url) else null
+}
+
+/** Left to right, outside code spans and escapes: each `[` that opens a link; the text of a link is never searched for links. */
+internal fun scanLinks(s: String): List<LinkHit> {
+    val out = ArrayList<LinkHit>()
+    if ('[' !in s) return out
+    val brackets = Brackets(s)
+    var i = 0
+    while (i < s.length) {
+        val c = s[i]
+        when {
+            c == '\\' && i + 1 < s.length && isAsciiPunct(s[i + 1]) -> i += 2
+            c == '`' -> {
+                var j = i
+                while (j < s.length && s[j] == '`') j++
+                val end = codeSpanEnd(s, i, j)
+                i = if (end < 0) j else end
+            }
+            c == '[' -> {
+                val hit = linkAt(s, i, brackets.match[i])
+                if (hit == null) {
+                    i++
+                } else {
+                    out += hit
+                    i = hit.end // an address has no backtick (normalizeLinkUrl), so the end of a link is a boundary of the one pass
+                }
+            }
+            else -> i++
+        }
+    }
+    return out
+}
+
+/** [text] has every link `[a](url)` of the source as `open a close`; the url (a pure literal, not markup) is gone from the string. */
+private class LinkEdges(val text: String, val open: Char, val close: Char, val urls: List<String>)
+
+private fun withLinkEdges(s: String): LinkEdges? {
+    val hits = scanLinks(s)
+    if (hits.isEmpty()) return null
+    // two private-use characters that the source does not have (one pass); a paragraph that has them all reads without links
+    val used = BooleanArray(PUA_END - PUA_START + 1)
+    for (c in s) if (c.code in PUA_START..PUA_END) used[c.code - PUA_START] = true
+    val free = used.indices.asSequence().filter { !used[it] }.take(2).map { (PUA_START + it).toChar() }.toList()
+    if (free.size < 2) return null
+    val (open, close) = free
+    val sb = StringBuilder()
+    var pos = 0
+    for (h in hits) {
+        sb.append(s, pos, h.open).append(open).append(s, h.open + 1, h.close).append(close)
+        pos = h.end
+    }
+    return LinkEdges(sb.append(s, pos, s.length).toString(), open, close, hits.map { it.url })
+}
+
+private const val PUA_START = 0xE000
+private const val PUA_END = 0xF8FF
+
+/** [s] with every link `[text](url)` of the dialect replaced by its text: what the editor shows, for the preview and the title of a note. */
+internal fun linksAsText(s: String): String {
+    val hits = scanLinks(s)
+    if (hits.isEmpty()) return s
+    val sb = StringBuilder()
+    var pos = 0
+    for (h in hits) {
+        sb.append(s, pos, h.open).append(s, h.open + 1, h.close)
+        pos = h.end
+    }
+    return sb.append(s, pos, s.length).toString()
 }
 
 // ---- legacy emphasis (spec §5.3 "Терпимость к legacy-эмфазе") ----
@@ -281,7 +424,8 @@ private fun legacyEmphasis(s: String): String {
 
 /** Reads one line of inline Markdown. The result is canonical (see [normalizeInline]). */
 internal fun parseInline(source: String): Inline {
-    val nodes = tokenize(legacyEmphasis(source))
+    val edges = withLinkEdges(source) // the urls leave the string before the legacy pass, which rewrites `*` and `~`
+    val nodes = tokenize(legacyEmphasis(edges?.text ?: source), edges)
     val matches = pairDelimiters(nodes.filterIsInstance<Delim>()) + pairTags(nodes)
     val text = StringBuilder()
     for (n in nodes) {
@@ -290,6 +434,11 @@ internal fun parseInline(source: String): Inline {
     }
     val marks = ArrayList<MarkRange>()
     for (n in nodes) if (n is CodeNode) marks += MarkRange(n.start, n.start + n.s.length, Mark.Code)
+    if (edges != null) {
+        val starts = nodes.filterIsInstance<LinkEdge>().filter { it.opening }
+        val ends = nodes.filterIsInstance<LinkEdge>().filterNot { it.opening }
+        edges.urls.forEachIndexed { k, url -> marks += MarkRange(starts[k].start, ends[k].start, Mark.Link(url)) }
+    }
     for (m in matches) {
         val from = m.open.start + literalOf(m.open).length
         marks += MarkRange(from, m.close.start, m.mark)
@@ -299,7 +448,7 @@ internal fun parseInline(source: String): Inline {
 
 // ---- writing ----
 
-private fun needsCheck(text: String) = text.any { it == '\\' || it == '*' || it == '~' || it == '`' || it == '<' }
+private fun needsCheck(text: String) = text.any { it == '\\' || it == '*' || it == '~' || it == '`' || it == '<' || it == '[' || it == ']' }
 
 /**
  * Writes [inline] with delimiters (`**` `*` `~~` `<u>` backticks) and re-reads the result. If it does not read back
@@ -320,6 +469,7 @@ private fun openToken(mark: Mark, fallback: Boolean) = when (mark) {
     Mark.Bold -> if (fallback) "<b>" else "**"
     Mark.Italic -> if (fallback) "<i>" else "*"
     Mark.Code -> ""
+    is Mark.Link -> ""
 }
 
 private fun closeToken(mark: Mark, fallback: Boolean) =
@@ -328,7 +478,7 @@ private fun closeToken(mark: Mark, fallback: Boolean) =
 private fun escapeLiteral(s: String): String {
     val sb = StringBuilder(s.length + 4)
     for (c in s) {
-        if (c == '\\' || c == '*' || c == '~' || c == '`' || c == '<' || c == '[') sb.append('\\')
+        if (c == '\\' || c == '*' || c == '~' || c == '`' || c == '<' || c == '[' || c == ']') sb.append('\\')
         sb.append(c)
     }
     return sb.toString()
@@ -346,35 +496,82 @@ private fun codeSpan(content: String): String {
     return "$fence$pad$content$pad$fence"
 }
 
+/**
+ * Links go outermost: a link is written as one piece, `[` … `](url)`. Of the other marks only those that cross an edge of the link close and
+ * reopen there; one that covers the whole link stays open over it (`**a [b](u)**`), one that starts and ends inside it stays inside.
+ * One pass over the places where a mark or a link starts or ends.
+ */
 private fun emit(n: Inline, fallback: Boolean): String {
     val t = n.text
+    val links = n.marks.filter { it.mark is Mark.Link }
+    val marks = n.marks.filter { it.mark !is Mark.Link } // in the order of start, as [Inline] keeps them
     val bounds = sortedSetOf(0, t.length)
     for (m in n.marks) { bounds += m.start; bounds += m.end }
-    val sb = StringBuilder()
-    val stack = ArrayList<Mark>()
     val points = bounds.toList()
+    val sb = StringBuilder()
+    val stack = ArrayList<MarkRange>() // what is open in the output, outermost first
+    val active = ArrayList<MarkRange>() // what covers the segment
+    var next = 0
+    var link: MarkRange? = null
+    var linkBase = 0 // the marks below this index were open before the `[`
+    var li = 0
+    fun closeTop() { sb.append(closeToken(stack.removeAt(stack.lastIndex).mark, fallback)) }
+    fun closeLink() {
+        while (stack.size > linkBase) closeTop()
+        sb.append("](").append(destination((link!!.mark as Mark.Link).url)).append(')')
+        link = null
+    }
     for (k in 0 until points.size - 1) {
         val a = points[k]
         val b = points[k + 1]
-        val covering = n.marks.filter { it.start <= a && b <= it.end }
-        val code = covering.any { it.mark == Mark.Code }
-        val want = covering.filter { it.mark != Mark.Code }
-        val wantKinds = want.map { it.mark }
+        active.removeAll { it.end <= a }
+        while (next < marks.size && marks[next].start <= a) { if (marks[next].end > a) active += marks[next]; next++ }
+        if (link != null && a >= link!!.end) closeLink()
         // close what no longer applies, together with everything opened after it
-        val firstBad = stack.indexOfFirst { it !in wantKinds }
-        if (firstBad >= 0) {
-            while (stack.size > firstBad) sb.append(closeToken(stack.removeAt(stack.lastIndex), fallback))
+        val wantKinds = active.map { it.mark }
+        val firstBad = stack.indexOfFirst { it.mark !in wantKinds }
+        if (firstBad >= 0) while (stack.size > firstBad) closeTop()
+        if (link == null && li < links.size && links[li].start == a) {
+            val l = links[li++]
+            // a mark that ends inside the link crosses its start edge: it closes before the `[` (and opens again inside); the ones above it that cover the link are put back
+            val low = stack.indexOfFirst { it.end < l.end }
+            if (low >= 0) {
+                val back = ArrayList<MarkRange>()
+                while (stack.size > low) { val m = stack.last(); closeTop(); if (m.end >= l.end) back += m }
+                for (m in back.asReversed()) { sb.append(openToken(m.mark, fallback)); stack += m }
+            }
+            // a mark that covers the whole link and starts with it is open outside of it too
+            for (m in active.filter { it.mark != Mark.Code && it.end >= l.end && stack.none { s -> s.mark == it.mark } }.sortedWith(compareBy({ -it.end }, { writeRank(it.mark) }))) {
+                sb.append(openToken(m.mark, fallback))
+                stack += m
+            }
+            sb.append('[')
+            link = l
+            linkBase = stack.size
         }
         // open the rest: the one that lasts longest goes outermost, ties by the canonical order
-        val toOpen = want.filter { it.mark !in stack }
+        val toOpen = active.filter { it.mark != Mark.Code && stack.none { s -> s.mark == it.mark } }
             .sortedWith(compareBy({ -it.end }, { writeRank(it.mark) }))
-        for (m in toOpen) { sb.append(openToken(m.mark, fallback)); stack += m.mark }
+        for (m in toOpen) { sb.append(openToken(m.mark, fallback)); stack += m }
+        val code = active.any { it.mark == Mark.Code }
         val segment = t.substring(a, b)
-        sb.append(if (code) codeSpan(segment) else if (fallback) escapeLiteral(segment) else segment)
+        sb.append(if (code) codeSpan(segment) else if (fallback) escapeLiteral(segment) else if (link != null) escapeBrackets(segment) else segment)
     }
-    while (stack.isNotEmpty()) sb.append(closeToken(stack.removeAt(stack.lastIndex), fallback))
+    if (link != null) closeLink()
+    while (stack.isNotEmpty()) closeTop()
     return sb.toString()
 }
+
+/** `url`, or `<url>` if its parentheses are not balanced. */
+private fun destination(url: String): String {
+    var depth = 0
+    for (c in url) {
+        if (c == '(') depth++ else if (c == ')' && --depth < 0) return "<$url>"
+    }
+    return if (depth == 0) url else "<$url>"
+}
+
+private fun escapeBrackets(s: String) = s.replace("[", "\\[").replace("]", "\\]")
 
 /** Outside to inside when several marks cover the same text: `<u>`, `~~`, `**`, `*`. */
 private fun writeRank(mark: Mark) = when (mark) {
@@ -383,4 +580,5 @@ private fun writeRank(mark: Mark) = when (mark) {
     Mark.Bold -> 2
     Mark.Italic -> 3
     Mark.Code -> 4
+    is Mark.Link -> 5
 }

@@ -382,10 +382,3 @@ const val GlassTintAlpha = 0.48f
 /** Blur of a Haze backdrop. Haze has no default radius: nothing is blurred without one. */
 val GlassBlurRadius = 28.dp
 
-val CapsuleBorder            = Color.White.copy(alpha = 0.20f)
-val CapsuleTintLight         = Color.White.copy(alpha = 0.65f)
-val CapsuleTintDark          = Color(0xFF201F1D).copy(alpha = 0.72f)
-val CapsuleHighlightLight    = Color.White.copy(alpha = 0.40f)
-val CapsuleHighlightDark     = Color.White.copy(alpha = 0.14f)
-val CapsuleShadowLight       = Color(0xFFB8B1A6).copy(alpha = 0.16f)
-val CapsuleShadowDark        = Color.Black.copy(alpha = 0.32f)

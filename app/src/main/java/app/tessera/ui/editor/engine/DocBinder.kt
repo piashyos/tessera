@@ -13,6 +13,8 @@ import app.tessera.core.text.notedoc.normalize
 import app.tessera.ui.editor.engine.spans.BLOCK_SPAN_FLAGS
 import app.tessera.ui.editor.engine.spans.BlockSpan
 import app.tessera.ui.editor.engine.spans.CodeMarkSpan
+import app.tessera.ui.editor.engine.spans.AutoLinkSpan
+import app.tessera.ui.editor.engine.spans.LinkMarkSpan
 import app.tessera.ui.editor.engine.spans.ListItemSpan
 import app.tessera.ui.editor.engine.spans.MarkSpan
 import app.tessera.ui.editor.engine.spans.OBJECT_CHAR
@@ -106,6 +108,8 @@ object DocBinder {
                 is BlockSpan -> s.restyled(style)
                 is ObjectSpan -> s.restyled(style)
                 is CodeMarkSpan -> CodeMarkSpan(style)
+                is LinkMarkSpan -> LinkMarkSpan(s.url, style)
+                is AutoLinkSpan -> AutoLinkSpan(s.url, style)
                 else -> continue
             }
             val start = text.getSpanStart(s)

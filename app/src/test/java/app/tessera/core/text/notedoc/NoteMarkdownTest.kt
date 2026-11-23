@@ -458,4 +458,57 @@ class NoteMarkdownTest {
         assertEquals("**bold** text", ser(parse("**bold **text")))
         assertEquals("**ab**", ser(parse("**a****b**")))
     }
+
+    // ---- link cards and links (link spec §3.2) ----
+
+    private fun card(url: String) = NoteBlock.LinkCard(url)
+    private fun link(kind: ParagraphKind, text: String, a: Int, b: Int, url: String) =
+        NoteBlock.Text(kind, Inline(text, listOf(MarkRange(a, b, Mark.Link(url)))))
+
+    @Test fun `a line that is only an address in angle brackets is a card`() {
+        check("<https://x.io/a?b=1>", doc(card("https://x.io/a?b=1")))
+        check("a\n<https://x.io>\n\nb", doc(body("a"), card("https://x.io"), body(""), body("b")))
+        check("<http://x.io>", doc(card("http://x.io")))
+    }
+
+    @Test fun `a card line is the whole line, without indent, and only for a canonical address`() {
+        for (md in listOf(" <https://x>", "<https://x> ", "a <https://x>", "<https://x> a", "<example.com>", "<HTTPS://x>", "<javascript:alert(1)>", "<>", "<https://x y>")) {
+            val block = parse(md).blocks.single()
+            assertEquals(true, block is NoteBlock.Text, md)
+            literal(md)
+        }
+    }
+
+    @Test fun `in a list item, a quote and a heading an address in angle brackets is text`() {
+        check("- <https://x>", doc(item(ListType.Bullet, 0, "<https://x>")))
+        check("> <https://x>", doc(text(ParagraphKind.Quote, "<https://x>")))
+        check("# <https://x>", doc(text(ParagraphKind.Title, "<https://x>")))
+        check("- [ ] <https://x>", doc(item(ListType.Check, 0, "<https://x>")))
+    }
+
+    @Test fun `an inline address in angle brackets is literal`() =
+        check("see <https://x> now", doc(body("see <https://x> now")))
+
+    @Test fun `a body that reads as a card line is written escaped`() {
+        check("\\<https://x>", doc(body("<https://x>")))
+        // rule 16: a card whose address is not canonical is a body line
+        assertEquals("<example.com>", ser(doc(card("example.com"))))
+        assertEquals(doc(body("<example.com>")), parse(ser(doc(card("example.com")))))
+    }
+
+    @Test fun `a card ends a list`() =
+        check("1. a\n<https://x>\n1. b", doc(item(ListType.Number, 0, "a"), card("https://x"), item(ListType.Number, 0, "b")))
+
+    @Test fun `a link sits in a paragraph of any kind`() {
+        check("# t [a](https://x)", doc(link(ParagraphKind.Title, "t a", 2, 3, "https://x")))
+        check("- go [a](https://x)", doc(link(ParagraphKind.ListItem(ListType.Bullet, 0), "go a", 3, 4, "https://x")))
+        check("> q [a](https://x)", doc(link(ParagraphKind.Quote, "q a", 2, 3, "https://x")))
+        check("a [b](https://x)", doc(link(ParagraphKind.Body, "a b", 2, 3, "https://x")))
+    }
+
+    @Test fun `a link in a code fence is text`() = literal("```\n[a](https://x)\n```")
+
+    @Test fun `old stored literals are not touched`() {
+        for (md in NoteDocFixtures.oldLinkLiterals) literal(md)
+    }
 }

@@ -116,4 +116,15 @@ class NoteBodyActionsTest {
         assertEquals(FormatState.Empty.marks, a.formatState().marks)
     }
 
+
+    @Test fun applyLink_and_removeLink_reach_the_engine() {
+        val h = HostFixture("one two")
+        h.select(0, 3)
+        val actions = NoteBodyActions(h.view)
+        actions.applyLink("https://x.io")
+        assertEquals("[one](https://x.io) two", h.md())
+        assertEquals("https://x.io", actions.formatState().link)
+        actions.removeLink()
+        assertEquals("one two", h.md())
+    }
 }

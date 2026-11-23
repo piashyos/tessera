@@ -46,6 +46,7 @@ import app.tessera.core.text.notedoc.ParagraphKind
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.domain.model.parseImageRef
 import app.tessera.ui.editor.engine.ImageSelection
+import app.tessera.ui.editor.engine.LinkCardSource
 import app.tessera.ui.editor.engine.ObjectImageSource
 import app.tessera.ui.editor.engine.EditorStyle
 import app.tessera.ui.editor.engine.FormatState
@@ -74,12 +75,16 @@ fun NoteBody(
     onStopFlushed: () -> Unit = {},
     /** Where the pictures of the images come from (the ViewModel's); without it an image is a tile. */
     imageSource: ObjectImageSource? = null,
+    /** Where the metadata of the link cards comes from; without it a card shows its address only. */
+    linkCardSource: LinkCardSource? = null,
     /** An image from the keyboard or the clipboard (a file in the app's cache); `true` when the screen takes it. */
     onImageCommitted: (Uri) -> Boolean = { false },
     /** While a cell of a table has the focus: what the contextual table bar shows and does; `null` when none has it. */
     onTableBarChanged: (TableBarState?) -> Unit = {},
     /** Pixels at the bottom that a floating panel covers: the text runs under it (and shows blurred through it) but scrolls clear of it. */
     bottomInsetPx: Int = 0,
+    /** A tap on a link, a bare address or a card, TalkBack's click on a link: the address to open; `null` opens it in the browser (a toast if there is none). */
+    onOpenLink: ((String) -> Unit)? = null,
 ) {
     if (LocalInspectionMode.current) return // the View cannot be instantiated in a Compose preview
 
@@ -99,6 +104,7 @@ fun NoteBody(
     val currentOnFocusChanged by rememberUpdatedState(onFocusChanged)
     val currentOnImageCommitted by rememberUpdatedState(onImageCommitted)
     val currentOnTableBarChanged by rememberUpdatedState(onTableBarChanged)
+    val currentOnOpenLink by rememberUpdatedState(onOpenLink)
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val shapes = MaterialTheme.shapes
@@ -181,8 +187,10 @@ fun NoteBody(
             editor.onMarkdownChange = { md -> currentOnMarkdownChange(md) }
             editor.onFormatStateChanged = { fs -> currentOnFormatStateChanged(fs) }
             editor.onImageCommitted = { uri -> currentOnImageCommitted(uri) }
+            editor.onOpenLink = { url -> currentOnOpenLink?.invoke(url) ?: openWebLink(editor.context, url) }
             editor.onImageSelectionChanged = { imageSelection.value = it }
             editor.imageSource = imageSource
+            editor.linkCardSource = linkCardSource
             editor.editable = editable
             editor.setMarkdown(markdown)
             if (caret.start >= 0) {
@@ -217,6 +225,7 @@ fun NoteBody(
             if (editor.editorStyle != style) editor.editorStyle = style
             if (editor.editable != editable) editor.editable = editable
             if (editor.imageSource !== imageSource) editor.imageSource = imageSource
+            if (editor.linkCardSource !== linkCardSource) editor.linkCardSource = linkCardSource
             editor.setMarkdown(markdown)
             editor.bottomInset = bottomInsetPx
         },
@@ -268,6 +277,10 @@ internal class NoteBodyActions(private val editor: TesseraEditText, private val 
     override fun toggleItalic() = editor.toggleMark(Mark.Italic)
     override fun toggleUnderline() = editor.toggleMark(Mark.Underline)
     override fun toggleStrikethrough() = editor.toggleMark(Mark.Strike)
+    override fun beginLink() = editor.beginLink()
+    override fun endLink() = editor.endLink()
+    override fun applyLink(url: String) = editor.applyLink(url)
+    override fun removeLink() = editor.removeLink()
 
     override fun toggleParagraph() = editor.toggleKind(ParagraphKind.Body)
     override fun toggleHeading1() = editor.toggleKind(ParagraphKind.Title)
@@ -340,6 +353,10 @@ internal fun rememberEditorStyle(): EditorStyle {
     val imageLabel = stringResource(R.string.editor_object_image)
     val tableLabel = stringResource(R.string.editor_object_table)
     val imageUnavailableLabel = stringResource(R.string.editor_object_image_unavailable)
+    val context = LocalContext.current
+    val inter = rememberTypeface(R.font.inter_variable)
+    val linkIcon = remember(context) { androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.ic_link) } // one instance: the style is compared as a value
+    val cardTitleTypeface = remember(inter) { inter?.let { semiBold(it) } }
     return with(density) {
         val corner = MaterialTheme.shapes.medium.topStart.toPx(Size.Zero, density)
         EditorStyle(
@@ -388,9 +405,31 @@ internal fun rememberEditorStyle(): EditorStyle {
             blockEdgePx = 10.dp.toPx(), // .editor-checklist/.editor-quote/.editor-code margin 10
             listItemPaddingPx = 3.dp.toPx(), // .editor-checklist li padding 3px 0
             quotePaddingVerticalPx = TesseraSpacing.xs.toPx(), // .editor-quote padding 4
+            // links (spec §4.1) and the link card (§4.5)
+            linkColor = colors.primary.toArgb(),
+            cardBackground = colors.surfaceContainerHigh.toArgb(),
+            cardPlaceholderBackground = colors.surfaceContainerHighest.toArgb(),
+            cardTitleColor = colors.onSurface.toArgb(),
+            cardDomainColor = colors.onSurfaceVariant.toArgb(),
+            cardTitleTypeface = cardTitleTypeface,
+            cardDomainTypeface = inter,
+            cardTitleSizePx = MaterialTheme.typography.bodyLarge.fontSize.toPx(),
+            cardDomainSizePx = MaterialTheme.typography.bodySmall.fontSize.toPx(),
+            cardLinkIcon = linkIcon,
+            cardHeightPx = 80.dp.toPx(),
+            cardCornerPx = MaterialTheme.shapes.large.topStart.toPx(Size.Zero, density),
+            cardPaddingPx = TesseraSpacing.sm.toPx(),
+            cardThumbPx = 64.dp.toPx(),
+            cardThumbCornerPx = corner,
+            cardGapPx = TesseraSpacing.md.toPx(),
+            cardIconPx = 24.dp.toPx(),
         )
     }
 }
+
+/** Inter at weight 600 (the font is variable); a platform before 28 has only the bold of the family. */
+private fun semiBold(base: Typeface): Typeface =
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) Typeface.create(base, 600, false) else Typeface.create(base, Typeface.BOLD)
 
 /** Runs [block] when the host lifecycle stops (Home, task switch, a screen on top): the last moment a process is sure to be alive. */
 @Composable
