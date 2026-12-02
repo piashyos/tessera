@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.Grain
@@ -19,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -43,6 +45,7 @@ import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.preferences.ThemePalette
 import app.tessera.core.preferences.ThemeStyle
 import app.tessera.core.ui.UiTestTags
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.theme.TesseraTheme
 import app.tessera.ui.settings.components.SettingsDivider
@@ -59,6 +62,7 @@ fun AppearanceScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onSelectThemeMode: (ThemeMode) -> Unit = {},
+    onSetClassicMaterial: (Boolean) -> Unit = {},
     onSetDynamicColor: (Boolean) -> Unit = {},
     onSelectPalette: (ThemePalette) -> Unit = {},
     onSelectStyle: (ThemeStyle) -> Unit = {},
@@ -71,19 +75,20 @@ fun AppearanceScreen(
 ) {
     var showThemeSheet by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val classic = LocalClassicMaterial.current
 
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag(UiTestTags.AppearanceRoot)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = Color.Transparent,
+        containerColor = if (classic) MaterialTheme.colorScheme.background else Color.Transparent,
         topBar = {
             LargeTopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.settings_appearance),
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = if (classic) LocalTextStyle.current else MaterialTheme.typography.headlineLarge,
                     )
                 },
                 navigationIcon = {
@@ -98,10 +103,14 @@ fun AppearanceScreen(
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                ),
+                colors = if (classic) {
+                    TopAppBarDefaults.topAppBarColors()
+                } else {
+                    TopAppBarDefaults.largeTopAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    )
+                },
             )
         },
     ) { innerPadding ->
@@ -109,16 +118,35 @@ fun AppearanceScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(
-                start = TesseraSpacing.xl,
-                end = TesseraSpacing.xl,
-                top = TesseraSpacing.sm,
-                bottom = TesseraSpacing.xxxl,
-            ),
-            verticalArrangement = Arrangement.spacedBy(TesseraSpacing.lg),
+            contentPadding = if (classic) {
+                PaddingValues(bottom = TesseraSpacing.xxxl)
+            } else {
+                PaddingValues(
+                    start = TesseraSpacing.xl,
+                    end = TesseraSpacing.xl,
+                    top = TesseraSpacing.sm,
+                    bottom = TesseraSpacing.xxxl,
+                )
+            },
+            verticalArrangement = if (classic) Arrangement.Top else Arrangement.spacedBy(TesseraSpacing.lg),
         ) {
             item {
                 SettingsGroup {
+                    SettingsRow(
+                        modifier = Modifier.testTag(UiTestTags.AppearanceClassicRow),
+                        leadingIcon = Icons.Rounded.AutoAwesome,
+                        title = stringResource(R.string.settings_classic_material_title),
+                        subtitle = stringResource(R.string.settings_classic_material_subtitle),
+                        onClick = { onSetClassicMaterial(!state.classicMaterial) },
+                        trailing = {
+                            Switch(
+                                checked = state.classicMaterial,
+                                onCheckedChange = onSetClassicMaterial,
+                                modifier = Modifier.labeled(R.string.settings_classic_material_title),
+                            )
+                        },
+                    )
+                    SettingsDivider()
                     SettingsRow(
                         modifier = Modifier.testTag(UiTestTags.AppearanceThemeRow),
                         leadingIcon = Icons.Rounded.Contrast,
@@ -126,66 +154,68 @@ fun AppearanceScreen(
                         onClick = { showThemeSheet = true },
                         trailing = { ValueChevron(themeChoiceLabel(state.themeMode)) },
                     )
-                    SettingsDivider()
-                    SettingsRow(
-                        modifier = Modifier.testTag(UiTestTags.AppearanceGradientRow),
-                        leadingIcon = Icons.Rounded.Gradient,
-                        title = stringResource(R.string.settings_gradient_title),
-                        subtitle = stringResource(R.string.settings_gradient_subtitle),
-                        onClick = { onSetGradientEnabled(!state.gradientEnabled) },
-                        trailing = {
-                            Switch(
-                                checked = state.gradientEnabled,
-                                onCheckedChange = onSetGradientEnabled,
-                                modifier = Modifier.labeled(R.string.settings_gradient_title),
-                            )
-                        },
-                    )
-                    if (state.gradientEnabled) {
+                    if (!state.classicMaterial) {
                         SettingsDivider()
                         SettingsRow(
-                            modifier = Modifier.testTag(UiTestTags.AppearanceMotionRow),
-                            leadingIcon = Icons.Rounded.Animation,
-                            title = stringResource(R.string.settings_background_motion_title),
-                            subtitle = stringResource(R.string.settings_background_motion_subtitle),
-                            onClick = { onSetBackgroundMotionEnabled(!state.backgroundMotionEnabled) },
+                            modifier = Modifier.testTag(UiTestTags.AppearanceGradientRow),
+                            leadingIcon = Icons.Rounded.Gradient,
+                            title = stringResource(R.string.settings_gradient_title),
+                            subtitle = stringResource(R.string.settings_gradient_subtitle),
+                            onClick = { onSetGradientEnabled(!state.gradientEnabled) },
                             trailing = {
                                 Switch(
-                                    checked = state.backgroundMotionEnabled,
-                                    onCheckedChange = onSetBackgroundMotionEnabled,
-                                    modifier = Modifier.labeled(R.string.settings_background_motion_title),
+                                    checked = state.gradientEnabled,
+                                    onCheckedChange = onSetGradientEnabled,
+                                    modifier = Modifier.labeled(R.string.settings_gradient_title),
                                 )
                             },
                         )
-                    }
-                    SettingsDivider()
-                    SettingsRow(
-                        modifier = Modifier.testTag(UiTestTags.AppearanceGrainRow),
-                        leadingIcon = Icons.Rounded.Grain,
-                        title = stringResource(R.string.settings_grain_title),
-                        subtitle = stringResource(R.string.settings_grain_subtitle),
-                        onClick = { onSetGrainEnabled(!state.grainEnabled) },
-                        trailing = {
-                            Switch(
-                                checked = state.grainEnabled,
-                                onCheckedChange = onSetGrainEnabled,
-                                modifier = Modifier.labeled(R.string.settings_grain_title),
+                        if (state.gradientEnabled) {
+                            SettingsDivider()
+                            SettingsRow(
+                                modifier = Modifier.testTag(UiTestTags.AppearanceMotionRow),
+                                leadingIcon = Icons.Rounded.Animation,
+                                title = stringResource(R.string.settings_background_motion_title),
+                                subtitle = stringResource(R.string.settings_background_motion_subtitle),
+                                onClick = { onSetBackgroundMotionEnabled(!state.backgroundMotionEnabled) },
+                                trailing = {
+                                    Switch(
+                                        checked = state.backgroundMotionEnabled,
+                                        onCheckedChange = onSetBackgroundMotionEnabled,
+                                        modifier = Modifier.labeled(R.string.settings_background_motion_title),
+                                    )
+                                },
                             )
-                        },
-                    )
-                    if (state.grainEnabled) {
-                        GrainIntensityRow(
-                            label = stringResource(R.string.settings_grain_intensity),
-                            value = state.grainIntensity,
-                            onValueChange = onSetGrainIntensity,
+                        }
+                        SettingsDivider()
+                        SettingsRow(
+                            modifier = Modifier.testTag(UiTestTags.AppearanceGrainRow),
+                            leadingIcon = Icons.Rounded.Grain,
+                            title = stringResource(R.string.settings_grain_title),
+                            subtitle = stringResource(R.string.settings_grain_subtitle),
+                            onClick = { onSetGrainEnabled(!state.grainEnabled) },
+                            trailing = {
+                                Switch(
+                                    checked = state.grainEnabled,
+                                    onCheckedChange = onSetGrainEnabled,
+                                    modifier = Modifier.labeled(R.string.settings_grain_title),
+                                )
+                            },
                         )
-                        GrainIntensityRow(
-                            label = stringResource(R.string.settings_grain_size),
-                            value = state.grainSize.toFloat(),
-                            onValueChange = { onSetGrainSize(it.roundToInt()) },
-                            valueRange = 1f..4f,
-                            steps = 2,
-                        )
+                        if (state.grainEnabled) {
+                            GrainIntensityRow(
+                                label = stringResource(R.string.settings_grain_intensity),
+                                value = state.grainIntensity,
+                                onValueChange = onSetGrainIntensity,
+                            )
+                            GrainIntensityRow(
+                                label = stringResource(R.string.settings_grain_size),
+                                value = state.grainSize.toFloat(),
+                                onValueChange = { onSetGrainSize(it.roundToInt()) },
+                                valueRange = 1f..4f,
+                                steps = 2,
+                            )
+                        }
                     }
                 }
             }
@@ -199,6 +229,7 @@ fun AppearanceScreen(
             selectedPalette = state.themePalette,
             selectedStyle = state.themeStyle,
             amoled = state.amoled,
+            classic = state.classicMaterial,
             onSelectTheme = onSelectThemeMode,
             onToggleDynamic = onSetDynamicColor,
             onSelectPalette = onSelectPalette,

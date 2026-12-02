@@ -1100,6 +1100,7 @@ internal class FakeEditorRepository(
     // Records ids removed via the cloud-first "delete everywhere" path (signed-in users go through
     // SyncRepository.permanentlyDelete; signed-out fall back to permanentlyDeleteNote here).
     val permanentDeleteEverywhereCalls = mutableListOf<NoteId>()
+    var permanentDeleteGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     // Share collaborators recorded/configured for Phase 4 tests.
     val membersFlow = MutableStateFlow<List<ShareMember>>(emptyList())
@@ -1203,7 +1204,7 @@ internal class FakeEditorRepository(
     ): NoteEditorViewModel {
         val savedState = SavedStateHandle(mapOf("noteId" to noteId))
         val auth = FakeAuthRepository(currentUser?.let(::UserId))
-        val sync = FakeSyncRepository(permanentDeleteEverywhereCalls)
+        val sync = FakeSyncRepository(permanentDeleteEverywhereCalls) { permanentDeleteGate }
         val imagesRepo = object : NoteImagesRepository {
             override suspend fun insertLocalImage(noteId: NoteId, source: Uri): Result<String> =
                 insertImageResult
@@ -1258,6 +1259,7 @@ internal class RecordingImageDao(private val gate: kotlinx.coroutines.Completabl
 
 private class FakeSyncRepository(
     private val permanentDeleteEverywhereCalls: MutableList<NoteId>,
+    private val gate: () -> kotlinx.coroutines.CompletableDeferred<Unit>? = { null },
 ) : SyncRepository {
     override suspend fun syncNow(uid: UserId): Result<Unit> = Result.success(Unit)
     override suspend fun pushLocalChanges(uid: UserId): Result<Unit> = Result.success(Unit)
@@ -1265,6 +1267,7 @@ private class FakeSyncRepository(
     override suspend fun purgeLocalTombstones(): Result<Unit> = Result.success(Unit)
     override suspend fun permanentlyDelete(uid: UserId, ids: List<NoteId>): Result<Unit> {
         permanentDeleteEverywhereCalls += ids
+        gate()?.await()
         return Result.success(Unit)
     }
     override fun observeRemote(uid: UserId): Flow<Unit> = flowOf(Unit)

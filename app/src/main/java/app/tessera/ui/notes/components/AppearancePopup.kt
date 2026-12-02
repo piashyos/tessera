@@ -28,7 +28,9 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -51,6 +54,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +62,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tessera.R
+import app.tessera.core.ui.components.classicPopupBlock
 import app.tessera.core.ui.components.TesseraInputField
 import app.tessera.core.ui.components.TesseraPopup
 import app.tessera.core.ui.tessera.EmojiCategory
@@ -68,6 +73,7 @@ import app.tessera.core.ui.tessera.LucideIconSet
 import app.tessera.core.ui.tessera.TagChipColors
 import app.tessera.core.ui.tessera.TesseraChip
 import app.tessera.core.ui.tessera.TesseraChipRow
+import app.tessera.core.ui.tessera.TesseraDrawerItem
 import app.tessera.core.ui.tessera.deviceEmojiCategories
 import app.tessera.core.ui.tessera.emojiMatches
 import app.tessera.core.ui.tessera.lucideIconLabelRes
@@ -76,6 +82,8 @@ import app.tessera.core.ui.tessera.parseEntityIcon
 import app.tessera.core.ui.tessera.rememberTagChipColors
 import app.tessera.core.ui.tessera.toRaw
 import app.tessera.core.ui.theme.AccentColor
+import app.tessera.core.ui.theme.LocalClassicMaterial
+import app.tessera.core.ui.theme.accentRoles
 import app.tessera.core.ui.theme.TesseraSpacing
 import dev.chrisbanes.haze.HazeState
 
@@ -152,26 +160,32 @@ fun AppearancePopup(
         hazeState = hazeState,
         modifier = modifier,
         footer = {
-            OutlinedButton(
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(stringResource(R.string.folders_cancel))
+            if (LocalClassicMaterial.current) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.folders_cancel))
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.folders_cancel))
+                }
             }
             Button(
                 onClick = submit,
                 enabled = canSave,
-                modifier = Modifier.weight(1f),
+                modifier = if (LocalClassicMaterial.current) Modifier else Modifier.weight(1f),
             ) {
                 Text(stringResource(R.string.folders_save))
             }
         },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.classicPopupBlock(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (LocalClassicMaterial.current) null else FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -190,7 +204,7 @@ fun AppearancePopup(
             }
         }
         if (name != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(TesseraSpacing.xs)) {
+            Column(modifier = Modifier.classicPopupBlock(), verticalArrangement = Arrangement.spacedBy(TesseraSpacing.xs)) {
                 TesseraInputField(
                     value = nameText,
                     onValueChange = {
@@ -217,9 +231,9 @@ fun AppearancePopup(
         SectionLabel(R.string.appearance_color)
         // 40 dp slots around 32 dp dots: the 8 dp visual step (TesseraSpacing.sm) with a touch target that is not tiny.
         // Opens scrolled so that the saved colour is in view (the 11 slots are wider than the card).
-        val slotPx = with(LocalDensity.current) { 40.dp.toPx() }.toInt()
+        val slotPx = with(LocalDensity.current) { dotSlotSize().toPx() }.toInt()
         val colorScroll = rememberScrollState(initial = slotPx * ((AccentColor.fromKey(initialColor)?.ordinal ?: -1) + 1))
-        Row(modifier = Modifier.horizontalScroll(colorScroll)) {
+        Row(modifier = Modifier.horizontalScroll(colorScroll).classicPopupBlock()) {
             NoColorDot(
                 selected = color == null,
                 label = stringResource(if (name == null) R.string.appearance_color_auto else R.string.appearance_color_none),
@@ -249,7 +263,7 @@ fun AppearancePopup(
                     TesseraChip(TabEmoji, stringResource(R.string.appearance_emoji), emojiTab),
                 ),
                 onChipClick = { emojiTabChosen = it == TabEmoji },
-                contentPadding = PaddingValues(0.dp),
+                contentPadding = if (LocalClassicMaterial.current) PaddingValues(horizontal = TesseraSpacing.lg, vertical = TesseraSpacing.sm) else PaddingValues(0.dp),
             )
         }
         val noIconCell: @Composable (Modifier) -> Unit = { cellModifier ->
@@ -286,7 +300,7 @@ fun AppearancePopup(
         } else {
             // Category slots scroll like the colour row; the picked category's sample sits on a secondaryContainer disc.
             // Opens scrolled to the picked category, like the colour row.
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState(initial = slotPx * categoryIndex))) {
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState(initial = slotPx * categoryIndex)).classicPopupBlock()) {
                 categories.forEachIndexed { index, category ->
                     DotSlot(selected = index == categoryIndex, label = stringResource(category.label), onClick = { categoryIndex = index }) {
                         Box(
@@ -321,9 +335,9 @@ fun AppearancePopup(
         }
 
         if (name == null) {
-            TagPreview(tag = title.removePrefix("#"), color = color, icon = icon)
+            Box(Modifier.classicPopupBlock()) { TagPreview(tag = title.removePrefix("#"), color = color, icon = icon) }
         } else {
-            FolderPreview(name = nameText.trim(), color = color, icon = icon)
+            Box(Modifier.classicPopupBlock()) { FolderPreview(name = nameText.trim(), color = color, icon = icon) }
         }
 
     }
@@ -335,12 +349,29 @@ private fun SectionLabel(@StringRes res: Int) {
         text = stringResource(res),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.classicPopupBlock(),
     )
 }
 
 @Composable
 private fun ColorDot(accent: AccentColor, selected: Boolean, onClick: () -> Unit) {
     val colors = accent.chipColors()
+    if (LocalClassicMaterial.current) {
+        val roles = accentRoles(accent)
+        DotSlot(selected = selected, label = stringResource(colorLabelRes(accent)), onClick = onClick) {
+            Box(
+                modifier = Modifier
+                    .size(ClassicDotSize)
+                    .clip(CircleShape)
+                    .background(roles.accent)
+                    .then(if (selected) Modifier.border(BorderStroke(2.dp, MaterialTheme.colorScheme.primary), CircleShape) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = roles.onAccent, modifier = Modifier.size(18.dp))
+            }
+        }
+        return
+    }
     DotSlot(selected = selected, label = stringResource(colorLabelRes(accent)), onClick = onClick) {
         Box(
             modifier = Modifier
@@ -359,10 +390,11 @@ private fun ColorDot(accent: AccentColor, selected: Boolean, onClick: () -> Unit
 @Composable
 private fun NoColorDot(selected: Boolean, label: String, onClick: () -> Unit) {
     val outline = MaterialTheme.colorScheme.outline
+    val classic = LocalClassicMaterial.current
     DotSlot(selected = selected, label = label, onClick = onClick) {
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(if (classic) ClassicDotSize else 32.dp)
                 .clip(CircleShape)
                 .border(BorderStroke(1.5.dp, outline), CircleShape)
                 .drawBehind {
@@ -386,7 +418,7 @@ private fun NoColorDot(selected: Boolean, label: String, onClick: () -> Unit) {
 private fun DotSlot(selected: Boolean, label: String, onClick: () -> Unit, dot: @Composable () -> Unit) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(dotSlotSize())
             .clip(CircleShape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label },
@@ -402,22 +434,50 @@ private fun DotSlot(selected: Boolean, label: String, onClick: () -> Unit, dot: 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IconGrid(cells: List<@Composable (Modifier) -> Unit>) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val columns = maxOf(1, (maxWidth / 44.dp).toInt())
+    val cell = if (LocalClassicMaterial.current) ClassicSlotSize else 44.dp
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().classicPopupBlock()) {
+        val columns = maxOf(1, (maxWidth / cell).toInt())
         FlowRow(modifier = Modifier.fillMaxWidth(), maxItemsInEachRow = columns) {
             cells.forEach { it(Modifier.weight(1f)) }
             repeat((columns - cells.size % columns) % columns) {
-                Spacer(Modifier.weight(1f).height(44.dp))
+                Spacer(Modifier.weight(1f).height(cell))
             }
         }
     }
 }
+
+private val ClassicDotSize = 40.dp
+private val ClassicSlotSize = 48.dp
+
+@Composable
+private fun dotSlotSize() = if (LocalClassicMaterial.current) ClassicSlotSize else 40.dp
 
 private const val TabIcons = "icons"
 private const val TabEmoji = "emoji"
 
 @Composable
 private fun IconCell(modifier: Modifier, selected: Boolean, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    if (LocalClassicMaterial.current) {
+        Box(modifier = modifier.height(ClassicSlotSize), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(ClassicSlotSize)
+                    .clip(CircleShape)
+                    .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(ClassicDotSize)
+                        .clip(CircleShape)
+                        .then(if (selected) Modifier.border(BorderStroke(2.dp, MaterialTheme.colorScheme.primary), CircleShape) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) { content() }
+            }
+        }
+        return
+    }
     Box(modifier = modifier.height(44.dp), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
@@ -437,6 +497,23 @@ private fun IconCell(modifier: Modifier, selected: Boolean, label: String, onCli
 private fun TagPreview(tag: String, color: AccentColor?, icon: EntityIcon?) {
     CompositionLocalProvider(LocalTagAppearances provides emptyMap()) {
         val colors: TagChipColors = color?.chipColors() ?: rememberTagChipColors(tag)
+        if (LocalClassicMaterial.current) {
+            val label = if (icon != null) tag else "#$tag"
+            FilterChip(
+                selected = false,
+                onClick = {},
+                modifier = Modifier
+                    .clearAndSetSemantics { contentDescription = label }
+                    .focusProperties { canFocus = false },
+                label = { Text(label) },
+                leadingIcon = if (icon != null) {
+                    { EntityIconView(icon, tint = colors.accent, size = 18.dp) }
+                } else {
+                    { Box(Modifier.size(18.dp).background(colors.accent, CircleShape)) }
+                },
+            )
+            return@CompositionLocalProvider
+        }
         Row(
             modifier = Modifier
                 .clip(CircleShape)
@@ -461,6 +538,26 @@ private fun TagPreview(tag: String, color: AccentColor?, icon: EntityIcon?) {
 /** The folder row as it will look in the drawer. */
 @Composable
 private fun FolderPreview(name: String, color: AccentColor?, icon: EntityIcon?) {
+    if (LocalClassicMaterial.current) {
+        val label = name.ifEmpty { stringResource(R.string.folders_new_hint) }
+        TesseraDrawerItem(
+            label = label,
+            selected = false,
+            onClick = {},
+            modifier = Modifier
+                .clearAndSetSemantics { contentDescription = label }
+                .focusProperties { canFocus = false },
+            leadingIcon = {
+                val classicTint = color?.chipColors()?.accent ?: LocalContentColor.current
+                if (icon != null) {
+                    EntityIconView(icon, tint = classicTint, size = 24.dp)
+                } else {
+                    Icon(Icons.Rounded.Folder, contentDescription = null, tint = classicTint)
+                }
+            },
+        )
+        return
+    }
     val tint = color?.chipColors()?.content ?: MaterialTheme.colorScheme.onSurface
     Surface(
         shape = RoundedCornerShape(24.dp),

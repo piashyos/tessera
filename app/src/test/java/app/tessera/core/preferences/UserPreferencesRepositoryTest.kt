@@ -1,5 +1,9 @@
 package app.tessera.core.preferences
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -27,6 +31,7 @@ class UserPreferencesRepositoryTest {
         repo.setGradientEnabled(true)
         repo.setBackgroundMotionEnabled(true)
         repo.setGrainSize(1)
+        repo.setClassicMaterial(false)
     }
 
     @Test
@@ -59,6 +64,60 @@ class UserPreferencesRepositoryTest {
         assertEquals(true, repo.gradientEnabled.first())
         assertEquals(true, repo.backgroundMotionEnabled.first())
         assertEquals(1, repo.grainSize.first())
+    }
+
+    @Test
+    fun `classic material is off by default`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        context.getSharedPreferences("tessera_boot", android.content.Context.MODE_PRIVATE)
+            .edit().remove("classic_material").commit()
+        val fresh = UserPreferencesRepository(context)
+        assertEquals(false, fresh.cachedClassicMaterial)
+        @Suppress("UNCHECKED_CAST")
+        val store = UserPreferencesRepository::class.java.getDeclaredField("store")
+            .apply { isAccessible = true }
+            .get(repo) as DataStore<Preferences>
+        store.edit { it.remove(booleanPreferencesKey("classic_material")) }
+        assertEquals(false, repo.classicMaterial.first())
+    }
+
+    @Test
+    fun `classic material persists and the cache follows it`() = runBlocking {
+        repo.setClassicMaterial(true)
+        assertEquals(true, repo.classicMaterial.first())
+        assertEquals(true, repo.cachedClassicMaterial)
+        repo.setClassicMaterial(false)
+        assertEquals(false, repo.classicMaterial.first())
+        assertEquals(false, repo.cachedClassicMaterial)
+    }
+
+    @Test
+    fun `the cache of the same instance follows the setter before any collection`() = runBlocking {
+        val fresh = UserPreferencesRepository(ApplicationProvider.getApplicationContext())
+        fresh.setClassicMaterial(true)
+        assertEquals(true, fresh.cachedClassicMaterial)
+        fresh.setClassicMaterial(false)
+        assertEquals(false, fresh.cachedClassicMaterial)
+    }
+
+    @Test
+    fun `a new repository reports classic material synchronously from the boot mirror`() = runBlocking {
+        repo.setClassicMaterial(true)
+        val fresh = UserPreferencesRepository(ApplicationProvider.getApplicationContext())
+        assertEquals(true, fresh.cachedClassicMaterial)
+    }
+
+    @Test
+    fun `a stale boot mirror is repaired after the first emission`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val mirror = context.getSharedPreferences("tessera_boot", android.content.Context.MODE_PRIVATE)
+        repo.setClassicMaterial(true)
+        mirror.edit().putBoolean("classic_material", false).commit()
+        val fresh = UserPreferencesRepository(context)
+        assertEquals(false, fresh.cachedClassicMaterial)
+        assertEquals(true, fresh.classicMaterial.first())
+        assertEquals(true, fresh.cachedClassicMaterial)
+        assertEquals(true, mirror.getBoolean("classic_material", false))
     }
 
     @Test

@@ -29,7 +29,9 @@ import app.tessera.R
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.components.TesseraPopup
 import app.tessera.core.ui.components.TesseraInputField
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraTheme
+import app.tessera.core.ui.components.classicPopupBlock
 import dev.chrisbanes.haze.HazeState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -60,13 +62,14 @@ fun TagPickerPopup(
         Text(
             text = stringResource(R.string.editor_add_tag),
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = if (LocalClassicMaterial.current) null else FontWeight.SemiBold,
+            modifier = Modifier.classicPopupBlock(),
         )
         TesseraInputField(
             value = newTag,
             onValueChange = { newTag = it },
             placeholder = stringResource(R.string.editor_add_tag),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().classicPopupBlock(),
             fieldModifier = Modifier.testTag(UiTestTags.ReusableTextField),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             imeAction = ImeAction.Done,
@@ -77,6 +80,7 @@ fun TagPickerPopup(
             enabled = newTag.isNotBlank(),
             modifier = Modifier
                 .fillMaxWidth()
+                .classicPopupBlock()
                 .testTag(UiTestTags.AddTagConfirm),
         ) {
             Text(stringResource(R.string.editor_add_tag))
@@ -86,9 +90,10 @@ fun TagPickerPopup(
                 text = stringResource(R.string.editor_existing_tags),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.classicPopupBlock(),
             )
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().classicPopupBlock(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

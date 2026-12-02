@@ -9,10 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.UiTestTags
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraTheme
 
 /**
@@ -37,6 +40,18 @@ fun EditorMeta(
 ) {
   val hasPath = folderBreadcrumb.isNotEmpty()
   val hasDate = relativeDate.isNotEmpty()
+  if (LocalClassicMaterial.current) {
+    if (hasPath) {
+      Text(
+        text = folderBreadcrumb.joinToString(" › "),
+        style = MaterialTheme.typography.titleLarge,
+        maxLines = 1,
+        overflow = TextOverflow.StartEllipsis,
+        modifier = modifier,
+      )
+    }
+    return
+  }
   if (!hasPath && !hasDate) return
   Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     if (hasPath) {
@@ -59,6 +74,17 @@ fun EditorMeta(
       )
     }
   }
+}
+
+@Composable
+fun EditorDateLine(relativeDate: String, modifier: Modifier = Modifier) {
+  Text(
+    text = relativeDate,
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 1,
+    modifier = modifier.testTag(UiTestTags.EditorDate),
+  )
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFFFFFBF4)

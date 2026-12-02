@@ -43,11 +43,13 @@ import app.tessera.R
 import app.tessera.core.text.notedoc.ListType
 import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.text.notedoc.ParagraphKind
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.domain.model.parseImageRef
 import app.tessera.ui.editor.engine.ImageSelection
 import app.tessera.ui.editor.engine.LinkCardSource
 import app.tessera.ui.editor.engine.ObjectImageSource
+import app.tessera.ui.editor.engine.ClassicTypeScale
 import app.tessera.ui.editor.engine.EditorStyle
 import app.tessera.ui.editor.engine.FormatState
 import app.tessera.ui.editor.engine.TesseraEditText
@@ -89,12 +91,13 @@ fun NoteBody(
     if (LocalInspectionMode.current) return // the View cannot be instantiated in a Compose preview
 
     val style = rememberEditorStyle()
-    val inter = rememberTypeface(R.font.inter_variable)
+    val classic = LocalClassicMaterial.current
+    val inter = if (classic) Typeface.DEFAULT else rememberTypeface(R.font.inter_variable)
     val selectionHighlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f).toArgb()
     val hintColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     val accentArgb = MaterialTheme.colorScheme.primary.toArgb()
     val density = LocalDensity.current
-    val lineSpacingExtraPx = with(density) { 4.dp.toPx() } // extra leading on top of the font's natural height
+    val lineSpacingExtraPx = style.classicScale?.lineExtraPx ?: with(density) { 4.dp.toPx() } // extra leading on top of the font's natural height
     val padTop = with(density) { TesseraSpacing.sm.roundToPx() }
     val padBottom = with(density) { TesseraSpacing.lg.roundToPx() }
     val hint = stringResource(R.string.editor_body_hint)
@@ -108,7 +111,7 @@ fun NoteBody(
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val shapes = MaterialTheme.shapes
-    val overlayTheme = remember(colorScheme, typography, shapes) { OverlayTheme(colorScheme, typography, shapes) } // NoteBody recomposes on every frame of the keyboard's animation
+    val overlayTheme = remember(colorScheme, typography, shapes, classic) { OverlayTheme(colorScheme, typography, shapes, classic) } // NoteBody recomposes on every frame of the keyboard's animation
     val hostRef = remember { mutableStateOf<TableOverlayHost?>(null) }
     val imageSelection = remember { mutableStateOf<ImageSelection?>(null) }
     val editorRef = remember { mutableStateOf<TesseraEditText?>(null) }
@@ -349,29 +352,54 @@ private fun rememberTypeface(fontRes: Int): Typeface? {
 internal fun rememberEditorStyle(): EditorStyle {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val serif = rememberTypeface(R.font.playfair_display_regular)
+    val classic = LocalClassicMaterial.current
+    val serif = if (classic) Typeface.DEFAULT else rememberTypeface(R.font.playfair_display_regular)
     val imageLabel = stringResource(R.string.editor_object_image)
     val tableLabel = stringResource(R.string.editor_object_table)
     val imageUnavailableLabel = stringResource(R.string.editor_object_image_unavailable)
     val context = LocalContext.current
-    val inter = rememberTypeface(R.font.inter_variable)
+    val inter = if (classic) Typeface.DEFAULT else rememberTypeface(R.font.inter_variable)
     val linkIcon = remember(context) { androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.ic_link) } // one instance: the style is compared as a value
-    val cardTitleTypeface = remember(inter) { inter?.let { semiBold(it) } }
+    val cardTitleTypeface = remember(inter, classic) { if (classic) inter else inter?.let { semiBold(it) } }
+    val typography = MaterialTheme.typography
+    val classicScale = remember(typography, density, classic) {
+        if (classic) {
+            with(density) {
+                val bodyPaint = android.graphics.Paint().apply { typeface = Typeface.DEFAULT; textSize = typography.bodyLarge.fontSize.toPx() }
+                val fm = bodyPaint.fontMetrics
+                val bodyLine = typography.bodyLarge.lineHeight.toPx()
+                ClassicTypeScale(
+                    titleLineHeightPx = typography.headlineSmall.lineHeight.toPx(),
+                    headingLineHeightPx = typography.titleLarge.lineHeight.toPx(),
+                    subheadingLineHeightPx = typography.titleMedium.lineHeight.toPx(),
+                    bodyLineHeightPx = bodyLine,
+                    titleWeight = typography.headlineSmall.fontWeight?.weight ?: 400,
+                    headingWeight = typography.titleLarge.fontWeight?.weight ?: 400,
+                    subheadingWeight = typography.titleMedium.fontWeight?.weight ?: 400,
+                    lineExtraPx = bodyLine - (fm.descent - fm.ascent),
+                )
+            }
+        } else {
+            null
+        }
+    }
     return with(density) {
         val corner = MaterialTheme.shapes.medium.topStart.toPx(Size.Zero, density)
         EditorStyle(
+            classicScale = classicScale,
+            checkboxOutlineColor = if (classic) colors.onSurfaceVariant.toArgb() else null,
             textColor = colors.onSurface.toArgb(),
             mutedTextColor = colors.onSurfaceVariant.toArgb(),
             bodyTextSizePx = MaterialTheme.typography.bodyLarge.fontSize.toPx(),
-            titleTextSizePx = 26.sp.toPx(), // mockup .editor-h1 26px; Aztec H1 at the 15sp base
-            headingTextSizePx = MaterialTheme.typography.headlineSmall.fontSize.toPx(), // §6.11, as the Aztec H2 (20sp)
-            subheadingTextSizePx = MaterialTheme.typography.titleLarge.fontSize.toPx(),
+            titleTextSizePx = if (classic) MaterialTheme.typography.headlineSmall.fontSize.toPx() else 26.sp.toPx(), // mockup .editor-h1 26px; Aztec H1 at the 15sp base
+            headingTextSizePx = if (classic) MaterialTheme.typography.titleLarge.fontSize.toPx() else MaterialTheme.typography.headlineSmall.fontSize.toPx(), // §6.11, as the Aztec H2 (20sp)
+            subheadingTextSizePx = if (classic) MaterialTheme.typography.titleMedium.fontSize.toPx() else MaterialTheme.typography.titleLarge.fontSize.toPx(),
             serifTypeface = serif,
             accentColor = colors.primary.toArgb(),
             checkboxTickColor = colors.onPrimary.toArgb(),
             bulletRadiusPx = 5.dp.toPx(),
             checkboxSizePx = 18.dp.toPx(), // mockup .cb
-            checkboxCornerPx = 4.dp.toPx(), // mockup .cb radius, as EditorCheckboxTheming
+            checkboxCornerPx = (if (classic) 2.dp else 4.dp).toPx(), // mockup .cb radius, as EditorCheckboxTheming
             checkboxStrokePx = 2.dp.toPx(), // mockup .cb border
             listMarkerAreaPx = (18.dp + 10.dp).toPx(), // mockup: .cb 18 + gap 10
             listLevelStepPx = TesseraSpacing.xxl.toPx(), // not in the mockup

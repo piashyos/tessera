@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -21,16 +22,21 @@ import androidx.compose.material3.DrawerState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 
 object TesseraDrawerItemTags {
@@ -50,6 +56,10 @@ fun TesseraDrawerShell(
     drawerState = drawerState,
     modifier = modifier,
     drawerContent = {
+      if (LocalClassicMaterial.current) {
+        ClassicDrawerSheet(drawerState, header, content, footer)
+        return@ModalNavigationDrawer
+      }
       ModalDrawerSheet(
         modifier = Modifier.width(304.dp),
         drawerContainerColor = MaterialTheme.colorScheme.surface,
@@ -91,6 +101,34 @@ fun TesseraDrawerShell(
 }
 
 @Composable
+private fun ClassicDrawerSheet(
+  drawerState: DrawerState,
+  header: @Composable () -> Unit,
+  content: @Composable ColumnScope.() -> Unit,
+  footer: @Composable ColumnScope.() -> Unit,
+) {
+  ModalDrawerSheet(drawerState = drawerState) {
+    Column(modifier = Modifier.fillMaxSize()) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 56.dp)
+          .padding(NavigationDrawerItemDefaults.ItemPadding)
+          .padding(horizontal = TesseraSpacing.lg),
+        contentAlignment = Alignment.CenterStart,
+      ) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+          ProvideTextStyle(MaterialTheme.typography.titleSmall) { header() }
+        }
+      }
+      Column(modifier = Modifier.weight(1f).fillMaxWidth(), content = content)
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      Column(modifier = Modifier.fillMaxWidth(), content = footer)
+    }
+  }
+}
+
+@Composable
 fun TesseraDrawerItem(
   label: String,
   selected: Boolean,
@@ -100,6 +138,20 @@ fun TesseraDrawerItem(
   trailing: (@Composable () -> Unit)? = null,
   indentLevel: Int = 0,
 ) {
+  if (LocalClassicMaterial.current) {
+    NavigationDrawerItem(
+      label = { Text(label) },
+      selected = selected,
+      onClick = onClick,
+      modifier = modifier
+        .testTag(TesseraDrawerItemTags.row(label))
+        .padding(start = (indentLevel * 16).dp)
+        .padding(NavigationDrawerItemDefaults.ItemPadding),
+      icon = leadingIcon?.let { icon -> { Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() } } },
+      badge = trailing,
+    )
+    return
+  }
   val background = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
   val textColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
                   else MaterialTheme.colorScheme.onSurface

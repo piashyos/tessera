@@ -34,6 +34,8 @@ enum class AccentColor(
 
   fun cardTint(dark: Boolean): Color = if (dark) tone(.20f, .19f) else tone(.45f, .94f)
 
+  internal val seed: Color get() = tone(1f, .5f)
+
   private fun tone(s: Float, l: Float) = Color.hsl(hue, s * saturation, l)
 
   companion object {

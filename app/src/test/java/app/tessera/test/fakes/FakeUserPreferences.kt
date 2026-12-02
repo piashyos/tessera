@@ -14,6 +14,7 @@ class FakeUserPreferences : UserPreferences {
     private val palette = MutableStateFlow(ThemePalette.Default)
     private val style = MutableStateFlow(ThemeStyle.Default)
     private val amoledFlow = MutableStateFlow(false)
+    private val classicMaterialFlow = MutableStateFlow(false)
     private val grainEnabledFlow = MutableStateFlow(true)
     private val grainIntensityFlow = MutableStateFlow(0.5f)
     private val grainSizeFlow = MutableStateFlow(1)
@@ -33,6 +34,8 @@ class FakeUserPreferences : UserPreferences {
     override val cachedThemeStyle: ThemeStyle get() = style.value
     override val amoled: Flow<Boolean> get() = amoledFlow
     override val cachedAmoled: Boolean get() = amoledFlow.value
+    override val classicMaterial: Flow<Boolean> get() = classicMaterialFlow
+    override val cachedClassicMaterial: Boolean get() = classicMaterialFlow.value
     override val grainEnabled: Flow<Boolean> get() = grainEnabledFlow
     override val cachedGrainEnabled: Boolean get() = grainEnabledFlow.value
     override val grainIntensity: Flow<Float> get() = grainIntensityFlow
@@ -65,6 +68,10 @@ class FakeUserPreferences : UserPreferences {
 
     override suspend fun setAmoled(enabled: Boolean) {
         amoledFlow.value = enabled
+    }
+
+    override suspend fun setClassicMaterial(enabled: Boolean) {
+        classicMaterialFlow.value = enabled
     }
 
     override suspend fun setGrainEnabled(enabled: Boolean) {

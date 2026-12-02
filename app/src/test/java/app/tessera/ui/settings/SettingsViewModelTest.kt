@@ -243,6 +243,62 @@ class SettingsViewModelTest {
             }
         }
 
+    @Test
+    fun `classic material setter reaches preferences and state`() =
+        runTest(dispatcher.scheduler) {
+            val prefs = FakeUserPreferences()
+            val viewModel = createViewModel(
+                FakeAuthRepository(signInResult = Result.success(UserId("uid-new"))),
+                FakeAccountRepository(owner = null),
+                userPreferences = prefs,
+            )
+
+            viewModel.state.test {
+                awaitItem()
+                advanceUntilIdle()
+                assertFalse(viewModel.state.value.classicMaterial)
+
+                viewModel.setClassicMaterial(true)
+                advanceUntilIdle()
+                assertTrue(expectMostRecentItem().classicMaterial)
+                assertTrue(prefs.cachedClassicMaterial)
+            }
+        }
+
+    @Test
+    fun `toggling classic material leaves the other appearance prefs untouched`() =
+        runTest(dispatcher.scheduler) {
+            val viewModel = createViewModel(
+                FakeAuthRepository(signInResult = Result.success(UserId("uid-new"))),
+                FakeAccountRepository(owner = null),
+            )
+
+            viewModel.state.test {
+                awaitItem()
+                advanceUntilIdle()
+                viewModel.setDynamicColor(false)
+                viewModel.setThemePalette(ThemePalette.SAGE)
+                viewModel.setAmoled(true)
+                viewModel.setGradientEnabled(false)
+                viewModel.setGrainEnabled(false)
+                advanceUntilIdle()
+
+                viewModel.setClassicMaterial(true)
+                advanceUntilIdle()
+                viewModel.setClassicMaterial(false)
+                advanceUntilIdle()
+
+                val current = viewModel.state.value
+                assertFalse(current.classicMaterial)
+                assertFalse(current.dynamicColor)
+                assertEquals(ThemePalette.SAGE, current.themePalette)
+                assertTrue(current.amoled)
+                assertFalse(current.gradientEnabled)
+                assertFalse(current.grainEnabled)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     private fun createViewModel(
         auth: AuthRepository,
         account: AccountRepository,
@@ -297,10 +353,13 @@ private class FakeUserPreferences : UserPreferences {
     override val cachedThemePalette: ThemePalette get() = palette.value
     private val style = MutableStateFlow(app.tessera.core.preferences.ThemeStyle.Default)
     private val amoledFlow = MutableStateFlow(false)
+    private val classicMaterialFlow = MutableStateFlow(false)
     override val themeStyle: Flow<app.tessera.core.preferences.ThemeStyle> get() = style
     override val cachedThemeStyle: app.tessera.core.preferences.ThemeStyle get() = style.value
     override val amoled: Flow<Boolean> get() = amoledFlow
     override val cachedAmoled: Boolean get() = amoledFlow.value
+    override val classicMaterial: Flow<Boolean> get() = classicMaterialFlow
+    override val cachedClassicMaterial: Boolean get() = classicMaterialFlow.value
     private val grainEnabledFlow = MutableStateFlow(true)
     private val grainIntensityFlow = MutableStateFlow(0.5f)
     private val grainSizeFlow = MutableStateFlow(1)
@@ -337,6 +396,10 @@ private class FakeUserPreferences : UserPreferences {
 
     override suspend fun setAmoled(enabled: Boolean) {
         amoledFlow.value = enabled
+    }
+
+    override suspend fun setClassicMaterial(enabled: Boolean) {
+        classicMaterialFlow.value = enabled
     }
 
     override suspend fun setGrainEnabled(enabled: Boolean) {

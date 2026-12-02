@@ -90,6 +90,8 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
+    implementation(libs.compose.material3.adaptive.layout)
+    implementation(libs.compose.material3.adaptive.navigation)
     implementation(libs.icons.lucide)
     implementation(libs.material.icons.core)
     implementation(libs.material.icons.extended)

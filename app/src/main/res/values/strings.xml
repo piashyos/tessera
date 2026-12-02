@@ -12,6 +12,8 @@
     <string name="note_empty_preview">A fresh note waiting for its first line.</string>
     <string name="note_pinned">Pinned</string>
     <string name="create_note">Create note</string>
+    <string name="notes_create_note_extended">Note</string>
+    <string name="editor_no_note_selected">Select a note</string>
     <string name="notes_filter_tags">Filter by tags</string>
     <string name="notes_view_mode_tiles">Show as tiles</string>
     <string name="notes_view_mode_list">Show as list</string>
@@ -142,6 +144,8 @@
     <string name="settings_grain_subtitle">Subtle noise texture over every background</string>
     <string name="settings_grain_intensity">Intensity</string>
     <string name="settings_grain_size">Grain size</string>
+    <string name="settings_classic_material_title">Classic Material You</string>
+    <string name="settings_classic_material_subtitle">Standard Google Material 3 style</string>
     <string name="settings_gradient_title">Background gradient</string>
     <string name="settings_gradient_subtitle">Soft colors behind the content</string>
     <string name="settings_background_motion_title">Background animation</string>

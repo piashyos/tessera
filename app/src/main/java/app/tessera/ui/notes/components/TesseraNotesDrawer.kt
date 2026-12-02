@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +40,7 @@ import app.tessera.core.ui.tessera.TesseraDrawerShell
 import app.tessera.core.ui.tessera.chipColors
 import app.tessera.core.ui.tessera.parseEntityIcon
 import app.tessera.core.ui.theme.AccentColor
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.domain.model.Folder
 import app.tessera.domain.model.FolderId
@@ -109,18 +111,27 @@ fun TesseraNotesDrawer(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(
-            top = TesseraSpacing.xl,
-            start = TesseraSpacing.lg,
-            end = TesseraSpacing.sm,
-            bottom = TesseraSpacing.xs,
+          .then(
+            if (LocalClassicMaterial.current) {
+              Modifier
+                .padding(NavigationDrawerItemDefaults.ItemPadding)
+                .padding(start = TesseraSpacing.lg)
+            } else {
+              Modifier.padding(
+                top = TesseraSpacing.xl,
+                start = TesseraSpacing.lg,
+                end = TesseraSpacing.sm,
+                bottom = TesseraSpacing.xs,
+              )
+            },
           ),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        val classic = LocalClassicMaterial.current
         Text(
           text = stringResource(R.string.drawer_folders_section),
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.primary,
+          style = if (classic) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelSmall,
+          color = if (classic) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
           modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onCreateRootFolder) {
@@ -184,6 +195,38 @@ private fun DrawerFolderRow(
   val iconColor = AccentColor.fromKey(effectiveColor)?.chipColors()?.content ?: contentColor
   val icon = parseEntityIcon(folder.icon)
   var menuOpen by remember { mutableStateOf(false) }
+  if (LocalClassicMaterial.current) {
+    val classicIconColor = AccentColor.fromKey(effectiveColor)?.chipColors()?.accent ?: LocalContentColor.current
+    TesseraDrawerItem(
+      label = folder.name,
+      selected = selected,
+      onClick = onClick,
+      indentLevel = indentLevel,
+      leadingIcon = {
+        if (icon != null) {
+          EntityIconView(icon, tint = classicIconColor, size = 24.dp)
+        } else {
+          Icon(Icons.Rounded.Folder, contentDescription = null, tint = classicIconColor)
+        }
+      },
+      trailing = {
+        Box {
+          IconButton(onClick = { menuOpen = true }) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.folders_more))
+          }
+          FolderActionsMenu(
+            expanded = menuOpen,
+            onDismiss = { menuOpen = false },
+            onEdit = onEdit,
+            onAddSubfolder = onAddSubfolder,
+            onDelete = onDelete,
+            deleteColor = Color.Unspecified,
+          )
+        }
+      },
+    )
+    return
+  }
   Row(
     modifier = Modifier
       .fillMaxWidth()
@@ -223,23 +266,42 @@ private fun DrawerFolderRow(
         tint = contentColor,
         onClick = { menuOpen = true },
       )
-      DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-        DropdownMenuItem(
-          text = { Text(stringResource(R.string.folders_edit)) },
-          onClick = { menuOpen = false; onEdit() },
-        )
-        if (onAddSubfolder != null) {
-          DropdownMenuItem(
-            text = { Text(stringResource(R.string.folders_create_subfolder)) },
-            onClick = { menuOpen = false; onAddSubfolder() },
-          )
-        }
-        DropdownMenuItem(
-          text = { Text(stringResource(R.string.folders_delete), color = MaterialTheme.colorScheme.error) },
-          onClick = { menuOpen = false; onDelete() },
-        )
-      }
+      FolderActionsMenu(
+        expanded = menuOpen,
+        onDismiss = { menuOpen = false },
+        onEdit = onEdit,
+        onAddSubfolder = onAddSubfolder,
+        onDelete = onDelete,
+        deleteColor = MaterialTheme.colorScheme.error,
+      )
     }
+  }
+}
+
+@Composable
+private fun FolderActionsMenu(
+  expanded: Boolean,
+  onDismiss: () -> Unit,
+  onEdit: () -> Unit,
+  onAddSubfolder: (() -> Unit)?,
+  onDelete: () -> Unit,
+  deleteColor: Color,
+) {
+  DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    DropdownMenuItem(
+      text = { Text(stringResource(R.string.folders_edit)) },
+      onClick = { onDismiss(); onEdit() },
+    )
+    if (onAddSubfolder != null) {
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.folders_create_subfolder)) },
+        onClick = { onDismiss(); onAddSubfolder() },
+      )
+    }
+    DropdownMenuItem(
+      text = { Text(stringResource(R.string.folders_delete), color = deleteColor) },
+      onClick = { onDismiss(); onDelete() },
+    )
   }
 }
 

@@ -1,17 +1,17 @@
 package app.tessera.core.ui.tessera
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import app.tessera.core.ui.theme.AccentColor
+import app.tessera.core.ui.theme.accentRoles
+import app.tessera.core.ui.theme.hashAccentRoles
 
 /** Container + on-container colors for a tag chip. */
 @Immutable
-data class TagChipColors(val container: Color, val content: Color)
+data class TagChipColors(val container: Color, val content: Color, val accent: Color = content)
 
 /** UI model of a tag's chosen appearance; `null` fields fall back to the hash colour / "#". */
 @Immutable
@@ -20,22 +20,16 @@ data class TagStyle(val color: AccentColor?, val icon: EntityIcon?)
 /** Tag name -> chosen appearance. Provided once at the navigation root; empty means "all default". */
 val LocalTagAppearances = compositionLocalOf<Map<String, TagStyle>> { emptyMap() }
 
-@Composable
-private fun isDarkTheme() = MaterialTheme.colorScheme.background.luminance() < 0.5f
-
 /** `container`/`content` of this accent for the current theme. */
 @Composable
 fun AccentColor.chipColors(): TagChipColors {
-    val dark = isDarkTheme()
-    return remember(this, dark) { TagChipColors(container(dark), content(dark)) }
+    val roles = accentRoles(this)
+    return remember(roles) { TagChipColors(roles.container, roles.content, roles.accent) }
 }
 
 /** Soft note-card fill of this accent for the current theme. */
 @Composable
-fun AccentColor.cardTint(): Color {
-    val dark = isDarkTheme()
-    return remember(this, dark) { cardTint(dark) }
-}
+fun AccentColor.cardTint(): Color = accentRoles(this).cardTint
 
 /** The tag's chosen icon, or `null` (then "#" is drawn as before). */
 @Composable
@@ -51,21 +45,9 @@ fun rememberTagIcon(tag: String): EntityIcon? = LocalTagAppearances.current[tag]
  */
 @Composable
 fun rememberTagChipColors(tag: String): TagChipColors {
-    val dark = isDarkTheme()
     val color = LocalTagAppearances.current[tag]?.color
     if (color != null) return color.chipColors()
-    return remember(tag, dark) {
-        val hue = (((tag.hashCode() % 360) + 360) % 360).toFloat()
-        if (dark) {
-            TagChipColors(
-                container = Color.hsl(hue, saturation = 0.30f, lightness = 0.30f),
-                content = Color.hsl(hue, saturation = 0.45f, lightness = 0.82f),
-            )
-        } else {
-            TagChipColors(
-                container = Color.hsl(hue, saturation = 0.52f, lightness = 0.86f),
-                content = Color.hsl(hue, saturation = 0.55f, lightness = 0.30f),
-            )
-        }
-    }
+    val hue = (((tag.hashCode() % 360) + 360) % 360).toFloat()
+    val roles = hashAccentRoles(hue)
+    return remember(roles) { TagChipColors(roles.container, roles.content, roles.accent) }
 }

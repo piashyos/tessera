@@ -30,9 +30,14 @@ import androidx.compose.foundation.lazy.grid.items
 import app.tessera.core.ui.tessera.TesseraNoteCard
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -43,6 +48,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,10 +60,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.tessera.R
 import app.tessera.core.text.markdownBodyPreviewPlainText
@@ -69,6 +81,7 @@ import app.tessera.core.ui.tessera.TesseraChipRow
 import app.tessera.core.ui.tessera.cardTint
 import app.tessera.core.ui.tessera.toRaw
 import app.tessera.core.ui.theme.AccentColor
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.tessera.TesseraDialog
 import app.tessera.core.ui.tessera.MemberAvatarStack
 import app.tessera.core.ui.tessera.TesseraTopBar
@@ -103,10 +116,13 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Sell
@@ -164,10 +180,23 @@ fun NotesListScreen(
     onShowAllNotes: () -> Unit = {},
     onMakeShared: (NoteId) -> Unit = {},
     isRefreshing: Boolean = false,
+    openedNoteId: NoteId? = null,
+    listState: LazyListState = rememberLazyListState(),
+    gridState: LazyGridState = rememberLazyGridState(),
+    drawerState: DrawerState = rememberDrawerState(DrawerValue.Closed),
 ) {
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val hazeState = remember { HazeState() } // popups: the source is the whole screen (header, list, search, bar)
+    val classic = LocalClassicMaterial.current
+    var fabExpanded by remember { mutableStateOf(true) }
+    val fabScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f) fabExpanded = false else if (available.y > 0f) fabExpanded = true
+                return Offset.Zero
+            }
+        }
+    }
 
     var sheetNote by remember { mutableStateOf<Note?>(null) }
     var folderCreatorVisible by remember { mutableStateOf(false) }
@@ -186,6 +215,8 @@ fun NotesListScreen(
     var searchPeriodPickerVisible by remember { mutableStateOf(false) }
 
     val selectionMode = state.selectionActive()
+    val topBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { !selectionMode })
+    LaunchedEffect(selectionMode) { if (selectionMode) topBarScrollBehavior.state.heightOffset = 0f }
     val selection = state.selectedIds()
     val visibleNotes = (state as? NotesListState.Content)?.notes.orEmpty()
     val currentUserId = (state as? NotesListState.Content)?.currentUserId
@@ -249,6 +280,33 @@ fun NotesListScreen(
                 message = restoredMessage,
                 duration = SnackbarDuration.Short,
             )
+        }
+    }
+
+    val handleSelectionDelete: () -> Unit = {
+        if (state.isTrashView) {
+            val count = selection.size
+            onPermanentlyDeleteSelected()
+            if (count > 0) {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = permanentlyDeletedMessage,
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            }
+        } else {
+            val ids = onDeleteSelected()
+            if (ids.isNotEmpty()) {
+                scope.launch {
+                    val r = snackbarHostState.showSnackbar(
+                        message = selectionDeletedMessage,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (r == SnackbarResult.ActionPerformed) onRestoreNotes(ids)
+                }
+            }
         }
     }
 
@@ -325,16 +383,27 @@ fun NotesListScreen(
       Box(modifier = modifier.fillMaxSize().testTag(UiTestTags.NotesListRoot)) {
         // Haze draws nothing for an effect that sits INSIDE a hazeSource: the glass bar below is a sibling of the
         // sources, never a descendant. The popups blur this source; the bar blurs it too.
-        Box(modifier = Modifier.fillMaxSize().hazeSource(hazeState)) {
+        Box(modifier = Modifier.fillMaxSize().then(if (classic) Modifier else Modifier.hazeSource(hazeState))) {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (classic) {
+                        Modifier
+                            .nestedScroll(fabScrollConnection)
+                            .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
+                    } else {
+                        Modifier
+                    },
+                ),
             // Transparent so the app-wide background + film grain (painted by GrainOverlay) shows
             // through; the note cards paint their own opaque surface on top and stay grain-free.
-            containerColor = Color.Transparent,
+            containerColor = if (classic) MaterialTheme.colorScheme.background else Color.Transparent,
             topBar = {
                 Column {
                     TesseraTopBar(
                         title = { Text(headerTitle) },
+                        scrollBehavior = if (classic) topBarScrollBehavior else null,
                         navigationIcon = {
                             if (selectionMode) {
                                 // Selection is a modal mode: the nav slot is an explicit exit,
@@ -356,6 +425,46 @@ fun NotesListScreen(
                         },
                         actions = {
                             if (selectionMode) {
+                                if (classic) {
+                                    if (state.isTrashView) {
+                                        IconButton(
+                                            onClick = {
+                                                onRestoreNotes(selection.toList())
+                                                onExitSelectionMode()
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        message = restoredMessage,
+                                                        duration = SnackbarDuration.Short,
+                                                    )
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.RestoreFromTrash,
+                                                contentDescription = stringResource(R.string.note_action_restore),
+                                            )
+                                        }
+                                        IconButton(onClick = handleSelectionDelete) {
+                                            Icon(
+                                                Icons.Rounded.DeleteForever,
+                                                contentDescription = stringResource(R.string.note_action_delete_forever),
+                                            )
+                                        }
+                                    } else {
+                                        IconButton(onClick = { selectionMovePickerVisible = true }) {
+                                            Icon(
+                                                Icons.Rounded.DriveFileMove,
+                                                contentDescription = stringResource(R.string.note_action_move),
+                                            )
+                                        }
+                                        IconButton(onClick = handleSelectionDelete) {
+                                            Icon(
+                                                Icons.Rounded.Delete,
+                                                contentDescription = stringResource(R.string.note_action_delete),
+                                            )
+                                        }
+                                    }
+                                }
                                 IconButton(onClick = onToggleSelectAll) {
                                     Icon(
                                         Icons.Rounded.SelectAll,
@@ -368,6 +477,14 @@ fun NotesListScreen(
                                     )
                                 }
                             } else {
+                                if (classic) {
+                                    IconButton(onClick = onExpandSearch) {
+                                        Icon(
+                                            Icons.Rounded.Search,
+                                            contentDescription = stringResource(R.string.search_hint),
+                                        )
+                                    }
+                                }
                                 val isGrid = (state as? NotesListState.Content)?.viewMode == NotesViewMode.Tiles
                                 IconButton(onClick = onToggleViewMode) {
                                     Icon(
@@ -408,8 +525,19 @@ fun NotesListScreen(
             snackbarHost = {
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.padding(bottom = 96.dp),
+                    modifier = if (classic) Modifier else Modifier.padding(bottom = 96.dp),
                 )
+            },
+            floatingActionButton = {
+                if (classic && !selectionMode && !state.searchExpanded) {
+                    ExtendedFloatingActionButton(
+                        onClick = onCreateNote,
+                        expanded = fabExpanded,
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.create_note)) },
+                        text = { Text(stringResource(R.string.notes_create_note_extended)) },
+                        modifier = Modifier.testTag(UiTestTags.CreateNoteFab),
+                    )
+                }
             },
         ) { padding ->
             // Only inset the TOP (below the app bar). The content fills to the screen bottom so the
@@ -434,13 +562,16 @@ fun NotesListScreen(
                     selectionMode = selectionMode,
                     onToggleSelection = onToggleSelection,
                     currentUserId = currentUserId,
+                    openedNoteId = openedNoteId,
+                    listState = listState,
+                    gridState = gridState,
                 )
                 }
             }
         }
         }
 
-        if (!selectionMode) {
+        if (!classic && !selectionMode) {
             TesseraBottomActionBar(
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                 searchQuery = state.query(),
@@ -465,39 +596,14 @@ fun NotesListScreen(
                     }
                 },
             )
-        } else {
+        } else if (!classic) {
             // Batch actions live in a reachable floating toolbar (M3E contextual pattern)
             // instead of the top-right dead zone.
             SelectionFloatingToolbar(
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                 isTrashView = state.isTrashView,
                 onMove = { selectionMovePickerVisible = true },
-                onDelete = {
-                    if (state.isTrashView) {
-                        val count = selection.size
-                        onPermanentlyDeleteSelected()
-                        if (count > 0) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    message = permanentlyDeletedMessage,
-                                    duration = SnackbarDuration.Short,
-                                )
-                            }
-                        }
-                    } else {
-                        val ids = onDeleteSelected()
-                        if (ids.isNotEmpty()) {
-                            scope.launch {
-                                val r = snackbarHostState.showSnackbar(
-                                    message = selectionDeletedMessage,
-                                    actionLabel = undoLabel,
-                                    duration = SnackbarDuration.Short,
-                                )
-                                if (r == SnackbarResult.ActionPerformed) onRestoreNotes(ids)
-                            }
-                        }
-                    }
-                },
+                onDelete = handleSelectionDelete,
             )
         }
 
@@ -512,7 +618,7 @@ fun NotesListScreen(
             visible = state.searchExpanded,
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(180)),
-            modifier = Modifier.fillMaxSize().hazeSource(hazeState, zIndex = 1f),
+            modifier = Modifier.fillMaxSize().then(if (classic) Modifier else Modifier.hazeSource(hazeState, zIndex = 1f)),
         ) {
             SearchScreen(
                 query = searchQuery,
@@ -775,6 +881,9 @@ private fun NotesBody(
     selectionMode: Boolean,
     onToggleSelection: (NoteId) -> Unit,
     currentUserId: UserId? = null,
+    openedNoteId: NoteId? = null,
+    listState: LazyListState? = null,
+    gridState: LazyGridState? = null,
 ) {
     when (state) {
         NotesListState.Loading ->
@@ -816,11 +925,14 @@ private fun NotesBody(
             // Since the list now extends behind the transparent nav bar, reserve its height at the
             // bottom (on top of the floating-bar clearance) so the last item can scroll clear.
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val classic = LocalClassicMaterial.current
+            val sideMargin = if (classic && LocalConfiguration.current.screenWidthDp >= 600) 24.dp else 16.dp
+            val bottomInset = (if (classic) ClassicFabClearance else 120.dp) + navBottom
 
             // Single-open coordination: at most one card is revealed at a time. Opening one card
             // (or scrolling) collapses any other, because every card reads/writes this shared id.
             var openNoteId by rememberSaveable { mutableStateOf<String?>(null) }
-            val listState = rememberLazyListState()
+            val listState = listState ?: rememberLazyListState()
             LaunchedEffect(listState.isScrollInProgress) {
                 if (listState.isScrollInProgress) openNoteId = null
             }
@@ -829,17 +941,18 @@ private fun NotesBody(
                 // Tiles view: a 2-column grid of plain cards (no swipe actions — long-press
                 // opens the same actions sheet, matching the Keep grid pattern).
                 LazyVerticalGrid(
+                    state = gridState ?: rememberLazyGridState(),
                     columns = GridCells.Fixed(2),
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag(UiTestTags.NotesGrid),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp + navBottom),
+                    contentPadding = PaddingValues(start = sideMargin, end = sideMargin, bottom = bottomInset),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     sections.forEach { section ->
                         item(key = "header-${section.group}", span = { GridItemSpan(maxLineSpan) }) {
-                            SectionHeader(group = section.group)
+                            SectionHeader(group = section.group, startPadding = if (classic) 0.dp else 16.dp)
                         }
                         items(items = section.notes, key = { it.id.value }) { note ->
                             val shareState = note.shareState
@@ -865,6 +978,7 @@ private fun NotesBody(
                                     null
                                 },
                                 tint = AccentColor.fromKey(state.noteTints[note.id])?.cardTint(),
+                                highlighted = note.id == openedNoteId,
                             )
                         }
                     }
@@ -876,13 +990,14 @@ private fun NotesBody(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag(UiTestTags.NotesGrid),
-                contentPadding = PaddingValues(bottom = 120.dp + navBottom),
+                contentPadding = PaddingValues(bottom = bottomInset),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 sections.forEach { section ->
                     item(key = "header-${section.group}") {
                         SectionHeader(
                             group = section.group,
+                            startPadding = if (classic) sideMargin else 16.dp,
                             modifier = Modifier.animateItem(
                                 placementSpec = spring(
                                     dampingRatio = Spring.DampingRatioNoBouncy,
@@ -972,7 +1087,7 @@ private fun NotesBody(
                                     ),
                                     fadeOutSpec = tween(durationMillis = 200),
                                 )
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = sideMargin),
                             noteId = note.id.value,
                             title = note.title.ifBlank { stringResource(R.string.note_untitled) },
                             preview = preview,
@@ -1000,6 +1115,7 @@ private fun NotesBody(
                                 null
                             },
                             tint = AccentColor.fromKey(state.noteTints[note.id])?.cardTint(),
+                            highlighted = note.id == openedNoteId,
                         )
                     }
                 }
@@ -1008,8 +1124,10 @@ private fun NotesBody(
     }
 }
 
+private val ClassicFabClearance = 88.dp
+
 @Composable
-private fun SectionHeader(group: NoteGroup, modifier: Modifier = Modifier) {
+private fun SectionHeader(group: NoteGroup, startPadding: Dp, modifier: Modifier = Modifier) {
     val labelRes = when (group) {
         NoteGroup.Pinned -> R.string.note_group_pinned
         NoteGroup.Today -> R.string.note_group_today
@@ -1018,14 +1136,15 @@ private fun SectionHeader(group: NoteGroup, modifier: Modifier = Modifier) {
         NoteGroup.ThisMonth -> R.string.note_group_this_month
         NoteGroup.Earlier -> R.string.note_group_earlier
     }
+    val classic = LocalClassicMaterial.current
     Text(
         text = stringResource(labelRes),
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onBackground,
+        style = if (classic) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+        fontWeight = if (classic) null else FontWeight.SemiBold,
+        color = if (classic) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, top = 16.dp, bottom = 4.dp)
+            .padding(start = startPadding, top = 16.dp, bottom = 4.dp)
             .testTag(UiTestTags.sectionHeader(group.name)),
     )
 }

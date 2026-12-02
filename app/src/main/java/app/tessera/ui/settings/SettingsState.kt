@@ -34,6 +34,7 @@ data class SettingsState(
     val grainSize: Int = 1,
     val gradientEnabled: Boolean = true,
     val backgroundMotionEnabled: Boolean = true,
+    val classicMaterial: Boolean = false,
     val languageTag: String = "",
     val syncStatus: SyncIndicator = SyncIndicator.Ok(),
     /** Number of notes currently in Trash; drives the "Empty trash" row's enabled state. */

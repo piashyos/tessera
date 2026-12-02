@@ -33,7 +33,9 @@ import app.tessera.R
 import app.tessera.core.text.normalizeLinkUrl
 import app.tessera.core.ui.components.TesseraInputField
 import app.tessera.core.ui.components.TesseraPopup
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
+import app.tessera.core.ui.components.classicPopupBlock
 import app.tessera.core.ui.theme.TesseraTheme
 import dev.chrisbanes.haze.HazeState
 
@@ -69,19 +71,29 @@ fun LinkPopup(
         hazeState = hazeState,
         modifier = modifier,
         footer = {
-            OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.link_cancel))
+            if (LocalClassicMaterial.current) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.link_cancel))
+                }
+            } else {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.link_cancel))
+                }
             }
-            Button(onClick = submit, enabled = text.isNotBlank(), modifier = Modifier.weight(1f)) {
+            Button(
+                onClick = submit,
+                enabled = text.isNotBlank(),
+                modifier = if (LocalClassicMaterial.current) Modifier else Modifier.weight(1f),
+            ) {
                 Text(stringResource(R.string.link_save))
             }
         },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.classicPopupBlock(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.editor_link),
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (LocalClassicMaterial.current) null else FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -90,7 +102,7 @@ fun LinkPopup(
                 TextButton(onClick = onRemove) { Text(stringResource(R.string.link_remove)) }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(TesseraSpacing.xs)) {
+        Column(modifier = Modifier.classicPopupBlock(), verticalArrangement = Arrangement.spacedBy(TesseraSpacing.xs)) {
             TesseraInputField(
                 value = text,
                 onValueChange = {

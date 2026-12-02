@@ -74,6 +74,7 @@ fun TesseraSwipeableNoteCard(
   selected: Boolean = false,
   avatars: (@Composable () -> Unit)? = null,
   tint: Color? = null,
+  highlighted: Boolean = false,
 ) {
   val density = LocalDensity.current
   // Revealed width per side = the buttons plus a gap between each and one at either edge,
@@ -157,6 +158,7 @@ fun TesseraSwipeableNoteCard(
       selected = selected,
       avatars = avatars,
       tint = tint,
+      highlighted = highlighted,
       modifier = Modifier
         .testTag(UiTestTags.noteCard(noteId))
         .fillMaxWidth()

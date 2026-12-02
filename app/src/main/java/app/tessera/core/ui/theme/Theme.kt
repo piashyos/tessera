@@ -5,12 +5,20 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.preferences.ThemePalette
@@ -105,9 +113,34 @@ fun TesseraTheme(
   palette: ThemePalette = ThemePalette.Default,
   style: ThemeStyle = ThemeStyle.Default,
   amoled: Boolean = false,
+  classic: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val ctx = LocalContext.current
+  val currentContent by rememberUpdatedState(content)
+  val themedContent = remember { movableContentOf { currentContent() } }
+  if (classic) {
+    val classicScheme: ColorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      runCatching {
+        if (style == ThemeStyle.TONAL_SPOT) {
+          if (darkTheme) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        } else {
+          styledDynamicColorScheme(ctx, style, darkTheme)
+        }
+      }.getOrElse { if (darkTheme) darkColorScheme() else lightColorScheme() }
+    } else {
+      if (darkTheme) darkColorScheme() else lightColorScheme()
+    }
+    MaterialTheme(
+      colorScheme  = classicScheme,
+      motionScheme = MotionScheme.standard(),
+      shapes       = Shapes(),
+      typography   = Typography(),
+    ) {
+      CompositionLocalProvider(LocalClassicMaterial provides true) { themedContent() }
+    }
+    return
+  }
   val brand = paletteColors(palette, darkTheme)
   // Full Material You: while dynamic color is on, the wallpaper seed drives the WHOLE scheme.
   // TONAL_SPOT uses the platform scheme verbatim; the other styles re-mix the same seed via MDC's
@@ -134,7 +167,7 @@ fun TesseraTheme(
     motionScheme = MotionScheme.expressive(),
     typography   = TesseraTypography,
     shapes       = TesseraShapes,
-    content      = content,
+    content      = themedContent,
   )
 }
 
@@ -145,6 +178,7 @@ fun TesseraTheme(
   palette: ThemePalette = ThemePalette.Default,
   style: ThemeStyle = ThemeStyle.Default,
   amoled: Boolean = false,
+  classic: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val darkTheme = themeMode.resolveDark(isSystemInDarkTheme())
@@ -154,6 +188,7 @@ fun TesseraTheme(
     palette = palette,
     style = style,
     amoled = amoled,
+    classic = classic,
     content = content,
   )
 }

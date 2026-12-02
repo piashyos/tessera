@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import app.tessera.R
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.tessera.TesseraBottomSheet
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.ui.settings.components.SettingsChevron
 import app.tessera.ui.settings.components.SettingsDivider
@@ -68,19 +70,20 @@ fun LicensesScreen(
 ) {
     var selected by remember { mutableStateOf<LicenseEntry?>(null) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val classic = LocalClassicMaterial.current
 
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag(UiTestTags.LicensesRoot)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = Color.Transparent,
+        containerColor = if (classic) MaterialTheme.colorScheme.background else Color.Transparent,
         topBar = {
             LargeTopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.settings_licenses),
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = if (classic) LocalTextStyle.current else MaterialTheme.typography.headlineLarge,
                     )
                 },
                 navigationIcon = {
@@ -95,10 +98,14 @@ fun LicensesScreen(
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                ),
+                colors = if (classic) {
+                    TopAppBarDefaults.topAppBarColors()
+                } else {
+                    TopAppBarDefaults.largeTopAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    )
+                },
             )
         },
     ) { innerPadding ->

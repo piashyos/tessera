@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -13,6 +14,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraShape
 
 /**
@@ -43,6 +45,24 @@ fun TesseraInputField(
     // Off by default; popups on a glass card pass an outline so the field reads in dark palettes.
     border: BorderStroke? = null,
 ) {
+    if (LocalClassicMaterial.current) {
+        TesseraTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            singleLine = singleLine,
+            imeAction = imeAction,
+            keyboardType = keyboardType,
+            onImeAction = onImeAction,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (minHeight > OutlinedTextFieldDefaults.MinHeight) Modifier.heightIn(min = minHeight) else Modifier)
+                .then(fieldModifier),
+        )
+        return
+    }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = shape,

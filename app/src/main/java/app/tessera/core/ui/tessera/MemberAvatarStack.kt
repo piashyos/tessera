@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.theme.LocalClassicMaterial
+import app.tessera.core.ui.theme.accentRoles
 import app.tessera.core.ui.theme.colorForUser
 import app.tessera.domain.model.ShareMember
 import app.tessera.domain.model.UserId
@@ -81,7 +83,8 @@ fun MemberAvatarStack(
 
 @Composable
 private fun MemberAvatar(member: ShareMember, size: Dp, ringColor: Color) {
-  val bg = colorForUser(member.uid)
+  val classicRoles = if (LocalClassicMaterial.current) accentRoles(colorForUser(member.uid)) else null
+  val bg = classicRoles?.accent ?: colorForUser(member.uid)
   val label = member.displayName.ifBlank { member.email }
   Box(
     modifier = Modifier
@@ -105,7 +108,7 @@ private fun MemberAvatar(member: ShareMember, size: Dp, ringColor: Color) {
         Text(
           text = initialOf(label),
           style = MaterialTheme.typography.labelSmall,
-          color = if (bg.luminance() > 0.5f) Color.Black else Color.White,
+          color = classicRoles?.onAccent ?: if (bg.luminance() > 0.5f) Color.Black else Color.White,
           textAlign = TextAlign.Center,
         )
       }

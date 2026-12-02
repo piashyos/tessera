@@ -6,6 +6,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,12 +39,16 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -63,6 +70,8 @@ import app.tessera.R
 import app.tessera.core.text.markdownBodyPreviewPlainText
 import app.tessera.core.ui.components.TesseraInputField
 import app.tessera.core.ui.components.TesseraTextField
+import app.tessera.core.ui.theme.LocalClassicMaterial
+import app.tessera.core.ui.components.classicPopupBlock
 import app.tessera.domain.model.Note
 
 /**
@@ -91,7 +100,7 @@ fun ShareSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = if (LocalClassicMaterial.current) BottomSheetDefaults.ContainerColor else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         AnimatedContent(
             targetState = picking,
@@ -137,10 +146,11 @@ private fun ComposePane(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val classic = LocalClassicMaterial.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = if (classic) 0.dp else 20.dp)
             .navigationBarsPadding()
             .imePadding()
             // Scroll the whole pane so the keyboard shrinking the sheet scrolls the content instead
@@ -149,7 +159,7 @@ private fun ComposePane(
             .padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.classicPopupBlock(vertical = 0.dp)) {
             IconButton(onClick = onDismiss) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
@@ -160,7 +170,7 @@ private fun ComposePane(
             Text(
                 text = stringResource(R.string.share_sheet_title),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (classic) null else FontWeight.SemiBold,
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 4.dp),
@@ -198,15 +208,43 @@ private fun ComposePane(
             placeholder = stringResource(R.string.share_text_placeholder),
             singleLine = false,
             minHeight = 120.dp,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().classicPopupBlock(vertical = 0.dp),
         )
 
-        TagsEditor(tags = state.tags, onAddTag = onAddTag, onRemoveTag = onRemoveTag)
+        TagsEditor(tags = state.tags, onAddTag = onAddTag, onRemoveTag = onRemoveTag, modifier = Modifier.classicPopupBlock(vertical = 0.dp))
     }
 }
 
 @Composable
 private fun TargetRow(target: ShareTarget, onClick: () -> Unit) {
+    if (LocalClassicMaterial.current) {
+        ListItem(
+            overlineContent = { Text(stringResource(R.string.share_target_label)) },
+            headlineContent = {
+                Text(
+                    text = when (target) {
+                        is ShareTarget.NewNote -> stringResource(R.string.share_target_new_note)
+                        is ShareTarget.ExistingNote -> target.title.ifBlank { stringResource(R.string.note_untitled) }
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            leadingContent = {
+                Icon(
+                    imageVector = when (target) {
+                        is ShareTarget.NewNote -> Icons.Rounded.NoteAdd
+                        is ShareTarget.ExistingNote -> Icons.Rounded.Description
+                    },
+                    contentDescription = null,
+                )
+            },
+            trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            modifier = Modifier.clickable(onClick = onClick),
+        )
+        return
+    }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
@@ -267,6 +305,7 @@ private fun TagsEditor(
     tags: List<String>,
     onAddTag: (String) -> Unit,
     onRemoveTag: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     val submit = {
@@ -275,7 +314,52 @@ private fun TagsEditor(
             input = ""
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (LocalClassicMaterial.current) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.share_tags_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                tags.forEach { tag ->
+                    InputChip(
+                        selected = false,
+                        onClick = { onRemoveTag(tag) },
+                        label = { Text("#$tag") },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.editor_remove_tag, tag),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TesseraInputField(
+                    value = input,
+                    onValueChange = { input = it },
+                    placeholder = stringResource(R.string.editor_add_tag),
+                    imeAction = ImeAction.Done,
+                    onImeAction = submit,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = submit) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.editor_add_tag),
+                    )
+                }
+            }
+        }
+        return
+    }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.share_tags_label),
             style = MaterialTheme.typography.labelMedium,
@@ -360,16 +444,17 @@ private fun NotePickerPane(
     onSelectNote: (Note) -> Unit,
     onBack: () -> Unit,
 ) {
+    val classic = LocalClassicMaterial.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = if (classic) 0.dp else 20.dp)
             .navigationBarsPadding()
             .imePadding()
             .padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (classic) 8.dp else 12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.classicPopupBlock(vertical = 0.dp)) {
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -380,33 +465,44 @@ private fun NotePickerPane(
             Text(
                 text = stringResource(R.string.share_pick_note_title),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (classic) null else FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
 
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            TesseraTextField(
+        if (classic) {
+            TesseraInputField(
                 value = query,
                 onValueChange = onQueryChange,
                 placeholder = stringResource(R.string.share_search_notes),
                 imeAction = ImeAction.Search,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                leadingIcon = { Icon(imageVector = Icons.Rounded.Search, contentDescription = null) },
+                modifier = Modifier.classicPopupBlock(vertical = 0.dp),
             )
+        } else {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TesseraTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    placeholder = stringResource(R.string.share_search_notes),
+                    imeAction = ImeAction.Search,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
         }
 
         LazyColumn(
@@ -443,6 +539,21 @@ private fun PickerRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    if (LocalClassicMaterial.current) {
+        ListItem(
+            headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = preview?.let { text -> { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+            leadingContent = { Icon(imageVector = icon, contentDescription = null) },
+            trailingContent = if (selected) {
+                { Icon(Icons.Rounded.Check, contentDescription = null) }
+            } else {
+                null
+            },
+            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        )
+        return
+    }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),

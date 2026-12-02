@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 userPreferences.backgroundMotionEnabled.collect { value = it }
             }
+            val classic = rememberClassicMaterial(userPreferences)
 
             val context = LocalContext.current
             LaunchedEffect(languageTag) {
@@ -157,17 +158,18 @@ class MainActivity : ComponentActivity() {
 
             TesseraTheme(
                 themeMode = themeMode,
-                dynamicColor = dynamicColor,
+                classic = classic,
+                dynamicColor = if (classic) true else dynamicColor,
                 palette = themePalette,
                 style = themeStyle,
                 amoled = amoled,
             ) {
                 GrainOverlay(
-                    enabled = grainEnabled,
+                    enabled = grainEnabled && !classic,
                     intensity = grainIntensity,
                     grainSize = grainSize,
                     // AMOLED black stays pure: no gradient behind it.
-                    gradientEnabled = gradientEnabled && !(amoled && resolvedDark),
+                    gradientEnabled = gradientEnabled && !classic && !(amoled && resolvedDark),
                     motionEnabled = backgroundMotionEnabled,
                 ) {
                     TesseraApp()

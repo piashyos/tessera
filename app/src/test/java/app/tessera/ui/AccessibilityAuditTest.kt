@@ -77,7 +77,7 @@ class AccessibilityAuditTest {
             // Settings — Material3 buttons / rows (real 48dp touch slop, underreported bounds).
             "Back", "Sign out", "Open source licenses",
             // Appearance — Material3 Switches (52x32dp visual box, real 48dp touch slop), named after their row.
-            "Background gradient", "Background animation", "Film grain",
+            "Classic Material You", "Background gradient", "Background animation", "Film grain",
         )
 
     @Test fun notesListClickablesAreLabeled() {

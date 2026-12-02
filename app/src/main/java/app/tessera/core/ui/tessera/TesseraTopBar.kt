@@ -10,11 +10,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -26,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 
 /**
@@ -40,7 +45,12 @@ fun TesseraTopBar(
   actions: @Composable RowScope.() -> Unit = {},
   containerColor: Color = Color.Transparent,
   centerTitle: Boolean = false,
+  scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
+  if (LocalClassicMaterial.current) {
+    ClassicTopBar(title, modifier, navigationIcon, actions, centerTitle, scrollBehavior)
+    return
+  }
   Surface(color = containerColor, modifier = modifier.fillMaxWidth()) {
     val barModifier = Modifier
       .fillMaxWidth()
@@ -79,6 +89,35 @@ fun TesseraTopBar(
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClassicTopBar(
+  title: @Composable () -> Unit,
+  modifier: Modifier,
+  navigationIcon: @Composable () -> Unit,
+  actions: @Composable RowScope.() -> Unit,
+  centerTitle: Boolean,
+  scrollBehavior: TopAppBarScrollBehavior?,
+) {
+  if (centerTitle) {
+    CenterAlignedTopAppBar(
+      title = title,
+      modifier = modifier,
+      navigationIcon = navigationIcon,
+      actions = actions,
+      scrollBehavior = scrollBehavior,
+    )
+  } else {
+    TopAppBar(
+      title = title,
+      modifier = modifier,
+      navigationIcon = navigationIcon,
+      actions = actions,
+      scrollBehavior = scrollBehavior,
+    )
+  }
+}
+
 @Composable
 private fun TitleSlot(title: @Composable () -> Unit) {
   ProvideTextStyle(MaterialTheme.typography.titleLarge) {
@@ -97,8 +136,7 @@ fun TesseraTopBarIconButton(
 ) {
   IconButton(
     onClick = onClick,
-    modifier = modifier
-      .size(48.dp)
+    modifier = (if (LocalClassicMaterial.current) modifier else modifier.size(48.dp))
       .semantics { this.contentDescription = contentDescription },
     content = content,
   )

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import androidx.navigation.NavHostController
 
 /**
@@ -41,33 +42,40 @@ fun ScreenMotionWrapper(
     animatedVisibilityScope: AnimatedVisibilityScope,
     content: @Composable () -> Unit,
 ) {
+    val classic = LocalClassicMaterial.current
     val transition = animatedVisibilityScope.transition
     val isBehind = navController.previousBackStackEntry?.id == entry.id
 
     val cornerRadius by transition.animateDp(
         transitionSpec = { tween(350, easing = FastOutSlowInEasing) },
         label = "behindCornerRadius",
-    ) { state -> if (state == EnterExitState.PostExit && isBehind) 32.dp else 0.dp }
+    ) { state -> if (!classic && state == EnterExitState.PostExit && isBehind) 32.dp else 0.dp }
 
     val dimAlpha by transition.animateFloat(
         transitionSpec = { tween(350, easing = DimEasing) },
         label = "behindDim",
-    ) { state -> if (state == EnterExitState.PostExit && isBehind) 0.4f else 0f }
+    ) { state -> if (!classic && state == EnterExitState.PostExit && isBehind) 0.4f else 0f }
 
     val blurRadius by transition.animateDp(
         transitionSpec = { tween(350, easing = DimEasing) },
         label = "behindBlur",
-    ) { state -> if (state == EnterExitState.PostExit && isBehind) 24.dp else 0.dp }
+    ) { state -> if (!classic && state == EnterExitState.PostExit && isBehind) 24.dp else 0.dp }
 
     val density = LocalDensity.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
-                shape = RoundedCornerShape(with(density) { cornerRadius.toPx() })
-                clip = true
-            }
+            .then(
+                if (classic) {
+                    Modifier
+                } else {
+                    Modifier.graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                        shape = RoundedCornerShape(with(density) { cornerRadius.toPx() })
+                        clip = true
+                    }
+                },
+            )
             .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier),
     ) {
         content()

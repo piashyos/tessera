@@ -515,10 +515,13 @@ private class FakeUserPreferences : app.tessera.core.preferences.UserPreferences
     override val cachedThemePalette: app.tessera.core.preferences.ThemePalette get() = palette.value
     private val style = MutableStateFlow(app.tessera.core.preferences.ThemeStyle.Default)
     private val amoledFlow = MutableStateFlow(false)
+    private val classicMaterialFlow = MutableStateFlow(false)
     override val themeStyle: Flow<app.tessera.core.preferences.ThemeStyle> get() = style
     override val cachedThemeStyle: app.tessera.core.preferences.ThemeStyle get() = style.value
     override val amoled: Flow<Boolean> get() = amoledFlow
     override val cachedAmoled: Boolean get() = amoledFlow.value
+    override val classicMaterial: Flow<Boolean> get() = classicMaterialFlow
+    override val cachedClassicMaterial: Boolean get() = classicMaterialFlow.value
     private val grainEnabledFlow = MutableStateFlow(true)
     private val grainIntensityFlow = MutableStateFlow(0.5f)
     private val grainSizeFlow = MutableStateFlow(1)
@@ -555,6 +558,10 @@ private class FakeUserPreferences : app.tessera.core.preferences.UserPreferences
 
     override suspend fun setAmoled(enabled: Boolean) {
         amoledFlow.value = enabled
+    }
+
+    override suspend fun setClassicMaterial(enabled: Boolean) {
+        classicMaterialFlow.value = enabled
     }
 
     override suspend fun setGrainEnabled(enabled: Boolean) {

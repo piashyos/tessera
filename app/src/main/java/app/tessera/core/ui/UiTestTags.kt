@@ -24,6 +24,9 @@ object UiTestTags {
     const val EditorDelete = "editor_delete"
     const val EditorOverflow = "editor_overflow"
     const val EditorTagToggle = "editor_tag_toggle"
+    const val EditorTopBar = "editor_top_bar"
+    const val EditorBottomBar = "editor_bottom_bar"
+    const val EditorDate = "editor_date"
     const val EditorFormatMenuTrigger = "editor_format_menu_trigger"
 
     // Settings screen
@@ -36,6 +39,7 @@ object UiTestTags {
     const val SettingsLicensesRow = "settings_licenses_row"
     const val AppearanceRoot = "appearance_root"
     const val AppearanceBack = "appearance_back"
+    const val AppearanceClassicRow = "appearance_classic_row"
     const val AppearanceThemeRow = "appearance_theme_row"
     const val AppearanceGradientRow = "appearance_gradient_row"
     const val AppearanceMotionRow = "appearance_motion_row"

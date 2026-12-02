@@ -10,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -19,9 +21,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.tessera.core.ui.tessera.LocalTagAppearances
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.ui.editor.NoteEditorScreen
 import app.tessera.ui.editor.NoteEditorViewModel
 import app.tessera.ui.notes.NotesListScreen
+import app.tessera.ui.notes.NotesListState
 import app.tessera.ui.notes.NotesListViewModel
 import app.tessera.ui.settings.AppearanceScreen
 import app.tessera.ui.settings.SettingsScreen
@@ -31,13 +35,12 @@ import app.tessera.ui.settings.licenses.rememberLicenses
 import kotlinx.coroutines.launch
 
 private const val NotesListRoute = "notesList"
-private const val EditorRoute = "editor"
+internal const val EditorRoute = "editor"
 private const val SettingsRoute = "settings"
 private const val AppearanceRoute = "settings/appearance"
 private const val LicensesRoute = "settings/licenses"
-private const val NoteIdArg = "noteId"
-private const val FromDraftArg = "fromDraft"
-private const val LeaveWaitMs = 1500L // a server's refusal of a leave comes well within it; offline no answer comes at all
+internal const val NoteIdArg = "noteId"
+internal const val FromDraftArg = "fromDraft"
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -46,6 +49,8 @@ fun NotesNavGraph(
     navController: NavHostController = rememberNavController(),
 ) {
     val tagStyles by hiltViewModel<TagAppearanceViewModel>().styles.collectAsState()
+    val style = transitionStyleFor(LocalClassicMaterial.current)
+    val slidePx = with(LocalDensity.current) { 30.dp.roundToPx() }
     SharedTransitionLayout(modifier = modifier) {
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this,
@@ -54,10 +59,18 @@ fun NotesNavGraph(
             NavHost(
                 navController = navController,
                 startDestination = NotesListRoute,
-                enterTransition = { TesseraTransitions.enter() },
-                exitTransition = { TesseraTransitions.exit() },
-                popEnterTransition = { TesseraTransitions.popEnter() },
-                popExitTransition = { TesseraTransitions.popExit() },
+                enterTransition = {
+                    if (style == TransitionStyle.SharedAxisX) SharedAxisTransitions.enter(slidePx) else TesseraTransitions.enter()
+                },
+                exitTransition = {
+                    if (style == TransitionStyle.SharedAxisX) SharedAxisTransitions.exit(slidePx) else TesseraTransitions.exit()
+                },
+                popEnterTransition = {
+                    if (style == TransitionStyle.SharedAxisX) SharedAxisTransitions.popEnter(slidePx) else TesseraTransitions.popEnter()
+                },
+                popExitTransition = {
+                    if (style == TransitionStyle.SharedAxisX) SharedAxisTransitions.popExit(slidePx) else TesseraTransitions.popExit()
+                },
             ) {
                 notesListDestination(
                     navController = navController,
@@ -99,62 +112,92 @@ private fun NavGraphBuilder.notesListDestination(
                 }
             }
 
-            NotesListScreen(
-                state = state,
-                snackbarHostState = snackbarHostState,
-                onQueryChange = viewModel::onQueryChange,
-                onTagToggle = viewModel::onTagToggle,
-                onToggleViewMode = viewModel::onToggleViewMode,
-                onCreateNote = {
-                    scope.launch {
-                        onOpenEditor(viewModel.createNoteDraft().value, true)
-                    }
-                },
-                onNoteClick = { noteId ->
-                    onOpenEditor(noteId.value, false)
-                },
-                onTogglePin = viewModel::togglePin,
-                onDeleteNote = { note -> viewModel.deleteNote(note.id) },
-                onPermanentlyDelete = { note -> viewModel.permanentlyDeleteNote(note.id) },
-                onRestoreNote = viewModel::restoreNote,
-                onUndoDelete = viewModel::restoreNote,
-                onOpenSettings = onOpenSettings,
-                onSelectFolder = viewModel::selectFolder,
-                onCreateFolder = viewModel::createFolder,
-                onUpdateFolder = viewModel::updateFolder,
-                onSetTagAppearance = viewModel::setTagAppearance,
-                onDeleteFolder = viewModel::deleteFolder,
-                onMoveNoteToFolder = viewModel::moveNoteToFolder,
-                onEnterSelectionMode = viewModel::enterSelectionMode,
-                onExitSelectionMode = viewModel::exitSelectionMode,
-                onToggleSelection = viewModel::onSelectionToggle,
-                onToggleSelectAll = viewModel::toggleSelectAll,
-                onDeleteSelected = viewModel::deleteSelected,
-                onPermanentlyDeleteSelected = viewModel::permanentlyDeleteSelected,
-                onMoveSelectedToFolder = viewModel::moveSelectedToFolder,
-                onRestoreNotes = viewModel::restoreNotes,
-                onExpandSearch = viewModel::expandSearch,
-                onCollapseSearch = viewModel::collapseSearch,
-                onSetDatePeriod = viewModel::setDatePeriod,
-                onSetTagFilter = viewModel::setSingleTagFilter,
-                onAddRecentSearch = viewModel::addRecentSearch,
-                onRemoveRecentSearch = viewModel::removeRecentSearch,
-                onClearRecentSearches = viewModel::clearRecentSearches,
-                onCreateSubfolder = viewModel::createSubfolder,
-                onMoveFolder = viewModel::moveFolder,
-                onDuplicateNote = viewModel::duplicateNote,
-                onArchiveNote = viewModel::archiveNote,
-                onAddTagToNote = viewModel::addTagToNote,
-                onShowArchive = viewModel::showArchivedNotes,
-                onShowTrash = viewModel::showTrashNotes,
-                onShowShared = viewModel::showSharedNotes,
-                onShowPinned = viewModel::showPinnedNotes,
-                onShowAllNotes = viewModel::showAllNotes,
-                onMakeShared = viewModel::shareNote,
-            )
+            NotesListHost(
+                plainActions = ListHostActions.plain(viewModel, scope, onOpenEditor),
+                createDraft = viewModel::createNoteDraft,
+                onOpenEditor = onOpenEditor,
+                listHandlesBack = state.searchExpanded || (state as? NotesListState.Content)?.selectionMode == true,
+                contentShown = state is NotesListState.Content,
+                viewModeName = (state as? NotesListState.Content)?.viewMode?.name,
+            ) { host, listState, gridState ->
+                NotesListPane(viewModel, state, snackbarHostState, host, onOpenSettings, listState, gridState)
+            }
           }
         }
     }
+}
+
+@Composable
+private fun NotesListPane(
+    viewModel: NotesListViewModel,
+    state: NotesListState,
+    snackbarHostState: androidx.compose.material3.SnackbarHostState,
+    host: ListHostActions,
+    onOpenSettings: () -> Unit,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+) {
+    val selectionIds = (state as? NotesListState.Content)?.selection.orEmpty()
+    val currentFolder = state.selectedFolderId
+    NotesListScreen(
+        state = state,
+        snackbarHostState = snackbarHostState,
+        onQueryChange = viewModel::onQueryChange,
+        onTagToggle = viewModel::onTagToggle,
+        onToggleViewMode = viewModel::onToggleViewMode,
+        onCreateNote = host.createNote,
+        onNoteClick = { noteId -> host.openNote(noteId, false) },
+        onTogglePin = { id -> host.flushNote(id) { viewModel.togglePin(id) } },
+        onDeleteNote = { note -> host.guardNote(note.id) { viewModel.deleteNote(note.id) } },
+        onPermanentlyDelete = { note -> host.guardNote(note.id) { viewModel.permanentlyDeleteNote(note.id) } },
+        onRestoreNote = { id -> host.guardNote(id) { viewModel.restoreNote(id) } },
+        onUndoDelete = viewModel::restoreNote,
+        onOpenSettings = { host.guardLeave(onOpenSettings) },
+        onSelectFolder = { id -> if (id == currentFolder) viewModel.selectFolder(id) else host.guardLeave { viewModel.selectFolder(id) } },
+        onCreateFolder = viewModel::createFolder,
+        onUpdateFolder = viewModel::updateFolder,
+        onSetTagAppearance = viewModel::setTagAppearance,
+        onDeleteFolder = { id -> host.guardLeave { viewModel.deleteFolder(id) } },
+        onMoveNoteToFolder = { id, folder -> host.guardNote(id) { viewModel.moveNoteToFolder(id, folder) } },
+        onEnterSelectionMode = viewModel::enterSelectionMode,
+        onExitSelectionMode = viewModel::exitSelectionMode,
+        onToggleSelection = viewModel::onSelectionToggle,
+        onToggleSelectAll = viewModel::toggleSelectAll,
+        onDeleteSelected = {
+            val ids = selectionIds.toList()
+            if (host.openedNoteId != null && host.openedNoteId in selectionIds) {
+                host.guardNotes(selectionIds) { viewModel.deleteSelected() }
+                ids
+            } else {
+                viewModel.deleteSelected()
+            }
+        },
+        onPermanentlyDeleteSelected = { host.guardNotes(selectionIds) { viewModel.permanentlyDeleteSelected() } },
+        onMoveSelectedToFolder = { folder -> host.guardNotes(selectionIds) { viewModel.moveSelectedToFolder(folder) } },
+        onRestoreNotes = { ids -> host.guardNotes(ids) { viewModel.restoreNotes(ids) } },
+        onExpandSearch = viewModel::expandSearch,
+        onCollapseSearch = viewModel::collapseSearch,
+        onSetDatePeriod = viewModel::setDatePeriod,
+        onSetTagFilter = viewModel::setSingleTagFilter,
+        onAddRecentSearch = viewModel::addRecentSearch,
+        onRemoveRecentSearch = viewModel::removeRecentSearch,
+        onClearRecentSearches = viewModel::clearRecentSearches,
+        onCreateSubfolder = viewModel::createSubfolder,
+        onMoveFolder = viewModel::moveFolder,
+        onDuplicateNote = viewModel::duplicateNote,
+        onArchiveNote = { id, archived -> host.guardNote(id) { viewModel.archiveNote(id, archived) } },
+        onAddTagToNote = { id, tag -> host.flushNote(id) { viewModel.addTagToNote(id, tag) } },
+        onShowArchive = { host.guardLeave(viewModel::showArchivedNotes) },
+        onShowTrash = { host.guardLeave(viewModel::showTrashNotes) },
+        onShowShared = { host.guardLeave(viewModel::showSharedNotes) },
+        onShowPinned = { host.guardLeave(viewModel::showPinnedNotes) },
+        onShowAllNotes = { host.guardLeave(viewModel::showAllNotes) },
+        onMakeShared = viewModel::shareNote,
+        openedNoteId = host.openedNoteId,
+        listState = listState,
+        gridState = gridState,
+        drawerState = host.drawerState ?: androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed),
+    )
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -197,6 +240,7 @@ private fun NavGraphBuilder.appearanceDestination(navController: NavHostControll
                 state = state,
                 onBack = { navController.popBackStack() },
                 onSelectThemeMode = viewModel::setThemeMode,
+                onSetClassicMaterial = viewModel::setClassicMaterial,
                 onSetDynamicColor = viewModel::setDynamicColor,
                 onSelectPalette = viewModel::setThemePalette,
                 onSelectStyle = viewModel::setThemeStyle,
@@ -236,80 +280,11 @@ private fun NavGraphBuilder.editorDestination(navController: NavHostController) 
         ),
     ) { backStackEntry ->
         CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-            val viewModel: NoteEditorViewModel = hiltViewModel()
-            val state by viewModel.state.collectAsState()
-            val fromDraft = backStackEntry.arguments?.getBoolean(FromDraftArg) ?: false
-            val view = androidx.compose.ui.platform.LocalView.current
-            // Always clear focus and dismiss the IME before popping back — otherwise
-            // the keyboard outlives the destination and stays open over the list.
-            val hideKeyboard: () -> Unit = {
-                val imm = view.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
-                    as android.view.inputmethod.InputMethodManager
-                imm.hideSoftInputFromWindow(view.windowToken, 0)
-                view.clearFocus()
-            }
-
-            val backAction: () -> Unit = remember(viewModel, navController, view) {
-                {
-                    hideKeyboard()
-                    viewModel.flushAndLeave()
-                    navController.popBackStack()
-                }
-            }
-            val deleteAction: () -> Unit = remember(viewModel, navController, view) {
-                {
-                    hideKeyboard()
-                    viewModel.delete()
-                    navController.popBackStack()
-                }
-            }
-            val leaveAction: () -> Unit = remember(viewModel, view) {
-                {
-                    hideKeyboard()
-                    viewModel.leave()
-                }
-            }
-            // Pops once the leave went through; a failed one keeps the screen, with its error. Only while this entry is on
-            // top: a leave that completes after the user went back already must not pop the list.
-            androidx.compose.runtime.LaunchedEffect(state.left) {
-                if (state.left && navController.currentBackStackEntry?.id == backStackEntry.id) navController.popBackStack()
-            }
-            // Offline the leave waits for the server with no answer at all: the screen goes after a short wait anyway, the leave goes
-            // through once the device is online. A refusal comes well before that and keeps the screen, with its error.
-            androidx.compose.runtime.LaunchedEffect(state.leaving) {
-                if (!state.leaving) return@LaunchedEffect
-                kotlinx.coroutines.delay(LeaveWaitMs)
-                if (navController.currentBackStackEntry?.id == backStackEntry.id) navController.popBackStack()
-            }
-
-            BackHandler { backAction() }
-
-            NoteEditorScreen(
-                state = state,
-                isDraftEntry = fromDraft,
-                onContentChange = viewModel::onContentChange,
-                onFlush = viewModel::flush,
-                onAddTag = viewModel::onAddTag,
-                onRemoveTag = viewModel::onRemoveTag,
-                onTogglePin = viewModel::onTogglePin,
-                onBack = backAction,
-                onDelete = deleteAction,
-                onMakeShared = viewModel::makeShared,
-                onManageAccess = viewModel::openMembersSheet,
-                onUnshare = viewModel::unshare,
-                onLeave = leaveAction,
-                onDeleteForAll = deleteAction,
-                onInvite = viewModel::invite,
-                onChangeRole = viewModel::changeRole,
-                onRemoveMember = viewModel::removeMember,
-                onInviteInputChanged = viewModel::onInviteInputChanged,
-                onDismissMembers = viewModel::dismissMembersSheet,
-                onClearShareError = viewModel::clearShareError,
-                imageSource = viewModel.imageSource,
-                linkCardSource = viewModel.linkCardSource,
-                onInsertImageUri = viewModel::insertImage,
-                insertedImageIds = viewModel.imageInserts,
-                consentRequests = viewModel.consentRequests,
+            EditorEntry(
+                noteId = backStackEntry.arguments?.getString(NoteIdArg).orEmpty(),
+                isDraftEntry = backStackEntry.arguments?.getBoolean(FromDraftArg) ?: false,
+                onClose = { navController.popBackStack() },
+                isActive = { navController.currentBackStackEntry?.id == backStackEntry.id },
             )
         }
     }

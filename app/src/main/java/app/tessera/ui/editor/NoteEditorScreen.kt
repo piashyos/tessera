@@ -34,10 +34,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -46,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +74,7 @@ import app.tessera.core.ui.tessera.MembersSheet
 import app.tessera.core.ui.tessera.TesseraTopBar
 import app.tessera.core.ui.tessera.tesseraGlass
 import app.tessera.core.ui.tessera.TesseraTopBarIconButton
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraElevation
 import app.tessera.core.ui.theme.tesseraGlassShadow
 import app.tessera.core.ui.theme.TesseraMotion
@@ -79,6 +84,7 @@ import app.tessera.ui.editor.components.LinkPopup
 import app.tessera.ui.editor.components.MarkdownFormatMenu
 import app.tessera.ui.editor.components.NoteBody
 import app.tessera.ui.editor.engine.FormatState
+import app.tessera.ui.editor.components.EditorDateLine
 import app.tessera.ui.editor.components.EditorMeta
 import app.tessera.ui.editor.components.RichBodyActions
 import app.tessera.ui.editor.engine.ObjectImageSource
@@ -94,14 +100,16 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PushPin
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun NoteEditorScreen(
     state: NoteEditorState,
@@ -131,14 +139,25 @@ fun NoteEditorScreen(
     onInsertImageUri: (Uri) -> Unit = {},
     insertedImageIds: Flow<String> = emptyFlow(),
     consentRequests: Flow<android.app.PendingIntent> = emptyFlow(),
+    onHandOverReady: ((() -> Unit)?) -> Unit = {},
+    backEnabled: Boolean = true,
 ) {
     val haptics = rememberHaptics()
+    val classic = LocalClassicMaterial.current
+    val sideMargin = if (!classic) 20.dp else if (LocalConfiguration.current.screenWidthDp >= 600) 24.dp else 16.dp
+    val deleteTextColor = if (classic) Color.Unspecified else MaterialTheme.colorScheme.error
+    val deleteIconTint = if (classic) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
     var actions by remember { mutableStateOf<RichBodyActions?>(null) }
     // Leaving: the editor hands over its pending edit FIRST, then the host saves once (the VM text lags the editor by the
     // engine's debounce; saving before the hand-over writes a stale text and then the real one). The system Back goes through
     // here too: this handler sits deeper than the navigation's own and takes precedence.
     val handOverEdit = { actions?.flushPendingEdit() }
-    BackHandler { handOverEdit(); onBack() }
+    val currentOnHandOverReady by rememberUpdatedState(onHandOverReady)
+    androidx.compose.runtime.DisposableEffect(actions != null) {
+        currentOnHandOverReady(if (actions != null) ({ handOverEdit(); Unit }) else null)
+        onDispose { currentOnHandOverReady(null) }
+    }
+    BackHandler(enabled = backEnabled) { handOverEdit(); onBack() }
     // The table the cursor is in: the bar of its cell replaces the format bar (the engine does the edits).
     var nativeTableBar by remember { mutableStateOf<TableBarState?>(null) }
 
@@ -244,13 +263,14 @@ fun NoteEditorScreen(
 
     Box(modifier = modifier.fillMaxSize().testTag(UiTestTags.EditorRoot)) {
         // The blur source is the whole screen (top bar included); the glass bar and the sheet's backdrop are its siblings.
-        Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
+        Box(Modifier.fillMaxSize().then(if (classic) Modifier else Modifier.hazeSource(hazeState))) {
             Scaffold(
                 // Transparent so the app-wide background + film grain shows through the editor.
-                containerColor = Color.Transparent,
+                containerColor = if (classic) MaterialTheme.colorScheme.background else Color.Transparent,
                 topBar = {
                     TesseraTopBar(
-                        centerTitle = true,
+                        modifier = Modifier.testTag(UiTestTags.EditorTopBar),
+                        centerTitle = !classic,
                         title = {
                             EditorMeta(
                                 folderBreadcrumb = state.folderBreadcrumb,
@@ -263,12 +283,16 @@ fun NoteEditorScreen(
                                 contentDescription = stringResource(R.string.editor_back),
                                 modifier = Modifier.testTag(UiTestTags.EditorBack),
                             ) {
-                                Icon(
-                                    imageVector = Lucide.ChevronLeft,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                if (classic) {
+                                    Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                                } else {
+                                    Icon(
+                                        imageVector = Lucide.ChevronLeft,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
                         },
                         actions = {
@@ -277,7 +301,20 @@ fun NoteEditorScreen(
                             // instead of positionally reusing a removed slot.
                             // Pinning is a content edit — viewers can't pin.
                             key("editor-action-pin") {
-                                if (state.canEditContent) {
+                                if (state.canEditContent && classic) {
+                                    IconToggleButton(
+                                        checked = state.isPinned,
+                                        onCheckedChange = { haptics.tick(); onTogglePin() },
+                                        modifier = Modifier.testTag(UiTestTags.EditorPin),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PushPin,
+                                            contentDescription = stringResource(
+                                                if (state.isPinned) R.string.editor_unpin else R.string.editor_pin,
+                                            ),
+                                        )
+                                    }
+                                } else if (state.canEditContent) {
                                     TesseraTopBarIconButton(
                                         onClick = { haptics.tick(); onTogglePin() },
                                         contentDescription = stringResource(
@@ -309,10 +346,10 @@ fun NoteEditorScreen(
                                         modifier = Modifier.testTag(UiTestTags.EditorOverflow),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.MoreHoriz,
+                                            imageVector = if (classic) Icons.Rounded.MoreVert else Icons.Rounded.MoreHoriz,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
+                                            modifier = if (classic) Modifier else Modifier.size(20.dp),
                                         )
                                     }
                                     DropdownMenu(
@@ -362,14 +399,14 @@ fun NoteEditorScreen(
                                                 text = {
                                                     Text(
                                                         stringResource(R.string.editor_delete),
-                                                        color = MaterialTheme.colorScheme.error,
+                                                        color = deleteTextColor,
                                                     )
                                                 },
                                                 leadingIcon = {
                                                     Icon(
                                                         Icons.Rounded.Delete,
                                                         contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.error,
+                                                        tint = deleteIconTint,
                                                     )
                                                 },
                                                 onClick = {
@@ -386,14 +423,14 @@ fun NoteEditorScreen(
                                                 text = {
                                                     Text(
                                                         stringResource(R.string.editor_delete_for_all),
-                                                        color = MaterialTheme.colorScheme.error,
+                                                        color = deleteTextColor,
                                                     )
                                                 },
                                                 leadingIcon = {
                                                     Icon(
                                                         Icons.Rounded.Delete,
                                                         contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.error,
+                                                        tint = deleteIconTint,
                                                     )
                                                 },
                                                 onClick = {
@@ -430,9 +467,15 @@ fun NoteEditorScreen(
                         modifier = Modifier
                             .testTag(UiTestTags.EditorTagToggle)
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
+                            .padding(horizontal = sideMargin),
                     )
                     Spacer(Modifier.height(8.dp))
+                    if (classic && state.updatedAt > 0L) {
+                        EditorDateLine(
+                            relativeDate = noteDateLabel(state.updatedAt),
+                            modifier = Modifier.padding(horizontal = sideMargin),
+                        )
+                    }
 
                     // One editor for reading and editing: it fills the area and scrolls itself; tables and images are
                     // placeholders in it. Nothing is drawn before the note is loaded.
@@ -454,7 +497,7 @@ fun NoteEditorScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
+                                .padding(horizontal = sideMargin),
                         )
                     }
                 }
@@ -500,11 +543,44 @@ fun NoteEditorScreen(
                     // the caret). Any pointer input on the node already takes the hit from the siblings below it; it must NOT consume the
                     // events, a consumed DOWN makes the pill's horizontally scrolling row ignore the drag.
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .then(if (classic) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 8.dp)),
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
             ) {
                 // The size of the bar with its margins: the ⋯ sheet stands over it, the note keeps clear of it.
-                Box(modifier = Modifier.onSizeChanged { barExtentPx = it.height + with(density) { 16.dp.roundToPx() } }) {
+                Box(modifier = Modifier.onSizeChanged { barExtentPx = it.height + if (classic) 0 else with(density) { 16.dp.roundToPx() } }) {
+                if (classic) {
+                    BottomAppBar(
+                        windowInsets = WindowInsets(0),
+                        modifier = Modifier.testTag(UiTestTags.EditorBottomBar),
+                    ) {
+                        val tableBar = nativeTableBar
+                        if (tableBar != null) {
+                            TableActionsBar(
+                                canRemoveRow = tableBar.canRemoveRow,
+                                canRemoveColumn = tableBar.canRemoveColumn,
+                                canMoveUp = tableBar.canMoveUp,
+                                canMoveDown = tableBar.canMoveDown,
+                                onAddRow = tableBar.onAddRow,
+                                onRemoveRow = tableBar.onRemoveRow,
+                                onAddColumn = tableBar.onAddColumn,
+                                onRemoveColumn = tableBar.onRemoveColumn,
+                                onMoveUp = tableBar.onMoveUp,
+                                onMoveDown = tableBar.onMoveDown,
+                                onDeleteTable = tableBar.onDeleteTable,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            EditorFormatBar(
+                                actions = barActions,
+                                modifier = Modifier.weight(1f),
+                                menuExpanded = formatMenuExpanded,
+                                onToggleMenu = { if (!formatMenuExpanded) actions?.dismissTextMenu(); formatMenuExpanded = !formatMenuExpanded },
+                                formatState = formatState,
+                                onLinkClick = { actions?.dismissTextMenu(); actions?.beginLink(); linkPopupUrl = formatState.link; linkPopupVisible = true },
+                            )
+                        }
+                    }
+                } else {
                 val pillColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 Surface(
                     color = Color.Transparent,
@@ -540,6 +616,7 @@ fun NoteEditorScreen(
                         )
                     }
                     }
+                }
                 }
                 }
             }
@@ -710,7 +787,8 @@ private fun ConfirmDialog(
             TextButton(onClick = onConfirm) {
                 Text(
                     confirmLabel,
-                    color = if (destructive) MaterialTheme.colorScheme.error
+                    color = if (LocalClassicMaterial.current) Color.Unspecified
+                    else if (destructive) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.primary,
                 )
             }

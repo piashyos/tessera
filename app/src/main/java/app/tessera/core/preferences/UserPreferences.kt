@@ -41,6 +41,10 @@ interface UserPreferences {
     /** Synchronously-readable last [amoled] value, used to seed the UI on (re)creation. */
     val cachedAmoled: Boolean
 
+    val classicMaterial: Flow<Boolean>
+
+    val cachedClassicMaterial: Boolean
+
     /** Whether the app-wide film-grain overlay is painted over every background/surface. */
     val grainEnabled: Flow<Boolean>
 
@@ -82,6 +86,7 @@ interface UserPreferences {
     suspend fun setThemePalette(palette: ThemePalette)
     suspend fun setThemeStyle(style: ThemeStyle)
     suspend fun setAmoled(enabled: Boolean)
+    suspend fun setClassicMaterial(enabled: Boolean)
     suspend fun setGrainEnabled(enabled: Boolean)
 
     /** Persists [intensity], clamped to 0f..1f. */

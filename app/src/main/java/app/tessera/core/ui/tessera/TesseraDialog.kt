@@ -7,6 +7,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import app.tessera.core.ui.theme.LocalClassicMaterial
 
 @Composable
 fun TesseraDialog(
@@ -19,6 +20,17 @@ fun TesseraDialog(
   dismissLabel: String? = null,
   destructive: Boolean = false,
 ) {
+  if (LocalClassicMaterial.current) {
+    AlertDialog(
+      onDismissRequest = onDismissRequest,
+      modifier = modifier,
+      title = { Text(title) },
+      text = { Text(text) },
+      confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
+      dismissButton = dismissLabel?.let { { TextButton(onClick = onDismissRequest) { Text(it) } } },
+    )
+    return
+  }
   val confirmColor: Color =
     if (destructive) MaterialTheme.colorScheme.error
     else MaterialTheme.colorScheme.primary

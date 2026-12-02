@@ -60,6 +60,7 @@ class SettingsViewModel @Inject constructor(
         val grainSize: Int,
         val gradientEnabled: Boolean,
         val backgroundMotionEnabled: Boolean,
+        val classicMaterial: Boolean,
     )
 
     // The 5-arg color prefs + grain, intensity, size, gradient and its motion = 10 flows; nest a 5-way combine
@@ -77,22 +78,27 @@ class SettingsViewModel @Inject constructor(
                 ThemePrefs(
                     mode, dynamic, palette, style, amoled,
                     grainEnabled = true, grainIntensity = 0.5f, grainSize = 1,
-                    gradientEnabled = true, backgroundMotionEnabled = true,
+                    gradientEnabled = true, backgroundMotionEnabled = true, classicMaterial = false,
                 )
             },
             userPreferences.grainEnabled,
             userPreferences.grainIntensity,
             userPreferences.grainSize,
-            combine(userPreferences.gradientEnabled, userPreferences.backgroundMotionEnabled) { gradient, motion ->
-                gradient to motion
+            combine(
+                userPreferences.gradientEnabled,
+                userPreferences.backgroundMotionEnabled,
+                userPreferences.classicMaterial,
+            ) { gradient, motion, classic ->
+                Triple(gradient, motion, classic)
             },
-        ) { base, grainEnabled, grainIntensity, grainSize, gradientMotion ->
+        ) { base, grainEnabled, grainIntensity, grainSize, gradientMotionClassic ->
             base.copy(
                 grainEnabled = grainEnabled,
                 grainIntensity = grainIntensity,
                 grainSize = grainSize,
-                gradientEnabled = gradientMotion.first,
-                backgroundMotionEnabled = gradientMotion.second,
+                gradientEnabled = gradientMotionClassic.first,
+                backgroundMotionEnabled = gradientMotionClassic.second,
+                classicMaterial = gradientMotionClassic.third,
             )
         }
 
@@ -128,6 +134,7 @@ class SettingsViewModel @Inject constructor(
                 grainSize = theme.grainSize,
                 gradientEnabled = theme.gradientEnabled,
                 backgroundMotionEnabled = theme.backgroundMotionEnabled,
+                classicMaterial = theme.classicMaterial,
                 languageTag = langTrash.first,
                 trashCount = langTrash.second,
                 syncStatus = sync,
@@ -172,6 +179,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setBackgroundMotionEnabled(enabled: Boolean) {
         viewModelScope.launch { userPreferences.setBackgroundMotionEnabled(enabled) }
+    }
+
+    fun setClassicMaterial(enabled: Boolean) {
+        viewModelScope.launch { userPreferences.setClassicMaterial(enabled) }
     }
 
     fun setGrainSize(size: Int) {

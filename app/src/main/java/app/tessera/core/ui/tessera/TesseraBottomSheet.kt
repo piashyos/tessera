@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
@@ -18,7 +20,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraShape
 import app.tessera.core.ui.theme.TesseraSpacing
 
@@ -31,13 +35,8 @@ fun TesseraBottomSheet(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  ModalBottomSheet(
-    onDismissRequest = onDismissRequest,
-    sheetState = sheetState,
-    modifier = modifier,
-    shape = TesseraShape.bottomSheetTop,
-    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-  ) {
+  val classic = LocalClassicMaterial.current
+  val sheetContent: @Composable ColumnScope.() -> Unit = {
     Column(modifier = Modifier.fillMaxWidth()) {
       if (header != null) {
         Box(
@@ -55,6 +54,23 @@ fun TesseraBottomSheet(
       )
     }
   }
+  if (classic) {
+    ModalBottomSheet(
+      onDismissRequest = onDismissRequest,
+      sheetState = sheetState,
+      modifier = modifier,
+      content = sheetContent,
+    )
+  } else {
+    ModalBottomSheet(
+      onDismissRequest = onDismissRequest,
+      sheetState = sheetState,
+      modifier = modifier,
+      shape = TesseraShape.bottomSheetTop,
+      containerColor = MaterialTheme.colorScheme.surfaceContainer,
+      content = sheetContent,
+    )
+  }
 }
 
 @Composable
@@ -65,6 +81,17 @@ fun TesseraSheetItem(
   modifier: Modifier = Modifier,
   destructive: Boolean = false,
 ) {
+  if (LocalClassicMaterial.current) {
+    ListItem(
+      headlineContent = { Text(label, style = MaterialTheme.typography.bodyLarge) },
+      leadingContent = { Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) { leadingIcon() } },
+      modifier = modifier.clickable(onClick = onClick),
+      colors = ListItemDefaults.colors(
+        containerColor = Color.Transparent,
+      ),
+    )
+    return
+  }
   val labelColor =
     if (destructive) MaterialTheme.colorScheme.error
     else MaterialTheme.colorScheme.onSurface

@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tessera.R
+import app.tessera.rememberClassicMaterial
 import app.tessera.core.preferences.UserPreferences
 import app.tessera.core.ui.theme.TesseraTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -69,10 +70,12 @@ class ShareReceiverActivity : ComponentActivity() {
             val amoled by produceState(userPreferences.cachedAmoled, userPreferences) {
                 userPreferences.amoled.collect { value = it }
             }
+            val classic = rememberClassicMaterial(userPreferences)
 
             TesseraTheme(
                 themeMode = themeMode,
-                dynamicColor = dynamicColor,
+                classic = classic,
+                dynamicColor = if (classic) true else dynamicColor,
                 palette = themePalette,
                 style = themeStyle,
                 amoled = amoled,

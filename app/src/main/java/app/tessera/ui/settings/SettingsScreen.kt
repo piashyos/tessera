@@ -23,7 +23,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -47,10 +51,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.tessera.R
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.ui.UiTestTags
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.theme.TesseraTheme
 import app.tessera.sync.SyncIndicator
@@ -99,6 +105,7 @@ fun SettingsScreen(
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showEmptyTrashDialog by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val classic = LocalClassicMaterial.current
 
     val context = LocalContext.current
     val exportFileName = stringResource(R.string.settings_export_filename)
@@ -142,13 +149,13 @@ fun SettingsScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         // Transparent so the app-wide background + film grain shows through; the settings cards
         // paint their own opaque surface on top and stay grain-free.
-        containerColor = Color.Transparent,
+        containerColor = if (classic) MaterialTheme.colorScheme.background else Color.Transparent,
         topBar = {
             LargeTopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = if (classic) LocalTextStyle.current else MaterialTheme.typography.headlineLarge,
                     )
                 },
                 navigationIcon = {
@@ -163,10 +170,14 @@ fun SettingsScreen(
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                ),
+                colors = if (classic) {
+                    TopAppBarDefaults.topAppBarColors()
+                } else {
+                    TopAppBarDefaults.largeTopAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    )
+                },
             )
         },
     ) { innerPadding ->
@@ -174,13 +185,17 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(
-                start = TesseraSpacing.xl,
-                end = TesseraSpacing.xl,
-                top = TesseraSpacing.sm,
-                bottom = TesseraSpacing.xxxl,
-            ),
-            verticalArrangement = Arrangement.spacedBy(TesseraSpacing.lg),
+            contentPadding = if (classic) {
+                PaddingValues(bottom = TesseraSpacing.xxxl)
+            } else {
+                PaddingValues(
+                    start = TesseraSpacing.xl,
+                    end = TesseraSpacing.xl,
+                    top = TesseraSpacing.sm,
+                    bottom = TesseraSpacing.xxxl,
+                )
+            },
+            verticalArrangement = if (classic) Arrangement.Top else Arrangement.spacedBy(TesseraSpacing.lg),
         ) {
             item {
                 AccountSection(
@@ -256,6 +271,10 @@ private fun AccountSection(
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
 ) {
+    if (LocalClassicMaterial.current) {
+        ClassicAccountSection(state, onSignIn, onSignOut)
+        return
+    }
     SettingsGroup(label = stringResource(R.string.settings_section_account)) {
         Column(
             modifier = Modifier
@@ -325,6 +344,68 @@ private fun AccountSection(
                 }
             }
 
+            state.errorMessage?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicAccountSection(
+    state: SettingsState,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    SettingsGroup(label = stringResource(R.string.settings_section_account)) {
+        ListItem(
+            headlineContent = {
+                Text(state.displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_account))
+            },
+            supportingContent = {
+                Text(state.email ?: state.userId ?: stringResource(R.string.settings_signed_out))
+            },
+            leadingContent = { AccountAvatar(photoUrl = state.photoUrl, size = 40.dp) },
+        )
+        Column(
+            modifier = Modifier.padding(horizontal = TesseraSpacing.lg, vertical = TesseraSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(TesseraSpacing.sm),
+        ) {
+            if (!state.isSignedIn) {
+                Text(
+                    text = stringResource(R.string.settings_signed_out_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.isSignedIn) {
+                OutlinedButton(
+                    onClick = onSignOut,
+                    modifier = Modifier.testTag(UiTestTags.SettingsSignOut),
+                ) {
+                    Text(stringResource(R.string.settings_sign_out))
+                }
+            } else {
+                Button(
+                    onClick = onSignIn,
+                    enabled = !state.isBusy,
+                    modifier = Modifier.testTag(UiTestTags.SettingsSignIn),
+                ) {
+                    if (state.isBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(ButtonDefaults.IconSize),
+                            strokeWidth = 2.dp,
+                            color = LocalContentColor.current,
+                        )
+                        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                    }
+                    Text(stringResource(R.string.settings_sign_in))
+                }
+            }
             state.errorMessage?.let { message ->
                 Text(
                     text = message,
@@ -442,7 +523,7 @@ private fun AboutSection(onOpenLicenses: () -> Unit) {
 internal fun ValueChevron(value: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TesseraSpacing.xs),
+        horizontalArrangement = if (LocalClassicMaterial.current) Arrangement.Start else Arrangement.spacedBy(TesseraSpacing.xs),
     ) {
         SettingsValue(value)
         SettingsChevron()
@@ -464,9 +545,9 @@ private fun languageLabel(tag: String): String = when (tag) {
 }
 
 @Composable
-private fun AccountAvatar(photoUrl: String?) {
+private fun AccountAvatar(photoUrl: String?, size: Dp = 48.dp) {
     val avatarModifier = Modifier
-        .size(48.dp)
+        .size(size)
         .clip(CircleShape)
         .background(MaterialTheme.colorScheme.primaryContainer)
 

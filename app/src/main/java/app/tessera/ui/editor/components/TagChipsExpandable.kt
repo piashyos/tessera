@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,9 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +40,7 @@ import app.tessera.core.ui.rememberHaptics
 import app.tessera.core.ui.tessera.EntityIconView
 import app.tessera.core.ui.tessera.rememberTagChipColors
 import app.tessera.core.ui.tessera.rememberTagIcon
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -51,6 +56,7 @@ fun TagChipsExpandable(
     editable: Boolean = true,
 ) {
     val haptics = rememberHaptics()
+    val classic = LocalClassicMaterial.current
     val springExpand = spring<IntSize>(
         dampingRatio = 0.7f,
         stiffness = Spring.StiffnessMediumLow,
@@ -74,7 +80,7 @@ fun TagChipsExpandable(
             modifier = Modifier
                 .wrapContentWidth(Alignment.Start)
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, alignment = Alignment.Start),
+            horizontalArrangement = Arrangement.spacedBy(if (classic) 8.dp else 6.dp, alignment = Alignment.Start),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tags.forEach { tag ->
@@ -83,6 +89,30 @@ fun TagChipsExpandable(
                 // and a modest inline ✕.
                 val tagColors = rememberTagChipColors(tag)
                 val tagIcon = rememberTagIcon(tag)
+                if (classic) {
+                    InputChip(
+                        selected = false,
+                        onClick = { if (editable) { haptics.tick(); onRemoveTag(tag) } },
+                        label = { Text(if (tagIcon != null) tag else "#$tag") },
+                        leadingIcon = if (tagIcon != null) {
+                            { EntityIconView(tagIcon, tint = tagColors.accent, size = InputChipDefaults.IconSize) }
+                        } else {
+                            { Box(Modifier.size(InputChipDefaults.IconSize).background(tagColors.accent, CircleShape)) }
+                        },
+                        trailingIcon = if (editable) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.editor_remove_tag, tag),
+                                    modifier = Modifier.size(InputChipDefaults.IconSize),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                    return@forEach
+                }
                 Surface(
                     shape = CircleShape,
                     color = tagColors.container,
@@ -117,7 +147,14 @@ fun TagChipsExpandable(
                 }
             }
 
-            if (editable) {
+            if (editable && classic) {
+                IconButton(onClick = { haptics.tick(); onAddTagClick() }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.editor_add_tag),
+                    )
+                }
+            } else if (editable) {
                 Surface(
                     onClick = { haptics.tick(); onAddTagClick() },
                     shape = CircleShape,

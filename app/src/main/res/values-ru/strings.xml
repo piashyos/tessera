@@ -12,6 +12,8 @@
     <string name="note_empty_preview">Новая заметка ждёт свою первую строку.</string>
     <string name="note_pinned">Закреплено</string>
     <string name="create_note">Создать заметку</string>
+    <string name="notes_create_note_extended">Заметка</string>
+    <string name="editor_no_note_selected">Выберите заметку</string>
     <string name="notes_filter_tags">Фильтр по тегам</string>
     <string name="notes_view_mode_tiles">Плитка</string>
     <string name="notes_view_mode_list">Список</string>
@@ -143,6 +145,8 @@
     <string name="settings_grain_subtitle">Лёгкая текстура шума на всех фонах</string>
     <string name="settings_grain_intensity">Интенсивность</string>
     <string name="settings_grain_size">Размер зерна</string>
+    <string name="settings_classic_material_title">Классический Material You</string>
+    <string name="settings_classic_material_subtitle">Стандартный стиль Google Material 3</string>
     <string name="settings_gradient_title">Градиент фона</string>
     <string name="settings_gradient_subtitle">Мягкие цвета за содержимым</string>
     <string name="settings_background_motion_title">Анимация фона</string>

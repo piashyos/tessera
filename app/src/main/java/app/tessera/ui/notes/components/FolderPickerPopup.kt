@@ -1,5 +1,6 @@
 package app.tessera.ui.notes.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import app.tessera.R
 import app.tessera.core.ui.components.TesseraPopup
 import app.tessera.core.ui.tessera.TesseraDialog
+import app.tessera.core.ui.theme.LocalClassicMaterial
+import app.tessera.core.ui.components.classicPopupBlock
 import app.tessera.domain.model.Folder
 import app.tessera.domain.model.FolderId
 import com.composables.icons.lucide.Folder as FolderIcon
@@ -58,7 +63,8 @@ fun FolderPickerPopup(
         Text(
             text = stringResource(R.string.note_action_move),
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = if (LocalClassicMaterial.current) null else FontWeight.SemiBold,
+            modifier = Modifier.classicPopupBlock(),
         )
         FolderPickerRow(
             icon = Icons.Rounded.FolderOff,
@@ -98,6 +104,22 @@ private fun FolderPickerRow(
     onClick: () -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
+    if (LocalClassicMaterial.current) {
+        ListItem(
+            headlineContent = { Text(label) },
+            leadingContent = { Icon(imageVector = icon, contentDescription = null) },
+            trailingContent = onDelete?.let { delete ->
+                {
+                    IconButton(onClick = delete) {
+                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.folders_delete))
+                    }
+                }
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.clickable(onClick = onClick),
+        )
+        return
+    }
     Surface(
         onClick = onClick,
         color = Color.Transparent,

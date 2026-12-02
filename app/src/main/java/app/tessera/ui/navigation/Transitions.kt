@@ -61,3 +61,33 @@ object TesseraTransitions {
             transformOrigin = TransformOrigin(0.5f, 0.5f),
         ) + fadeOut(tween(DURATION_EXIT, easing = EmphasizedAccelerateEasing))
 }
+
+internal enum class TransitionStyle { Tessera, SharedAxisX }
+
+internal fun transitionStyleFor(classic: Boolean): TransitionStyle =
+    if (classic) TransitionStyle.SharedAxisX else TransitionStyle.Tessera
+
+internal object SharedAxisTransitions {
+    const val DURATION = 300
+    const val FADE_OUT = 105
+    const val FADE_IN = DURATION - FADE_OUT
+    const val POP_FADE = DURATION
+    val Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    private val FadeEasing = CubicBezierEasing(0f, 0f, 1f, 1f)
+
+    fun enter(distancePx: Int): EnterTransition =
+        slideInHorizontally(tween(DURATION, easing = Easing)) { distancePx } +
+            fadeIn(tween(FADE_IN, delayMillis = FADE_OUT, easing = FadeEasing))
+
+    fun exit(distancePx: Int): ExitTransition =
+        slideOutHorizontally(tween(DURATION, easing = Easing)) { -distancePx } +
+            fadeOut(tween(FADE_OUT, easing = FadeEasing))
+
+    fun popEnter(distancePx: Int): EnterTransition =
+        slideInHorizontally(tween(DURATION, easing = Easing)) { -distancePx } +
+            fadeIn(tween(POP_FADE, easing = FadeEasing))
+
+    fun popExit(distancePx: Int): ExitTransition =
+        slideOutHorizontally(tween(DURATION, easing = Easing)) { distancePx } +
+            fadeOut(tween(POP_FADE, easing = FadeEasing))
+}

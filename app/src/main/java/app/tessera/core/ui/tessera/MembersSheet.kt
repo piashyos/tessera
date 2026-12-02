@@ -13,9 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,7 +42,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.tessera.R
 import app.tessera.core.ui.components.TesseraInputField
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
+import app.tessera.core.ui.theme.accentRoles
 import app.tessera.core.ui.theme.colorForUser
 import app.tessera.domain.model.ShareMember
 import app.tessera.domain.model.ShareRole
@@ -143,6 +149,27 @@ private fun MemberRow(
     onChangeRole: (ShareRole) -> Unit,
     onRemove: () -> Unit,
 ) {
+    val trailing: @Composable () -> Unit = {
+        if (member.role == ShareRole.OWNER) {
+            RoleBadge(text = stringResource(R.string.members_owner_badge))
+        } else if (canManage) {
+            MemberRoleMenu(role = member.role, onChangeRole = onChangeRole, onRemove = onRemove)
+        } else {
+            RoleBadge(text = stringResource(roleLabel(member.role)))
+        }
+    }
+    if (LocalClassicMaterial.current) {
+        ListItem(
+            headlineContent = {
+                Text(member.displayName.ifBlank { member.email }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+            supportingContent = { Text(member.email, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingContent = { Avatar(member = member, size = 40.dp) },
+            trailingContent = trailing,
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -167,13 +194,7 @@ private fun MemberRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (member.role == ShareRole.OWNER) {
-            RoleBadge(text = stringResource(R.string.members_owner_badge))
-        } else if (canManage) {
-            MemberRoleMenu(role = member.role, onChangeRole = onChangeRole, onRemove = onRemove)
-        } else {
-            RoleBadge(text = stringResource(roleLabel(member.role)))
-        }
+        trailing()
     }
 }
 
@@ -187,7 +208,7 @@ private fun MemberRoleMenu(
     Box {
         RoleBadge(
             text = stringResource(roleLabel(role)),
-            modifier = Modifier.clickable { expanded = true },
+            onClick = { expanded = true },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             AssignableRoles.forEach { option ->
@@ -203,7 +224,7 @@ private fun MemberRoleMenu(
                 text = {
                     Text(
                         stringResource(R.string.members_remove),
-                        color = MaterialTheme.colorScheme.error,
+                        color = if (LocalClassicMaterial.current) Color.Unspecified else MaterialTheme.colorScheme.error,
                     )
                 },
                 onClick = {
@@ -253,7 +274,7 @@ private fun InviteSection(
             Box {
                 RoleBadge(
                     text = stringResource(roleLabel(role)),
-                    modifier = Modifier.clickable { roleMenu = true },
+                    onClick = { roleMenu = true },
                 )
                 DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
                     AssignableRoles.forEach { option ->
@@ -293,9 +314,21 @@ private fun InviteSection(
 }
 
 @Composable
-private fun RoleBadge(text: String, modifier: Modifier = Modifier) {
+private fun RoleBadge(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    if (LocalClassicMaterial.current) {
+        if (onClick != null) {
+            TextButton(onClick = onClick, modifier = modifier) {
+                Text(text)
+                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+            }
+        } else {
+            Text(text, modifier = modifier)
+        }
+        return
+    }
     Box(
         modifier = modifier
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -310,7 +343,8 @@ private fun RoleBadge(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Avatar(member: ShareMember, size: Dp) {
-    val bg = colorForUser(member.uid)
+    val classicRoles = if (LocalClassicMaterial.current) accentRoles(colorForUser(member.uid)) else null
+    val bg = classicRoles?.accent ?: colorForUser(member.uid)
     val label = member.displayName.ifBlank { member.email }
     Box(
         modifier = Modifier.size(size).clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
@@ -330,7 +364,7 @@ private fun Avatar(member: ShareMember, size: Dp) {
                 Text(
                     text = label.trim().firstOrNull()?.uppercase() ?: "?",
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (bg.luminance() > 0.5f) Color.Black else Color.White,
+                    color = classicRoles?.onAccent ?: if (bg.luminance() > 0.5f) Color.Black else Color.White,
                     textAlign = TextAlign.Center,
                 )
             }

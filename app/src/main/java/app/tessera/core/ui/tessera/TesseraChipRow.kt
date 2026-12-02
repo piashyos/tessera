@@ -2,7 +2,12 @@ package app.tessera.core.ui.tessera
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +23,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalViewConfiguration
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,8 +39,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 
 data class TesseraChip(
@@ -45,6 +61,7 @@ fun TesseraChipRow(
   // Non-null switches tag chips ("#…") from FilterChip to TagChip, which can see a long press.
   onChipLongClick: ((String) -> Unit)? = null,
 ) {
+  val classic = LocalClassicMaterial.current
   // No drop-shadow strip above/below the row — it reads as stray divider lines under the top bar.
   LazyRow(
     modifier = modifier.fillMaxWidth(),
@@ -58,6 +75,17 @@ fun TesseraChipRow(
       val isTag = chip.label.startsWith("#")
       val tagColors = if (isTag) rememberTagChipColors(chip.key) else null
       val tagIcon = if (isTag) rememberTagIcon(chip.key) else null
+      if (classic) {
+        ClassicChip(
+          chip = chip,
+          isTag = isTag,
+          tagIcon = tagIcon,
+          tagColors = tagColors,
+          onClick = { onChipClick(chip.key) },
+          onLongClick = if (isTag && onChipLongClick != null) ({ onChipLongClick(chip.key) }) else null,
+        )
+        return@items
+      }
       if (isTag && onChipLongClick != null) {
         TagChip(
           label = if (tagIcon != null) chip.label.removePrefix("#") else chip.label,
@@ -143,4 +171,59 @@ private fun TagChip(
       Text(label, style = MaterialTheme.typography.labelLarge)
     }
   }
+}
+
+@Composable
+private fun ClassicChip(
+  chip: TesseraChip,
+  isTag: Boolean,
+  tagIcon: EntityIcon?,
+  tagColors: TagChipColors?,
+  onClick: () -> Unit,
+  onLongClick: (() -> Unit)?,
+) {
+  val haptics = LocalHapticFeedback.current
+  val interactionSource = remember { MutableInteractionSource() }
+  val currentOnLongClick by rememberUpdatedState(onLongClick)
+  val currentOnClick by rememberUpdatedState(onClick)
+  var longPressed by remember { mutableStateOf(false) }
+  val longPressTimeout = LocalViewConfiguration.current.longPressTimeoutMillis
+  if (onLongClick != null) {
+    LaunchedEffect(interactionSource) {
+      interactionSource.interactions.collectLatest { interaction ->
+        when (interaction) {
+          is PressInteraction.Press -> {
+            longPressed = false
+            delay(longPressTimeout)
+            longPressed = true
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            currentOnLongClick?.invoke()
+          }
+          is PressInteraction.Cancel -> longPressed = false
+          else -> Unit
+        }
+      }
+    }
+  }
+  val label = if (tagIcon != null) chip.label.removePrefix("#") else chip.label
+  FilterChip(
+    selected = chip.selected,
+    onClick = { if (longPressed) longPressed = false else currentOnClick() },
+    label = { Text(label) },
+    leadingIcon = when {
+      tagIcon != null -> {
+        { EntityIconView(tagIcon, tint = tagColors!!.accent, size = 18.dp) }
+      }
+      isTag -> {
+        { Box(Modifier.size(18.dp).background(tagColors!!.accent, CircleShape)) }
+      }
+      else -> chip.leadingIcon
+    },
+    interactionSource = interactionSource,
+    modifier = if (onLongClick != null) {
+      Modifier.semantics { onLongClick { currentOnLongClick?.invoke(); true } }
+    } else {
+      Modifier
+    },
+  )
 }

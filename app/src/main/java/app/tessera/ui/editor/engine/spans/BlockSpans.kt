@@ -43,6 +43,22 @@ sealed class BlockSpan : MetricAffectingSpan(), LineHeightSpan {
 
     internal fun spacing(text: Spanned): Spacing = SpacingRules.of(text, text.getSpanStart(this), style)
 
+    private val scalePaint by lazy(LazyThreadSafetyMode.NONE) { Paint() }
+
+    protected open val lineTextSizePx: Float get() = style.bodyTextSizePx
+
+    private fun fitLineToScale(scale: app.tessera.ui.editor.engine.ClassicTypeScale, fm: Paint.FontMetricsInt, trimExtra: Boolean) {
+        scalePaint.typeface = Typeface.DEFAULT
+        scalePaint.textSize = lineTextSizePx
+        scalePaint.getFontMetricsInt(fm)
+        val delta = Math.round(scale.lineHeightPx(kind)) - (fm.descent - fm.ascent)
+        val above = delta / 2
+        fm.ascent -= above
+        fm.descent += delta - above - (if (trimExtra) Math.round(scale.lineExtraPx) else 0)
+        fm.top = fm.ascent
+        fm.bottom = fm.descent
+    }
+
     /** Margins and paddings (see [Spacing]) go into the height of the first and the last line of the paragraph. */
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
         val t = text as? Spanned ?: return
@@ -51,6 +67,7 @@ sealed class BlockSpan : MetricAffectingSpan(), LineHeightSpan {
         if (s < 0 || e <= s) return // a span collapsed by a deletion, not yet removed by the normalizer, is not a paragraph: it would count twice
         val sp = spacing(t)
         baked = sp
+        style.classicScale?.let { fitLineToScale(it, fm, end < t.length || t[end - 1] == '\n') }
         if (start <= s) {
             fm.ascent -= sp.extraTop; fm.top -= sp.extraTop
             afterFirstLine = fm.top to fm.ascent
@@ -95,12 +112,17 @@ class HeadingSpan(override val kind: ParagraphKind, override val style: EditorSt
     }
     private val serif = kind == ParagraphKind.Title || kind == ParagraphKind.Heading
 
+    override val lineTextSizePx: Float get() = size
+
     override fun updateMeasureState(paint: TextPaint) = apply(paint)
     override fun updateDrawState(tp: TextPaint) = apply(tp)
 
     private fun apply(p: TextPaint) {
         p.textSize = size
-        p.typeface = if (serif) Weighted.bold(style.serifTypeface ?: Typeface.SERIF) else Weighted.of(p.typeface, 600)
+        val scale = style.classicScale
+        p.typeface = if (scale != null) {
+            Weighted.of(style.serifTypeface ?: Typeface.DEFAULT, scale.weight(kind)) ?: Typeface.DEFAULT
+        } else if (serif) Weighted.bold(style.serifTypeface ?: Typeface.SERIF) else Weighted.of(p.typeface, 600)
     }
 
     override fun restyled(style: EditorStyle) = HeadingSpan(kind, style)
@@ -111,6 +133,7 @@ class ListItemSpan(override val kind: ParagraphKind.ListItem, override val style
     private val palette = CheckboxPalette().apply {
         boxColor = style.accentColor
         tickColor = style.checkboxTickColor
+        outlineColor = style.checkboxOutlineColor
     }
     private val checkbox = TesseraCheckboxDrawable(kind.checked, palette, style.checkboxCornerPx, style.checkboxStrokePx)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)

@@ -13,6 +13,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 
 /**
@@ -29,6 +30,27 @@ fun SettingsGroup(
     label: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (LocalClassicMaterial.current) {
+        Column(modifier = modifier.fillMaxWidth()) {
+            if (label != null) {
+                androidx.compose.material3.Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(
+                        start = TesseraSpacing.lg,
+                        end = TesseraSpacing.lg,
+                        top = TesseraSpacing.lg,
+                        bottom = TesseraSpacing.sm,
+                    ),
+                )
+            }
+            Column(modifier = Modifier.fillMaxWidth(), content = content)
+        }
+        return
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         if (label != null) {
             androidx.compose.material3.Text(
@@ -55,6 +77,7 @@ fun SettingsGroup(
 /** Inset hairline separator between rows inside a [SettingsGroup]; [inset] lines it up with the rows' text (56dp after an icon). */
 @Composable
 fun SettingsDivider(modifier: Modifier = Modifier, inset: Dp = 56.dp) {
+    if (LocalClassicMaterial.current) return
     HorizontalDivider(
         modifier = modifier.padding(start = inset),
         thickness = 1.dp,

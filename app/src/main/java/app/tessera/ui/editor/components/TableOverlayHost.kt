@@ -9,9 +9,12 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import app.tessera.core.text.markdownblocks.TableGrid
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.ui.editor.engine.TableZone
 import app.tessera.ui.editor.engine.TesseraEditText
 import app.tessera.ui.editor.engine.tableZones
@@ -40,7 +44,7 @@ class TableBarState(
 )
 
 /** The theme the overlays are drawn in: they are separate compositions and know nothing of the screen's. */
-internal class OverlayTheme(val colors: ColorScheme, val typography: Typography, val shapes: Shapes)
+internal class OverlayTheme(val colors: ColorScheme, val typography: Typography, val shapes: Shapes, val classic: Boolean = false)
 
 /**
  * The editor and, over each table of its text, an overlay with the table's cells ([TableBlockEditor], phase 2 spec §4 variant A, plan E1).
@@ -224,16 +228,22 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
             compose.setContent {
                 val th = theme
                 val grid = shown
-                if (th != null && grid != null) MaterialTheme(colorScheme = th.colors, typography = th.typography, shapes = th.shapes) {
-                    TableBlockEditor(
-                        grid = grid,
-                        onGridChange = ::edit,
-                        modifier = Modifier.fillMaxWidth(),
-                        onCellFocusChanged = ::onCellFocus,
-                        readOnly = readOnly,
-                        enterMovesOn = true,
-                        onEnterInLastCell = { commit(); editor.focusAfterTable(ps) },
-                    )
+                if (th != null && grid != null) {
+                    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                    val motion = if (th.classic) MotionScheme.standard() else MaterialTheme.motionScheme
+                    CompositionLocalProvider(LocalClassicMaterial provides th.classic) {
+                        MaterialTheme(colorScheme = th.colors, motionScheme = motion, typography = th.typography, shapes = th.shapes) {
+                            TableBlockEditor(
+                                grid = grid,
+                                onGridChange = ::edit,
+                                modifier = Modifier.fillMaxWidth(),
+                                onCellFocusChanged = ::onCellFocus,
+                                readOnly = readOnly,
+                                enterMovesOn = true,
+                                onEnterInLastCell = { commit(); editor.focusAfterTable(ps) },
+                            )
+                        }
+                    }
                 }
             }
             addOnLayoutChangeListener { _, _, t, _, b, _, _, _, _ -> editor.reportTableHeight(index, b - t) }

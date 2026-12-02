@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -39,6 +41,24 @@ fun SettingsRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    if (LocalClassicMaterial.current) {
+        ListItem(
+            headlineContent = { Text(title) },
+            supportingContent = subtitle?.let { text -> { Text(text) } },
+            leadingContent = leadingIcon?.let { icon ->
+                {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            },
+            trailingContent = trailing,
+            modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        )
+        return
+    }
     val contentColor =
         if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     val iconColor =
@@ -89,6 +109,10 @@ fun SettingsRow(
 /** Trailing read-only value text for a [SettingsRow] (e.g. the currently selected theme). */
 @Composable
 fun SettingsValue(text: String) {
+    if (LocalClassicMaterial.current) {
+        Text(text)
+        return
+    }
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
@@ -99,6 +123,10 @@ fun SettingsValue(text: String) {
 /** Trailing chevron affordance for a [SettingsRow] that opens another screen or sheet. */
 @Composable
 fun SettingsChevron() {
+    if (LocalClassicMaterial.current) {
+        Icon(imageVector = Icons.Rounded.ChevronRight, contentDescription = null)
+        return
+    }
     Icon(
         imageVector = Icons.Rounded.ChevronRight,
         contentDescription = null,

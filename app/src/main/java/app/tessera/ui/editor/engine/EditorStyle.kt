@@ -97,4 +97,30 @@ data class EditorStyle(
     val cardThumbCornerPx: Float = 12f,
     val cardGapPx: Float = 12f,
     val cardIconPx: Float = 24f,
+    val classicScale: ClassicTypeScale? = null,
+    val checkboxOutlineColor: Int? = null,
 )
+
+data class ClassicTypeScale(
+    val titleLineHeightPx: Float,
+    val headingLineHeightPx: Float,
+    val subheadingLineHeightPx: Float,
+    val bodyLineHeightPx: Float,
+    val titleWeight: Int,
+    val headingWeight: Int,
+    val subheadingWeight: Int,
+    val lineExtraPx: Float,
+) {
+    fun lineHeightPx(kind: app.tessera.core.text.notedoc.ParagraphKind): Float = when (kind) {
+        app.tessera.core.text.notedoc.ParagraphKind.Title -> titleLineHeightPx
+        app.tessera.core.text.notedoc.ParagraphKind.Heading -> headingLineHeightPx
+        app.tessera.core.text.notedoc.ParagraphKind.Subheading -> subheadingLineHeightPx
+        else -> bodyLineHeightPx
+    }
+
+    fun weight(kind: app.tessera.core.text.notedoc.ParagraphKind): Int = when (kind) {
+        app.tessera.core.text.notedoc.ParagraphKind.Title -> titleWeight
+        app.tessera.core.text.notedoc.ParagraphKind.Heading -> headingWeight
+        else -> subheadingWeight
+    }
+}

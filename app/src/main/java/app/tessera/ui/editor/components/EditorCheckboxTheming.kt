@@ -15,6 +15,7 @@ import android.graphics.drawable.Drawable
 class CheckboxPalette {
     @Volatile var boxColor: Int = 0
     @Volatile var tickColor: Int = 0
+    @Volatile var outlineColor: Int? = null
 }
 
 /**
@@ -47,7 +48,7 @@ internal class TesseraCheckboxDrawable(
         } else {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = strokePx
-            paint.color = palette.boxColor
+            paint.color = palette.outlineColor ?: palette.boxColor
             val inset = strokePx / 2f
             rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset)
             canvas.drawRoundRect(rect, cornerPx, cornerPx, paint)

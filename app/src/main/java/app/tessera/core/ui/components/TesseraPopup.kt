@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -20,12 +21,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
@@ -36,6 +39,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
@@ -73,6 +79,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.theme.GlassBlurRadius
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraMotion
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -86,6 +93,7 @@ import kotlin.math.roundToInt
  * Modal card over a blurred backdrop, dismissed by the backdrop tap, Back or a swipe down.
  * [onDismiss] MUST turn [visible] to `false`: after a swipe the card is already off the screen and stays there until [visible] flips.
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TesseraPopup(
     visible: Boolean,
@@ -100,11 +108,16 @@ fun TesseraPopup(
     footer: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val classic = LocalClassicMaterial.current
+    val motionScheme = MaterialTheme.motionScheme
+    fun <T> smoothSpec(): FiniteAnimationSpec<T> = if (classic) motionScheme.defaultSpatialSpec() else TesseraMotion.smoothSpring()
+    fun <T> smoothEffectsSpec(): FiniteAnimationSpec<T> = if (classic) motionScheme.defaultEffectsSpec() else TesseraMotion.smoothSpring()
+    fun <T> snappySpec(): FiniteAnimationSpec<T> = if (classic) motionScheme.fastSpatialSpec() else TesseraMotion.snappySpring()
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
     val sixtyPercent = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
     val frostColor = MaterialTheme.colorScheme.surface
-    val scrimColor = MaterialTheme.colorScheme.scrim
+    val scrimColor = if (classic) BottomSheetDefaults.ScrimColor else MaterialTheme.colorScheme.scrim
     val insets = WindowInsets.ime.union(WindowInsets.navigationBars)
     var closing by remember { mutableStateOf(false) }
     // While the card leaves its bottom padding and keyboardVisible stay as they were: the keyboard goes away on its own,
@@ -116,7 +129,8 @@ fun TesseraPopup(
         frozen.keyboardVisible = frozen.imeBottomPx > WindowInsets.navigationBars.getBottom(density)
     }
     val keyboardVisible = frozen.keyboardVisible
-    val cardBottomGap = if (keyboardVisible) 12.dp else 16.dp
+    val pinnedToBottom = classic && bottomInset == 0.dp && !keyboardVisible
+    val cardBottomGap = if (classic) 0.dp else if (keyboardVisible) 12.dp else 16.dp
     // With a bottom inset the card also stops under the status bar, but never gets shorter than three rows (landscape with the keyboard up).
     // A popup with a footer also stops above the keyboard: its buttons must not hide behind it.
     val maxCardHeight = if (bottomInset == 0.dp && (footer == null || !keyboardVisible)) {
@@ -170,7 +184,7 @@ fun TesseraPopup(
             // The target is beyond the threshold by a card height: the threshold is crossed at speed, not in the tail.
             val target = max(windowHeight, goneAtPx + cardHeight)
             settleJob = scope.launch {
-                AnimationState(offset, max(velocity, 0f)).animateTo(target, TesseraMotion.smoothSpring()) {
+                AnimationState(offset, max(velocity, 0f)).animateTo(target, smoothSpec()) {
                     offset = value
                     if (value >= goneAtPx) cancelAnimation()
                 }
@@ -182,7 +196,7 @@ fun TesseraPopup(
             }
         } else {
             settleJob = scope.launch {
-                AnimationState(offset, velocity).animateTo(0f, TesseraMotion.snappySpring()) {
+                AnimationState(offset, velocity).animateTo(0f, snappySpec()) {
                     if (currentVisible) offset = value.coerceAtLeast(0f) else cancelAnimation()
                 }
             }
@@ -229,13 +243,27 @@ fun TesseraPopup(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(TesseraMotion.smoothSpring()),
-        exit = if (gone) ExitTransition.None else fadeOut(TesseraMotion.smoothSpring()),
+        enter = fadeIn(smoothEffectsSpec()),
+        exit = if (gone) ExitTransition.None else fadeOut(smoothEffectsSpec()),
         modifier = modifier,
     ) {
         BackHandler(enabled = visible, onBack = dismiss) // while closing, `dismiss` does nothing: Back is swallowed
 
         Box(modifier = Modifier.fillMaxSize()) {
+            if (classic) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = progress() }
+                        .background(scrimColor)
+                        .testTag(UiTestTags.PopupScrim)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = dismiss,
+                        ),
+                )
+            } else {
             // Blurred + dimmed backdrop, fading out as the card goes down; tap to dismiss
             Box(
                 modifier = Modifier
@@ -261,25 +289,27 @@ fun TesseraPopup(
                     .graphicsLayer { alpha = progress() }
                     .background(scrimColor.copy(alpha = 0.25f)),
             )
+            }
 
             // Bottom-anchored card; slides up while the scrim fades.
             // Sits above the keyboard (12dp gap) or, when the keyboard is hidden,
             // above the nav bar with a doubled 24dp gap.
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
-                shadowElevation = 8.dp,
+                shape = if (classic) BottomSheetDefaults.ExpandedShape else RoundedCornerShape(24.dp),
+                color = if (classic) BottomSheetDefaults.ContainerColor else MaterialTheme.colorScheme.surface,
+                tonalElevation = if (classic) 0.dp else 3.dp,
+                shadowElevation = if (classic) 0.dp else 8.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .animateEnterExit(
-                        enter = slideInVertically(TesseraMotion.smoothSpring()) { it },
-                        exit = if (gone) ExitTransition.None else slideOutVertically(TesseraMotion.smoothSpring()) { it },
+                        enter = slideInVertically(smoothSpec()) { it },
+                        exit = if (gone) ExitTransition.None else slideOutVertically(smoothSpec()) { it },
                     )
-                    .padding(bottom = with(density) { frozen.bottomPx.toDp() })
+                    .padding(bottom = if (pinnedToBottom) 0.dp else with(density) { frozen.bottomPx.toDp() })
                     .consumeWindowInsets(insets)
+                    .then(if (classic) Modifier.widthIn(max = BottomSheetDefaults.SheetMaxWidth) else Modifier)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
+                    .then(if (classic) Modifier else Modifier.padding(horizontal = 12.dp))
                     .padding(bottom = cardBottomGap + bottomInset)
                     .offset { IntOffset(0, offset.roundToInt()) }
                     .onGloballyPositioned {
@@ -311,13 +341,14 @@ fun TesseraPopup(
                     LocalTextSelectionColors provides
                         if (closing) TextSelectionColors(handleColor = Color.Transparent, backgroundColor = selectionColors.backgroundColor) else selectionColors,
                 ) {
+                    val cardBody: @Composable () -> Unit = {
                     if (footer == null) {
                         Column(
                             modifier = Modifier
                                 .heightIn(max = maxCardHeight)
                                 .verticalScroll(rememberScrollState())
-                                .padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                                .then(if (classic) Modifier else Modifier.padding(20.dp)),
+                            verticalArrangement = if (classic) Arrangement.Top else Arrangement.spacedBy(16.dp),
                             content = content,
                         )
                     } else {
@@ -326,16 +357,31 @@ fun TesseraPopup(
                                 modifier = Modifier
                                     .weight(1f, fill = false)
                                     .verticalScroll(rememberScrollState())
-                                    .padding(start = 20.dp, top = 20.dp, end = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    .then(if (classic) Modifier else Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp)),
+                                verticalArrangement = if (classic) Arrangement.Top else Arrangement.spacedBy(16.dp),
                                 content = content,
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth().padding(
+                                    if (classic) PaddingValues(horizontal = 24.dp, vertical = 16.dp) else PaddingValues(20.dp),
+                                ),
+                                horizontalArrangement = if (classic) Arrangement.spacedBy(8.dp, Alignment.End) else Arrangement.spacedBy(12.dp),
                                 content = footer,
                             )
                         }
+                    }
+                    }
+                    if (classic) {
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = maxCardHeight)
+                                .padding(bottom = if (pinnedToBottom) with(density) { frozen.bottomPx.toDp() } else 0.dp),
+                        ) {
+                            BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
+                            cardBody()
+                        }
+                    } else {
+                        cardBody()
                     }
                 }
             }

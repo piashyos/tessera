@@ -270,19 +270,19 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     /** Intermediate save (ON_STOP): never deletes, a blank text is left alone (see [persist]). */
-    fun flush() {
+    fun flush(): Job {
         autosaveJob?.cancel()
         autosaveJob = null
         autosavePending = false
-        viewModelScope.launch { persist() }
+        return viewModelScope.launch { persist() }
     }
 
     /** Back (arrow or system): the last save of the visit; a note left blank is deleted. */
-    fun flushAndLeave() {
+    fun flushAndLeave(): Job {
         autosaveJob?.cancel()
         autosaveJob = null
         autosavePending = false
-        viewModelScope.launch { persist(leaving = true) }
+        return viewModelScope.launch { persist(leaving = true) }
     }
 
     fun delete() {

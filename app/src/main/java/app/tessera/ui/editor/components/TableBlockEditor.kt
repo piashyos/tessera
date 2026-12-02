@@ -19,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.tessera.R
 import app.tessera.core.text.markdownblocks.TableGrid
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -158,9 +161,10 @@ fun TableActionsBar(
     onDeleteTable: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val classic = LocalClassicMaterial.current
     Row(
         modifier = modifier
-            .height(48.dp)
+            .then(if (classic) Modifier else Modifier.height(48.dp))
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -191,7 +195,7 @@ fun TableActionsBar(
         TableActionButton(
             icon = Icons.Rounded.Delete,
             contentDescriptionRes = R.string.table_delete,
-            tint = MaterialTheme.colorScheme.error,
+            tint = if (classic) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
             onClick = onDeleteTable,
         )
     }
@@ -199,6 +203,10 @@ fun TableActionsBar(
 
 @Composable
 private fun TableGroupSeparator() {
+    if (LocalClassicMaterial.current) {
+        VerticalDivider(modifier = Modifier.padding(horizontal = 6.dp).height(24.dp))
+        return
+    }
     Box(
         Modifier
             .padding(horizontal = 6.dp)
@@ -217,6 +225,12 @@ private fun TableActionButton(
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: () -> Unit,
 ) {
+    if (LocalClassicMaterial.current) {
+        IconButton(onClick = onClick, enabled = enabled) {
+            Icon(imageVector = icon, contentDescription = stringResource(contentDescriptionRes))
+        }
+        return
+    }
     Surface(
         onClick = onClick,
         enabled = enabled,

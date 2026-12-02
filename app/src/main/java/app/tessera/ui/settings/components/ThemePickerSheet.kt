@@ -1,6 +1,7 @@
 package app.tessera.ui.settings.components
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.RadioButton
@@ -24,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -35,6 +40,7 @@ import app.tessera.core.ui.tessera.TesseraBottomSheet
 import app.tessera.core.ui.theme.schemeForSeed
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraShapes
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.theme.paletteColors
@@ -54,6 +60,7 @@ fun ThemePickerSheet(
     selectedPalette: ThemePalette,
     selectedStyle: ThemeStyle,
     amoled: Boolean,
+    classic: Boolean = false,
     onSelectTheme: (ThemeMode) -> Unit,
     onToggleDynamic: (Boolean) -> Unit,
     onSelectPalette: (ThemePalette) -> Unit,
@@ -67,15 +74,21 @@ fun ThemePickerSheet(
         modifier = modifier,
         header = { Text(stringResource(R.string.settings_theme_sheet_title)) },
     ) {
-        ThemePreviewCard(
-            modifier = Modifier.padding(
-                start = TesseraSpacing.xxl,
-                end = TesseraSpacing.xxl,
-                bottom = TesseraSpacing.lg,
-            ),
-        )
+        if (!classic) {
+            ThemePreviewCard(
+                modifier = Modifier.padding(
+                    start = TesseraSpacing.xxl,
+                    end = TesseraSpacing.xxl,
+                    bottom = TesseraSpacing.lg,
+                ),
+            )
+        }
 
-        if (dynamicColor && dynamicColorSupported) {
+        if (classic) {
+            if (dynamicColorSupported) {
+                StyleSelector(selected = selectedStyle, onSelect = onSelectStyle)
+            }
+        } else if (dynamicColor && dynamicColorSupported) {
             // Dynamic color on: the wallpaper seed drives everything; offer the scheme style.
             StyleSelector(selected = selectedStyle, onSelect = onSelectStyle)
         } else {
@@ -102,32 +115,34 @@ fun ThemePickerSheet(
             onClick = { onSelectTheme(ThemeMode.DARK) },
         )
 
-        if (dynamicColorSupported) {
+        if (!classic) {
+            if (dynamicColorSupported) {
+                SettingsRow(
+                    leadingIcon = null,
+                    title = stringResource(R.string.settings_dynamic_color),
+                    subtitle = stringResource(R.string.settings_dynamic_color_subtitle),
+                    onClick = { onToggleDynamic(!dynamicColor) },
+                    trailing = {
+                        Switch(
+                            checked = dynamicColor,
+                            onCheckedChange = { onToggleDynamic(it) },
+                        )
+                    },
+                )
+            }
             SettingsRow(
                 leadingIcon = null,
-                title = stringResource(R.string.settings_dynamic_color),
-                subtitle = stringResource(R.string.settings_dynamic_color_subtitle),
-                onClick = { onToggleDynamic(!dynamicColor) },
+                title = stringResource(R.string.settings_amoled),
+                subtitle = stringResource(R.string.settings_amoled_subtitle),
+                onClick = { onToggleAmoled(!amoled) },
                 trailing = {
                     Switch(
-                        checked = dynamicColor,
-                        onCheckedChange = { onToggleDynamic(it) },
+                        checked = amoled,
+                        onCheckedChange = { onToggleAmoled(it) },
                     )
                 },
             )
         }
-        SettingsRow(
-            leadingIcon = null,
-            title = stringResource(R.string.settings_amoled),
-            subtitle = stringResource(R.string.settings_amoled_subtitle),
-            onClick = { onToggleAmoled(!amoled) },
-            trailing = {
-                Switch(
-                    checked = amoled,
-                    onCheckedChange = { onToggleAmoled(it) },
-                )
-            },
-        )
     }
 }
 
@@ -143,10 +158,11 @@ private fun StyleSelector(
     val context = LocalContext.current
     // Preview the variant of the APP's resolved theme, not the system's.
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val classic = LocalClassicMaterial.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TesseraSpacing.xxl, vertical = TesseraSpacing.md),
+            .padding(horizontal = if (classic) TesseraSpacing.lg else TesseraSpacing.xxl, vertical = TesseraSpacing.md),
         verticalArrangement = Arrangement.spacedBy(TesseraSpacing.md),
     ) {
         Text(
@@ -156,7 +172,7 @@ private fun StyleSelector(
         )
         Row(
             modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(TesseraSpacing.md),
+            horizontalArrangement = if (classic) Arrangement.SpaceBetween else Arrangement.spacedBy(TesseraSpacing.md),
         ) {
             val seed = if (dynamicColorSupported) {
                 ContextCompat.getColor(context, android.R.color.system_accent1_500)
@@ -167,6 +183,33 @@ private fun StyleSelector(
                 val preview = schemeForSeed(seed, style, dark)
                 val name = styleName(style)
                 val ring = MaterialTheme.colorScheme.primary
+                if (classic) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .selectable(selected = style == selected, role = Role.RadioButton, onClick = { onSelect(style) })
+                            .semantics { contentDescription = name },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(preview.primary)
+                                    .then(if (style == selected) Modifier.border(2.dp, ring, CircleShape) else Modifier),
+                            )
+                        }
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    return@forEach
+                }
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -205,6 +248,15 @@ private fun ThemeRadioRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    if (LocalClassicMaterial.current) {
+        ListItem(
+            headlineContent = { Text(label) },
+            leadingContent = { RadioButton(selected = selected, onClick = null) },
+            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        )
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
