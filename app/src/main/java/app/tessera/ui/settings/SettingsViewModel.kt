@@ -133,6 +133,7 @@ class SettingsViewModel @Inject constructor(
                 userId = profile?.id?.value,
                 displayName = profile?.displayName,
                 email = profile?.email,
+                photoUrl = profile?.photoUrl,
                 themeMode = theme.mode,
                 dynamicColor = theme.dynamic,
                 themePalette = theme.palette,

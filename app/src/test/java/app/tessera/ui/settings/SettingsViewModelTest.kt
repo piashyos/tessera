@@ -58,6 +58,25 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `the signed-in account photo reaches the state and goes away on sign-out`() =
+        runTest(dispatcher.scheduler) {
+            val photo = "https://lh3.googleusercontent.com/a/photo"
+            val auth = FakeAuthRepository(signInResult = Result.success(UserId("uid-new")), photoUrl = photo)
+            val viewModel = createViewModel(auth, FakeAccountRepository(owner = null))
+
+            viewModel.state.test {
+                assertNull(awaitItem().photoUrl)
+                viewModel.onSignIn()
+                advanceUntilIdle()
+                assertEquals(photo, expectMostRecentItem().photoUrl)
+
+                auth.signOut()
+                advanceUntilIdle()
+                assertNull(expectMostRecentItem().photoUrl)
+            }
+        }
+
+    @Test
     fun `sign-in with no prior owner adopts local notes without a dialog`() =
         runTest(dispatcher.scheduler) {
             val auth = FakeAuthRepository(signInResult = Result.success(UserId("uid-new")))
@@ -485,6 +504,7 @@ private class FakeUserPreferences : UserPreferences {
 
 private class FakeAuthRepository(
     private val signInResult: Result<UserId>,
+    private val photoUrl: String? = null,
 ) : AuthRepository {
     private val mutableUser = MutableStateFlow<UserId?>(null)
     private val mutableProfile = MutableStateFlow<UserProfile?>(null)
@@ -496,7 +516,7 @@ private class FakeAuthRepository(
     override suspend fun signIn(): Result<UserId> {
         signInResult.onSuccess {
             mutableUser.value = it
-            mutableProfile.value = UserProfile(id = it, displayName = null, email = null, photoUrl = null)
+            mutableProfile.value = UserProfile(id = it, displayName = null, email = null, photoUrl = photoUrl)
         }
         return signInResult
     }
