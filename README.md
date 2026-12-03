@@ -1,6 +1,42 @@
+<p align="center">
+  <img src="docs/screenshots/hero.webp" alt="Tessera on three phones: the editor in dark theme, the notes list and the appearance settings" width="100%">
+</p>
+
 # Tessera
 
-A fast, local-first Android notes app (Room) with a modern Compose UI, optional cloud sync, and Google sign-in.
+Notes for Android that live on the phone first. Every note is saved locally as Markdown, so the app works the same with no connection at all; sign in with Google only if you want your notes on another device too.
+
+**[Download the latest APK](https://github.com/piashyos/tessera/releases/latest)** · Android 8.0 or newer · English and Russian
+
+## What it does
+
+- An editor with headings, checklists, quotes, code blocks, images and links. Paste a bare link on an empty line and it turns into a preview card with the page title and a thumbnail.
+- Nested folders and tags, each with a color and a Lucide icon or an emoji; notes pick up the tint of their folder.
+- Pinned notes on top, the rest grouped by date, as a list or a grid.
+- Optional Google sign-in syncs notes through Firebase, and images go through Google Drive.
+- Export of your notes as a Markdown `.zip`.
+
+## Light and dark
+
+<p align="center">
+  <img src="docs/screenshots/screens-light.webp" alt="Light theme: notes list, editor, folders in the side menu and settings" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/screens-dark.webp" alt="Dark theme: notes list, editor, side menu and appearance settings" width="100%">
+</p>
+
+## Two designs
+
+The Tessera design has its own warm palette, Playfair Display headings, glass bars, film grain and a slow background gradient that reacts to touch. If you'd rather have stock Android, one switch in Settings → Appearance turns all of that off and the app renders plain Material 3 with colors taken from your wallpaper; on tablets it also shows the list and the open note side by side.
+
+<p align="center">
+  <img src="docs/screenshots/design-switch.webp" alt="The same notes in the Tessera design and in classic Material You, and the settings screen in classic Material You" width="100%">
+</p>
+
+## Development
+
+Kotlin, Jetpack Compose with Material 3, Hilt, Room, WorkManager, Firebase Auth and Firestore, Google Drive for images, Aztec for the editor.
 
 - **Package:** `app.tessera`
 - **Build:** `./gradlew :app:assembleDebug`
