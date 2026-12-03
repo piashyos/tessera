@@ -2,7 +2,13 @@ package app.tessera.ui.settings
 
 import android.content.res.Configuration
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -28,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -43,12 +51,15 @@ import app.tessera.core.preferences.ThemePalette
 import app.tessera.core.preferences.ThemeStyle
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.theme.LocalClassicMaterial
+import app.tessera.core.ui.theme.TesseraMotion
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.theme.TesseraTheme
 import app.tessera.core.ui.theme.serifAt
+import app.tessera.ui.settings.components.ClassicTileGap
 import app.tessera.ui.settings.components.SettingsChevron
 import app.tessera.ui.settings.components.SettingsGroup
 import app.tessera.ui.settings.components.SettingsRow
+import app.tessera.ui.settings.components.classicTileShapes
 import app.tessera.ui.settings.components.settingsTileColor
 import app.tessera.ui.settings.components.ThemePickerSheet
 import com.composables.icons.lucide.Blend
@@ -157,73 +168,77 @@ fun AppearanceScreen(
                         onClick = { showThemeSheet = true },
                         trailing = { SettingsChevron() },
                     )
-                    if (!state.classicMaterial) {
-                        SettingsRow(
-                            modifier = Modifier.testTag(UiTestTags.AppearanceGradientRow),
-                            leadingIcon = Lucide.Blend,
-                            title = stringResource(R.string.settings_gradient_title),
-                            subtitle = stringResource(R.string.settings_gradient_subtitle),
-                            checked = state.gradientEnabled,
-                            onCheckedChange = onSetGradientEnabled,
-                            trailing = {
-                                Switch(
-                                    checked = state.gradientEnabled,
-                                    onCheckedChange = onSetGradientEnabled,
-                                    modifier = Modifier.labeled(R.string.settings_gradient_title),
-                                )
-                            },
-                        )
-                        if (state.gradientEnabled) {
+                    RevealVisibility(visible = !state.classicMaterial) {
+                        Column(verticalArrangement = Arrangement.spacedBy(ClassicTileGap)) {
                             SettingsRow(
-                                modifier = Modifier.testTag(UiTestTags.AppearanceMotionRow),
-                                leadingIcon = Lucide.Waves,
-                                title = stringResource(R.string.settings_background_motion_title),
-                                subtitle = stringResource(R.string.settings_background_motion_subtitle),
-                                checked = state.backgroundMotionEnabled,
-                                onCheckedChange = onSetBackgroundMotionEnabled,
+                                modifier = Modifier.testTag(UiTestTags.AppearanceGradientRow),
+                                leadingIcon = Lucide.Blend,
+                                title = stringResource(R.string.settings_gradient_title),
+                                subtitle = stringResource(R.string.settings_gradient_subtitle),
+                                checked = state.gradientEnabled,
+                                onCheckedChange = onSetGradientEnabled,
                                 trailing = {
                                     Switch(
-                                        checked = state.backgroundMotionEnabled,
-                                        onCheckedChange = onSetBackgroundMotionEnabled,
-                                        modifier = Modifier.labeled(R.string.settings_background_motion_title),
+                                        checked = state.gradientEnabled,
+                                        onCheckedChange = onSetGradientEnabled,
+                                        modifier = Modifier.labeled(R.string.settings_gradient_title),
                                     )
                                 },
                             )
-                        }
-                        SettingsRow(
-                            modifier = Modifier.testTag(UiTestTags.AppearanceGrainRow),
-                            leadingIcon = Lucide.Grip,
-                            title = stringResource(R.string.settings_grain_title),
-                            subtitle = stringResource(R.string.settings_grain_subtitle),
-                            checked = state.grainEnabled,
-                            onCheckedChange = onSetGrainEnabled,
-                            trailing = {
-                                Switch(
-                                    checked = state.grainEnabled,
-                                    onCheckedChange = onSetGrainEnabled,
-                                    modifier = Modifier.labeled(R.string.settings_grain_title),
+                            RevealVisibility(visible = state.gradientEnabled) {
+                                SettingsRow(
+                                    modifier = Modifier.testTag(UiTestTags.AppearanceMotionRow),
+                                    leadingIcon = Lucide.Waves,
+                                    title = stringResource(R.string.settings_background_motion_title),
+                                    subtitle = stringResource(R.string.settings_background_motion_subtitle),
+                                    checked = state.backgroundMotionEnabled,
+                                    onCheckedChange = onSetBackgroundMotionEnabled,
+                                    trailing = {
+                                        Switch(
+                                            checked = state.backgroundMotionEnabled,
+                                            onCheckedChange = onSetBackgroundMotionEnabled,
+                                            modifier = Modifier.labeled(R.string.settings_background_motion_title),
+                                        )
+                                    },
                                 )
-                            },
-                        )
-                        if (state.grainEnabled) {
-                            GrainIntensityRow(
-                                label = stringResource(R.string.settings_grain_intensity),
-                                value = state.grainIntensity,
-                                onValueChange = onSetGrainIntensity,
+                            }
+                            SettingsRow(
+                                modifier = Modifier.testTag(UiTestTags.AppearanceGrainRow),
+                                leadingIcon = Lucide.Grip,
+                                title = stringResource(R.string.settings_grain_title),
+                                subtitle = stringResource(R.string.settings_grain_subtitle),
+                                checked = state.grainEnabled,
+                                onCheckedChange = onSetGrainEnabled,
+                                trailing = {
+                                    Switch(
+                                        checked = state.grainEnabled,
+                                        onCheckedChange = onSetGrainEnabled,
+                                        modifier = Modifier.labeled(R.string.settings_grain_title),
+                                    )
+                                },
                             )
-                            GrainIntensityRow(
-                                label = stringResource(R.string.settings_grain_size),
-                                value = state.grainSize.toFloat(),
-                                onValueChange = { onSetGrainSize(it.roundToInt()) },
-                                valueRange = 1f..4f,
-                                steps = 2,
-                            )
+                            RevealVisibility(visible = state.grainEnabled) {
+                                Column(verticalArrangement = Arrangement.spacedBy(ClassicTileGap)) {
+                                    GrainIntensityRow(
+                                        label = stringResource(R.string.settings_grain_intensity),
+                                        value = state.grainIntensity,
+                                        onValueChange = onSetGrainIntensity,
+                                    )
+                                    GrainIntensityRow(
+                                        label = stringResource(R.string.settings_grain_size),
+                                        value = state.grainSize.toFloat(),
+                                        onValueChange = { onSetGrainSize(it.roundToInt()) },
+                                        valueRange = 1f..4f,
+                                        steps = 2,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-            if (!state.classicMaterial) {
-                item {
+            item {
+                RevealVisibility(visible = !state.classicMaterial) {
                     SettingsGroup(label = stringResource(R.string.settings_serif_section)) {
                         SerifRow(SerifPlace.EDITOR, Lucide.PenLine, R.string.settings_serif_editor, R.string.settings_serif_editor_subtitle, state, onSetSerif)
                         SerifRow(SerifPlace.HEADERS, Lucide.Heading, R.string.settings_serif_headers, R.string.settings_serif_headers_subtitle, state, onSetSerif)
@@ -250,6 +265,15 @@ fun AppearanceScreen(
             onDismiss = { showThemeSheet = false },
         )
     }
+}
+
+@Composable
+private fun RevealVisibility(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(TesseraMotion.smoothSpring()) + fadeIn(TesseraMotion.smoothSpring()),
+        exit = shrinkVertically(TesseraMotion.smoothSpring()) + fadeOut(TesseraMotion.smoothSpring()),
+    ) { content() }
 }
 
 @Composable
@@ -291,6 +315,7 @@ private fun Modifier.labeled(@StringRes title: Int): Modifier {
  * persists on release (via [Slider.onValueChangeFinished]) so it doesn't spam DataStore mid-drag.
  * Re-seeds from [value] when the persisted value changes elsewhere.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GrainIntensityRow(
     label: String,
@@ -303,6 +328,7 @@ private fun GrainIntensityRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(classicTileShapes(null).shape)
             .background(settingsTileColor)
             .padding(horizontal = TesseraSpacing.lg, vertical = TesseraSpacing.sm),
     ) {

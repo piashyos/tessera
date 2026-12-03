@@ -1,6 +1,11 @@
 package app.tessera.ui.settings.components
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -41,12 +46,15 @@ import app.tessera.core.ui.theme.schemeForSeed
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import app.tessera.core.ui.theme.LocalClassicMaterial
+import app.tessera.core.ui.theme.TesseraMotion
 import app.tessera.core.ui.theme.TesseraShapes
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.theme.paletteColors
 
 private val dynamicColorSupported: Boolean
     get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+private enum class ThemeSelector { NONE, STYLE, PALETTE }
 
 /**
  * Theme picker. The radio rows pick light/dark only ([ThemeMode]); the dynamic-color switch is an
@@ -84,19 +92,29 @@ fun ThemePickerSheet(
             )
         }
 
-        if (classic) {
-            if (dynamicColorSupported) {
-                StyleSelector(selected = selectedStyle, onSelect = onSelectStyle)
-            }
-        } else if (dynamicColor && dynamicColorSupported) {
+        val selector = when {
+            classic -> if (dynamicColorSupported) ThemeSelector.STYLE else ThemeSelector.NONE
             // Dynamic color on: the wallpaper seed drives everything; offer the scheme style.
-            StyleSelector(selected = selectedStyle, onSelect = onSelectStyle)
-        } else {
-            PaletteSelector(
-                selected = selectedPalette,
-                enabled = true,
-                onSelect = onSelectPalette,
-            )
+            dynamicColor && dynamicColorSupported -> ThemeSelector.STYLE
+            else -> ThemeSelector.PALETTE
+        }
+        AnimatedContent(
+            targetState = selector,
+            transitionSpec = {
+                (fadeIn(TesseraMotion.smoothSpring()) togetherWith fadeOut(TesseraMotion.smoothSpring()))
+                    .using(SizeTransform { _, _ -> TesseraMotion.smoothSpring() })
+            },
+            label = "themeSelector",
+        ) { target ->
+            when (target) {
+                ThemeSelector.STYLE -> StyleSelector(selected = selectedStyle, onSelect = onSelectStyle)
+                ThemeSelector.PALETTE -> PaletteSelector(
+                    selected = selectedPalette,
+                    enabled = true,
+                    onSelect = onSelectPalette,
+                )
+                ThemeSelector.NONE -> Unit
+            }
         }
 
         ThemeRadioRow(
