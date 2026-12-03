@@ -35,6 +35,7 @@ Resume in a new session by reading this file + the plan, then continuing with th
 | Живой фон: градиент от касаний, размер зерна | [plans/2026-11-13-animated-background.md](plans/2026-11-13-animated-background.md) | ✅ done (2026-11-13), влито в master | спека `specs/2026-11-13-animated-background-design.md`; ветка `feature/animated-background` (влито) |
 | Ссылки, карточки-превью, пикер иконок и эмодзи | [plans/2026-11-20-links-and-icon-picker.md](plans/2026-11-20-links-and-icon-picker.md) | ✅ done (2026-11-23), влито в master | спека `specs/2026-11-20-links-and-icon-picker-design.md`; QA `qa/links-and-icon-picker-design-diff.md`; ветка `feature/links-and-icon-picker` (влито); релиз 0.8.0 (18); Room 8→9; Mac-клиент — отдельная задача |
 | Классический Material You (переключатель, M3 baseline, планшеты) | [plans/2026-12-01-classic-material-you.md](plans/2026-12-01-classic-material-you.md) | ✅ done (2026-12-02), влито в master | спека `specs/2026-12-01-classic-material-you-design.md`; ветка `feature/classic-material` (worktree); зависимость `material3.adaptive` 1.2.0 (апрув) |
+| Классический Material You — полировка (плитки, пилюля поиска, настройки плитками) | [plans/2026-12-03-classic-material-polish.md](plans/2026-12-03-classic-material-polish.md) | ✅ done (2026-12-03), влито в master | спека `specs/2026-12-03-classic-material-polish-design.md`; QA `qa/classic-material-polish-design-diff.md`; полный unit+verify 2054/6 (6 — базовые `SettingsScreenshotTest`) |
 
 Legend: ✅ done · ⏳ in progress · ⬜ pending · ⚠️ blocked
 
