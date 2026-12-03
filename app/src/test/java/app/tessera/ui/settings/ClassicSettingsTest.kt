@@ -46,13 +46,13 @@ class ClassicSettingsTest {
     }
 
     @Test
-    fun classicGroupsHaveASubheadingInTheOriginalCaseAndNoCard() {
+    fun classicGroupsHaveASubheadingInTheOriginalCaseAndTilesWithSideMargins() {
         showSettings(classic = true)
 
         composeRule.onNodeWithText(string(R.string.settings_section_general)).assertExists()
         composeRule.onNodeWithText(string(R.string.settings_section_general).uppercase()).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.settings_appearance)).assertExists()
-        assertEquals(0.dp, composeRule.onNodeWithTag(UiTestTags.SettingsAppearanceRow).getUnclippedBoundsInRoot().left)
+        assertEquals(16.dp, composeRule.onNodeWithTag(UiTestTags.SettingsAppearanceRow).getUnclippedBoundsInRoot().left)
     }
 
     @Test

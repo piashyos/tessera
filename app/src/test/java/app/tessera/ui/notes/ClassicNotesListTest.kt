@@ -2,8 +2,27 @@ package app.tessera.ui.notes
 
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.MutableState
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -32,6 +51,8 @@ class ClassicNotesListTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    private var drawerState: DrawerState? = null
+
     private fun string(id: Int, vararg args: Any) = composeRule.activity.getString(id, *args)
 
     private fun show(
@@ -42,7 +63,9 @@ class ClassicNotesListTest {
         onExitSelectionMode: () -> Unit = {},
         onRestoreNotes: (List<NoteId>) -> Unit = {},
         snackbarHostState: SnackbarHostState = SnackbarHostState(),
-    ) = showState(classic, mutableStateOf(state), onExpandSearch, onToggleSelectAll, onExitSelectionMode, onRestoreNotes, snackbarHostState)
+        onCollapseSearch: () -> Unit = {},
+        keyboard: SoftwareKeyboardController? = null,
+    ) = showState(classic, mutableStateOf(state), onExpandSearch, onToggleSelectAll, onExitSelectionMode, onRestoreNotes, snackbarHostState, onCollapseSearch, keyboard)
 
     private fun showState(
         classic: Boolean,
@@ -52,12 +75,19 @@ class ClassicNotesListTest {
         onExitSelectionMode: () -> Unit = {},
         onRestoreNotes: (List<NoteId>) -> Unit = {},
         snackbarHostState: SnackbarHostState = SnackbarHostState(),
+        onCollapseSearch: () -> Unit = {},
+        keyboard: SoftwareKeyboardController? = null,
     ) {
         composeRule.setContent {
+            val drawer = rememberDrawerState(DrawerValue.Closed)
+            drawerState = drawer
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides (keyboard ?: LocalSoftwareKeyboardController.current)) {
             TesseraTheme(darkTheme = false, dynamicColor = false, classic = classic) {
                 Surface {
                     NotesListScreen(
                         state = state.value,
+                        drawerState = drawer,
+                        onCollapseSearch = onCollapseSearch,
                         snackbarHostState = snackbarHostState,
                         onQueryChange = {},
                         onTagToggle = {},
@@ -70,17 +100,18 @@ class ClassicNotesListTest {
                     )
                 }
             }
+            }
         }
     }
 
     @Test
-    fun classicShowsFabAndNoSearchPill() {
+    fun classicShowsFabAndTheSearchPillOnTheRoot() {
         show(classic = true, state = classicContentState())
 
         composeRule.onNodeWithTag(UiTestTags.CreateNoteFab).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.notes_create_note_extended), useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText(string(R.string.search_hint)).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(string(R.string.search_hint)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.search_hint)).assertIsDisplayed()
+        composeRule.onNode(hasText(string(R.string.notes_all_notes)) and hasClickAction().not()).assertDoesNotExist()
     }
 
     @Test
@@ -93,13 +124,110 @@ class ClassicNotesListTest {
     }
 
     @Test
-    fun classicSearchActionOpensSearch() {
+    fun tappingThePillOpensSearchWithoutFocusingAField() {
         var expanded = 0
         show(classic = true, state = classicContentState(), onExpandSearch = { expanded++ })
 
-        composeRule.onNodeWithContentDescription(string(R.string.search_hint)).performClick()
+        composeRule.onNodeWithText(string(R.string.search_hint)).performClick()
+        composeRule.waitForIdle()
 
         assertEquals(1, expanded)
+        composeRule.onAllNodes(isFocused()).assertCountEquals(0)
+
+        composeRule.onNodeWithText(string(R.string.search_hint)).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, expanded)
+    }
+
+    @Test
+    fun thePillIsAButtonWithoutTextInput() {
+        show(classic = true, state = classicContentState())
+
+        composeRule.onNodeWithText(string(R.string.search_hint))
+            .assertHasClickAction()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.SetText))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.EditableText))
+        val bounds = composeRule.onNodeWithText(string(R.string.search_hint)).getUnclippedBoundsInRoot()
+        assertEquals(16f, bounds.left.value, 0.5f)
+        assertEquals(411f - 16f, bounds.right.value, 0.5f)
+        assertEquals(56f, bounds.height.value, 0.5f)
+    }
+
+    @Test
+    fun theKeyboardIsHiddenWhenSearchIsLeftWithBack() {
+        var hidden = 0
+        var collapsed = 0
+        val keyboard = object : SoftwareKeyboardController {
+            override fun show() = Unit
+            override fun hide() { hidden++ }
+        }
+        show(
+            classic = true,
+            state = classicContentState(searchExpanded = true),
+            onCollapseSearch = { collapsed++ },
+            keyboard = keyboard,
+        )
+
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(1, collapsed)
+        assertEquals(1, hidden)
+
+        composeRule.onNodeWithContentDescription(string(R.string.search_close)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, collapsed)
+        assertEquals(2, hidden)
+    }
+
+    @Test
+    fun theMenuInThePillOpensTheDrawer() {
+        show(classic = true, state = classicContentState())
+
+        composeRule.onNodeWithContentDescription(string(R.string.folders_open_drawer)).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(DrawerValue.Open, drawerState!!.currentValue)
+    }
+
+    @Test
+    fun aSectionKeepsItsTitleAndHasNoPill() {
+        show(classic = true, state = classicContentState(isTrashView = true))
+
+        composeRule.onNode(hasText(string(R.string.drawer_trash)) and hasClickAction().not()).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.search_hint)).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(string(R.string.search_hint)).assertIsDisplayed()
+    }
+
+    @Test
+    fun thePillIsShownAgainWhenTheRootComesBackAfterASection() {
+        val state = mutableStateOf<NotesListState>(classicContentState(extraNotes = 40))
+        showState(classic = true, state = state)
+
+        repeat(4) { composeRule.onNodeWithTag(UiTestTags.NotesGrid).performTouchInput { swipeUp() } }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.search_hint)).assertIsNotDisplayed()
+        state.value = classicContentState(extraNotes = 40, isTrashView = true)
+        composeRule.waitForIdle()
+        state.value = classicContentState(extraNotes = 40)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(R.string.search_hint)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theSelectionBarIsVisibleAfterTheListScrolledThePillAway() {
+        val state = mutableStateOf<NotesListState>(classicContentState(extraNotes = 40))
+        showState(classic = true, state = state)
+
+        repeat(4) { composeRule.onNodeWithTag(UiTestTags.NotesGrid).performTouchInput { swipeUp() } }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.search_hint)).assertIsNotDisplayed()
+        state.value = classicContentState(extraNotes = 40, selectionMode = true, selection = setOf(NoteId("note-1")))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(R.string.notes_selection_count, 1)).assertIsDisplayed()
     }
 
     @Test

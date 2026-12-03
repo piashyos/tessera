@@ -82,7 +82,7 @@ fun AppearanceScreen(
             .fillMaxSize()
             .testTag(UiTestTags.AppearanceRoot)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = if (classic) MaterialTheme.colorScheme.background else Color.Transparent,
+        containerColor = if (classic) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
         topBar = {
             LargeTopAppBar(
                 title = {
@@ -104,7 +104,10 @@ fun AppearanceScreen(
                 },
                 scrollBehavior = scrollBehavior,
                 colors = if (classic) {
-                    TopAppBarDefaults.topAppBarColors()
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    )
                 } else {
                     TopAppBarDefaults.largeTopAppBarColors(
                         containerColor = Color.Transparent,
@@ -131,18 +134,19 @@ fun AppearanceScreen(
             verticalArrangement = if (classic) Arrangement.Top else Arrangement.spacedBy(TesseraSpacing.lg),
         ) {
             item {
-                SettingsGroup {
+                SettingsGroup(first = true) {
                     SettingsRow(
                         modifier = Modifier.testTag(UiTestTags.AppearanceClassicRow),
                         leadingIcon = Icons.Rounded.AutoAwesome,
                         title = stringResource(R.string.settings_classic_material_title),
                         subtitle = stringResource(R.string.settings_classic_material_subtitle),
-                        onClick = { onSetClassicMaterial(!state.classicMaterial) },
+                        checked = state.classicMaterial,
+                        onCheckedChange = onSetClassicMaterial,
                         trailing = {
                             Switch(
                                 checked = state.classicMaterial,
-                                onCheckedChange = onSetClassicMaterial,
-                                modifier = Modifier.labeled(R.string.settings_classic_material_title),
+                                onCheckedChange = if (classic) null else onSetClassicMaterial,
+                                modifier = if (classic) Modifier else Modifier.labeled(R.string.settings_classic_material_title),
                             )
                         },
                     )
@@ -161,7 +165,8 @@ fun AppearanceScreen(
                             leadingIcon = Icons.Rounded.Gradient,
                             title = stringResource(R.string.settings_gradient_title),
                             subtitle = stringResource(R.string.settings_gradient_subtitle),
-                            onClick = { onSetGradientEnabled(!state.gradientEnabled) },
+                            checked = state.gradientEnabled,
+                            onCheckedChange = onSetGradientEnabled,
                             trailing = {
                                 Switch(
                                     checked = state.gradientEnabled,
@@ -177,7 +182,8 @@ fun AppearanceScreen(
                                 leadingIcon = Icons.Rounded.Animation,
                                 title = stringResource(R.string.settings_background_motion_title),
                                 subtitle = stringResource(R.string.settings_background_motion_subtitle),
-                                onClick = { onSetBackgroundMotionEnabled(!state.backgroundMotionEnabled) },
+                                checked = state.backgroundMotionEnabled,
+                                onCheckedChange = onSetBackgroundMotionEnabled,
                                 trailing = {
                                     Switch(
                                         checked = state.backgroundMotionEnabled,
@@ -193,7 +199,8 @@ fun AppearanceScreen(
                             leadingIcon = Icons.Rounded.Grain,
                             title = stringResource(R.string.settings_grain_title),
                             subtitle = stringResource(R.string.settings_grain_subtitle),
-                            onClick = { onSetGrainEnabled(!state.grainEnabled) },
+                            checked = state.grainEnabled,
+                            onCheckedChange = onSetGrainEnabled,
                             trailing = {
                                 Switch(
                                     checked = state.grainEnabled,

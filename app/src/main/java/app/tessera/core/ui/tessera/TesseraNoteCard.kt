@@ -23,7 +23,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Card
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -54,6 +54,7 @@ import app.tessera.core.ui.theme.TesseraSpacing
 object TesseraNoteCardTags {
   const val PinnedBar = "tessera_note_card_pinned_bar"
   const val Root = "tessera_note_card_root"
+  const val SelectedCheck = "tessera_note_card_selected_check"
 }
 
 private const val MaxInlineTags = 3
@@ -74,9 +75,10 @@ fun TesseraNoteCard(
   // Folder-colour fill (AccentColor.cardTint()); selection still wins over it.
   tint: Color? = null,
   highlighted: Boolean = false,
+  selectionActive: Boolean = false,
 ) {
   if (LocalClassicMaterial.current) {
-    ClassicNoteCard(title, preview, dateLabel, tags, isPinned, onClick, onLongClick, modifier, selected, avatars, tint, highlighted)
+    ClassicNoteCard(title, preview, dateLabel, tags, isPinned, onClick, onLongClick, modifier, selected, avatars, tint, highlighted, selectionActive)
     return
   }
   val haptics = LocalHapticFeedback.current
@@ -211,20 +213,22 @@ private fun ClassicNoteCard(
   avatars: (@Composable () -> Unit)?,
   tint: Color?,
   highlighted: Boolean,
+  selectionActive: Boolean,
 ) {
   val haptics = LocalHapticFeedback.current
   val scheme = MaterialTheme.colorScheme
   val containerColor = when {
     selected -> scheme.secondaryContainer
-    highlighted -> scheme.surfaceContainerHighest
-    else -> tint
+    highlighted -> scheme.secondaryContainer
+    else -> tint ?: scheme.surfaceBright
   }
-  OutlinedCard(
+  val shape = MaterialTheme.shapes.large
+  Card(
     modifier = modifier
       .testTag(TesseraNoteCardTags.Root)
       .fillMaxWidth()
-      .clip(CardDefaults.outlinedShape)
-      .semantics { this.selected = selected }
+      .clip(shape)
+      .semantics { if (selectionActive || selected) this.selected = selected }
       .combinedClickable(
         onClick = onClick,
         onLongClick = {
@@ -232,7 +236,16 @@ private fun ClassicNoteCard(
           onLongClick()
         },
       ),
-    colors = if (containerColor != null) CardDefaults.outlinedCardColors(containerColor = containerColor) else CardDefaults.outlinedCardColors(),
+    shape = shape,
+    colors = CardDefaults.cardColors(containerColor = containerColor),
+    elevation = CardDefaults.cardElevation(
+      defaultElevation = 0.dp,
+      pressedElevation = 0.dp,
+      focusedElevation = 0.dp,
+      hoveredElevation = 0.dp,
+      draggedElevation = 0.dp,
+      disabledElevation = 0.dp,
+    ),
   ) {
     Box {
       Column(
@@ -248,7 +261,7 @@ private fun ClassicNoteCard(
               Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+                color = if (selected || highlighted) scheme.onSecondaryContainer else scheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -272,29 +285,31 @@ private fun ClassicNoteCard(
               )
             }
           }
-          Text(
-            text = dateLabel,
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = TesseraSpacing.md),
-          )
+          Row(
+            modifier = Modifier.padding(start = TesseraSpacing.md).height(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TesseraSpacing.xs),
+          ) {
+            if (selected) {
+              Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(20.dp).testTag(TesseraNoteCardTags.SelectedCheck),
+              )
+            }
+            Text(
+              text = dateLabel,
+              style = MaterialTheme.typography.bodySmall,
+              color = scheme.onSurfaceVariant,
+            )
+          }
         }
         if (tags.isNotEmpty()) ClassicTagRow(tags)
         if (avatars != null) {
           Spacer(modifier = Modifier.padding(top = 2.dp))
           avatars()
         }
-      }
-      if (selected) {
-        Icon(
-          imageVector = Icons.Rounded.CheckCircle,
-          contentDescription = null,
-          tint = scheme.primary,
-          modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .padding(TesseraSpacing.sm)
-            .size(24.dp),
-        )
       }
     }
   }

@@ -27,6 +27,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -149,7 +150,7 @@ fun SettingsScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         // Transparent so the app-wide background + film grain shows through; the settings cards
         // paint their own opaque surface on top and stay grain-free.
-        containerColor = if (classic) MaterialTheme.colorScheme.background else Color.Transparent,
+        containerColor = if (classic) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
         topBar = {
             LargeTopAppBar(
                 title = {
@@ -171,7 +172,10 @@ fun SettingsScreen(
                 },
                 scrollBehavior = scrollBehavior,
                 colors = if (classic) {
-                    TopAppBarDefaults.topAppBarColors()
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    )
                 } else {
                     TopAppBarDefaults.largeTopAppBarColors(
                         containerColor = Color.Transparent,
@@ -361,57 +365,60 @@ private fun ClassicAccountSection(
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
 ) {
-    SettingsGroup(label = stringResource(R.string.settings_section_account)) {
-        ListItem(
-            headlineContent = {
-                Text(state.displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_account))
-            },
-            supportingContent = {
-                Text(state.email ?: state.userId ?: stringResource(R.string.settings_signed_out))
-            },
-            leadingContent = { AccountAvatar(photoUrl = state.photoUrl, size = 40.dp) },
-        )
-        Column(
-            modifier = Modifier.padding(horizontal = TesseraSpacing.lg, vertical = TesseraSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(TesseraSpacing.sm),
-        ) {
-            if (!state.isSignedIn) {
-                Text(
-                    text = stringResource(R.string.settings_signed_out_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (state.isSignedIn) {
-                OutlinedButton(
-                    onClick = onSignOut,
-                    modifier = Modifier.testTag(UiTestTags.SettingsSignOut),
-                ) {
-                    Text(stringResource(R.string.settings_sign_out))
+    SettingsGroup(label = stringResource(R.string.settings_section_account), first = true) {
+        Column(modifier = Modifier.background(MaterialTheme.colorScheme.surfaceBright)) {
+            ListItem(
+                headlineContent = {
+                    Text(state.displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_account))
+                },
+                supportingContent = {
+                    Text(state.email ?: state.userId ?: stringResource(R.string.settings_signed_out))
+                },
+                leadingContent = { AccountAvatar(photoUrl = state.photoUrl, size = 40.dp) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
+            Column(
+                modifier = Modifier.padding(horizontal = TesseraSpacing.lg, vertical = TesseraSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(TesseraSpacing.sm),
+            ) {
+                if (!state.isSignedIn) {
+                    Text(
+                        text = stringResource(R.string.settings_signed_out_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            } else {
-                Button(
-                    onClick = onSignIn,
-                    enabled = !state.isBusy,
-                    modifier = Modifier.testTag(UiTestTags.SettingsSignIn),
-                ) {
-                    if (state.isBusy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(ButtonDefaults.IconSize),
-                            strokeWidth = 2.dp,
-                            color = LocalContentColor.current,
-                        )
-                        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                if (state.isSignedIn) {
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        modifier = Modifier.testTag(UiTestTags.SettingsSignOut),
+                    ) {
+                        Text(stringResource(R.string.settings_sign_out))
                     }
-                    Text(stringResource(R.string.settings_sign_in))
+                } else {
+                    Button(
+                        onClick = onSignIn,
+                        enabled = !state.isBusy,
+                        modifier = Modifier.testTag(UiTestTags.SettingsSignIn),
+                    ) {
+                        if (state.isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(ButtonDefaults.IconSize),
+                                strokeWidth = 2.dp,
+                                color = LocalContentColor.current,
+                            )
+                            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                        }
+                        Text(stringResource(R.string.settings_sign_in))
+                    }
                 }
-            }
-            state.errorMessage?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                state.errorMessage?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }

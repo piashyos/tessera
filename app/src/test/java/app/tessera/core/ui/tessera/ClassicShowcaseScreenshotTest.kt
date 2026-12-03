@@ -62,6 +62,8 @@ class ClassicShowcaseScreenshotTest {
   @Test fun drawer_light() = drawer(dark = false)
   @Test fun drawer_dark() = drawer(dark = true)
 
+  @Test fun tiles_light() = tiles(dark = false)
+  @Test fun tiles_dark() = tiles(dark = true)
   @Test fun cardsNarrow_light() = cardsNarrow(dark = false)
   @Test fun cardsNarrow_dark() = cardsNarrow(dark = true)
   @Test fun sheet_light() = sheet(dark = false)
@@ -75,10 +77,15 @@ class ClassicShowcaseScreenshotTest {
   @Test fun avatars_light() = avatars(dark = false)
   @Test fun avatars_dark() = avatars(dark = true)
 
-  private fun capture(dark: Boolean, name: String, content: @Composable () -> Unit) {
+  private fun capture(
+    dark: Boolean,
+    name: String,
+    background: @Composable () -> androidx.compose.ui.graphics.Color = { MaterialTheme.colorScheme.background },
+    content: @Composable () -> Unit,
+  ) {
     composeRule.setContent {
       TesseraTheme(darkTheme = dark, dynamicColor = false, classic = true) {
-        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) { content() }
+        Surface(color = background(), modifier = Modifier.fillMaxSize()) { content() }
       }
     }
     composeRule.waitForIdle()
@@ -269,6 +276,22 @@ class ClassicShowcaseScreenshotTest {
     ) {
       MemberAvatarStack(members = shareMembers(), currentUserId = me)
       MemberAvatarStack(members = shareMembers(), currentUserId = null, maxVisible = 3)
+    }
+  }
+
+  private fun tiles(dark: Boolean) = capture(dark, "tiles", background = { MaterialTheme.colorScheme.surfaceContainer }) {
+    val tagAppearances = mapOf("work" to TagStyle(AccentColor.Blue, null), "idea" to TagStyle(AccentColor.Orange, null))
+    CompositionLocalProvider(LocalTagAppearances provides tagAppearances) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(TesseraSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(TesseraSpacing.sm),
+      ) {
+        Card("Plain")
+        Card("Folder colour", tint = AccentColor.Green.cardTint())
+        Card("With tag chips", tags = listOf("work", "idea", "reading"))
+        Card("Selected", selected = true)
+        Card("Open in the pane", highlighted = true)
+      }
     }
   }
 

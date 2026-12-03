@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -100,7 +101,7 @@ fun SearchScreen(
 ) {
     val classic = LocalClassicMaterial.current
     Surface(
-        color = if (classic) SearchBarDefaults.colors().containerColor else MaterialTheme.colorScheme.background,
+        color = if (classic) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.background,
         modifier = modifier.fillMaxSize(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -111,7 +112,6 @@ fun SearchScreen(
                     onSubmitQuery = onSubmitQuery,
                     onCollapse = onCollapse,
                 )
-                HorizontalDivider(color = SearchBarDefaults.colors().dividerColor)
             } else {
                 SearchField(
                     query = query,
@@ -244,33 +244,39 @@ private fun ClassicSearchInput(
 ) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    SearchBarDefaults.InputField(
-        query = query,
-        onQueryChange = onQueryChange,
-        onSearch = { onSubmitQuery() },
-        expanded = true,
-        onExpandedChange = {},
+    Surface(
+        shape = SearchBarDefaults.inputFieldShape,
+        color = MaterialTheme.colorScheme.surfaceBright,
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .focusRequester(focusRequester),
-        placeholder = { Text(stringResource(R.string.search_hint)) },
-        leadingIcon = {
-            IconButton(onClick = onCollapse) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.search_close),
-                )
-            }
-        },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.search_clear))
+            .padding(horizontal = TesseraSpacing.lg, vertical = TesseraSpacing.sm),
+    ) {
+        SearchBarDefaults.InputField(
+            query = query,
+            onQueryChange = onQueryChange,
+            onSearch = { onSubmitQuery() },
+            expanded = true,
+            onExpandedChange = {},
+            modifier = Modifier.fillMaxWidth().height(SearchBarDefaults.InputFieldHeight).focusRequester(focusRequester),
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            leadingIcon = {
+                IconButton(onClick = onCollapse) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.search_close),
+                    )
                 }
-            }
-        },
-    )
+            },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.search_clear))
+                    }
+                }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

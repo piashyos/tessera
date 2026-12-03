@@ -1,6 +1,14 @@
 package app.tessera.ui.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -26,9 +34,13 @@ class AppearanceClassicTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun showAppearance(state: SettingsState, onSetClassic: (Boolean) -> Unit = {}) {
+    private fun showAppearance(
+        state: SettingsState,
+        classicTheme: Boolean = false,
+        onSetClassic: (Boolean) -> Unit = {},
+    ) {
         composeRule.setContent {
-            TesseraTheme(darkTheme = false, dynamicColor = false) {
+            TesseraTheme(darkTheme = false, dynamicColor = false, classic = classicTheme) {
                 AppearanceScreen(state = state, onSetClassicMaterial = onSetClassic)
             }
         }
@@ -69,6 +81,24 @@ class AppearanceClassicTest {
         composeRule.onNodeWithTag(UiTestTags.AppearanceClassicRow).performClick()
 
         assertEquals(true, received)
+    }
+
+    @Test
+    fun theClassicTileTogglesOnATapAndIsTheOnlyToggleInTheRow() {
+        var received: Boolean? = null
+        showAppearance(SettingsState(classicMaterial = true), classicTheme = true) { received = it }
+
+        composeRule.onNodeWithTag(UiTestTags.AppearanceClassicRow).performClick()
+        assertEquals(false, received)
+
+        composeRule.onAllNodes(
+            isToggleable() and hasAnyAncestor(hasTestTag(UiTestTags.AppearanceClassicRow)),
+            useUnmergedTree = true,
+        ).assertCountEquals(0)
+        composeRule.onAllNodes(isToggleable() and hasTestTag(UiTestTags.AppearanceClassicRow)).assertCountEquals(1)
+        composeRule.onNodeWithTag(UiTestTags.AppearanceClassicRow)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assertIsOn()
     }
 
     private fun showSheet(classic: Boolean, dynamicColor: Boolean) {

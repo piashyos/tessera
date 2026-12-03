@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,9 +47,10 @@ fun TesseraTopBar(
   containerColor: Color = Color.Transparent,
   centerTitle: Boolean = false,
   scrollBehavior: TopAppBarScrollBehavior? = null,
+  classicContainerColor: Color = Color.Unspecified,
 ) {
   if (LocalClassicMaterial.current) {
-    ClassicTopBar(title, modifier, navigationIcon, actions, centerTitle, scrollBehavior)
+    ClassicTopBar(title, modifier, navigationIcon, actions, centerTitle, scrollBehavior, classicContainerColor)
     return
   }
   Surface(color = containerColor, modifier = modifier.fillMaxWidth()) {
@@ -98,13 +100,20 @@ private fun ClassicTopBar(
   actions: @Composable RowScope.() -> Unit,
   centerTitle: Boolean,
   scrollBehavior: TopAppBarScrollBehavior?,
+  containerColor: Color,
 ) {
+  val colors = if (containerColor == Color.Unspecified) {
+    TopAppBarDefaults.topAppBarColors()
+  } else {
+    TopAppBarDefaults.topAppBarColors(containerColor = containerColor, scrolledContainerColor = containerColor)
+  }
   if (centerTitle) {
     CenterAlignedTopAppBar(
       title = title,
       modifier = modifier,
       navigationIcon = navigationIcon,
       actions = actions,
+      colors = colors,
       scrollBehavior = scrollBehavior,
     )
   } else {
@@ -113,6 +122,7 @@ private fun ClassicTopBar(
       modifier = modifier,
       navigationIcon = navigationIcon,
       actions = actions,
+      colors = colors,
       scrollBehavior = scrollBehavior,
     )
   }

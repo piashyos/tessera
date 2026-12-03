@@ -11,22 +11,47 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.AppBarWithSearch
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SearchBarScrollBehavior
+import androidx.compose.material3.SearchBarValue
+import androidx.compose.material3.rememberSearchBarState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import app.tessera.core.ui.tessera.TesseraNoteCard
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -82,6 +107,7 @@ import app.tessera.core.ui.tessera.cardTint
 import app.tessera.core.ui.tessera.toRaw
 import app.tessera.core.ui.theme.AccentColor
 import app.tessera.core.ui.theme.LocalClassicMaterial
+import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.tessera.TesseraDialog
 import app.tessera.core.ui.tessera.MemberAvatarStack
 import app.tessera.core.ui.tessera.TesseraTopBar
@@ -215,6 +241,16 @@ fun NotesListScreen(
     var searchPeriodPickerVisible by remember { mutableStateOf(false) }
 
     val selectionMode = state.selectionActive()
+    val classicRootSection = classic && !state.isTrashView && !state.isArchiveView &&
+        !state.isSharedView && !state.isPinnedView && state.selectedFolderId == null
+    val classicRoot = classicRootSection && !selectionMode
+    val searchBarScrollBehavior = SearchBarDefaults.enterAlwaysSearchBarScrollBehavior()
+    LaunchedEffect(classicRootSection) {
+        if (classicRootSection) {
+            searchBarScrollBehavior.scrollOffset = 0f
+            searchBarScrollBehavior.contentOffset = 0f
+        }
+    }
     val topBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { !selectionMode })
     LaunchedEffect(selectionMode) { if (selectionMode) topBarScrollBehavior.state.heightOffset = 0f }
     val selection = state.selectedIds()
@@ -222,6 +258,31 @@ fun NotesListScreen(
     val currentUserId = (state as? NotesListState.Content)?.currentUserId
     val allSelected = visibleNotes.isNotEmpty() && selection.size >= visibleNotes.size
     val tagChips = state.toTesseraChips()
+    val viewAndTags: @Composable RowScope.() -> Unit = {
+        val isGrid = (state as? NotesListState.Content)?.viewMode == NotesViewMode.Tiles
+        IconButton(onClick = onToggleViewMode) {
+            Icon(
+                if (isGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                contentDescription = stringResource(R.string.notes_toggle_view_mode),
+            )
+        }
+        if (tagChips.isNotEmpty()) {
+            IconButton(
+                onClick = { tagsVisible = !tagsVisible },
+                modifier = Modifier.testTag(UiTestTags.TagFilterToggle),
+            ) {
+                Icon(
+                    Icons.Rounded.Sell,
+                    contentDescription = stringResource(R.string.notes_toggle_tags),
+                    tint = if (tagsVisible) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        LocalContentColor.current
+                    },
+                )
+            }
+        }
+    }
 
     val deletedMessage = stringResource(R.string.note_deleted)
     val undoLabel = stringResource(R.string.action_undo)
@@ -311,7 +372,14 @@ fun NotesListScreen(
     }
 
     BackHandler(enabled = selectionMode) { onExitSelectionMode() }
-    BackHandler(enabled = state.searchExpanded) { onCollapseSearch() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val collapseSearch: () -> Unit = {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+        onCollapseSearch()
+    }
+    BackHandler(enabled = state.searchExpanded) { collapseSearch() }
 
     val allNotesLabel = stringResource(R.string.notes_all_notes)
     val archiveLabel = stringResource(R.string.notes_archive)
@@ -391,19 +459,34 @@ fun NotesListScreen(
                     if (classic) {
                         Modifier
                             .nestedScroll(fabScrollConnection)
-                            .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
+                            .nestedScroll(
+                                if (classicRoot) {
+                                    searchBarScrollBehavior.nestedScrollConnection
+                                } else {
+                                    topBarScrollBehavior.nestedScrollConnection
+                                },
+                            )
                     } else {
                         Modifier
                     },
                 ),
             // Transparent so the app-wide background + film grain (painted by GrainOverlay) shows
             // through; the note cards paint their own opaque surface on top and stay grain-free.
-            containerColor = if (classic) MaterialTheme.colorScheme.background else Color.Transparent,
+            containerColor = if (classic) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
             topBar = {
                 Column {
-                    TesseraTopBar(
+                    if (classicRoot) {
+                        ClassicSearchAppBar(
+                            onOpenDrawer = { scope.launch { drawerState.open() } },
+                            onExpandSearch = onExpandSearch,
+                            sideMargin = classicSideMargin(LocalConfiguration.current.screenWidthDp),
+                            scrollBehavior = searchBarScrollBehavior,
+                            actions = viewAndTags,
+                        )
+                    } else TesseraTopBar(
                         title = { Text(headerTitle) },
                         scrollBehavior = if (classic) topBarScrollBehavior else null,
+                        classicContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         navigationIcon = {
                             if (selectionMode) {
                                 // Selection is a modal mode: the nav slot is an explicit exit,
@@ -485,29 +568,7 @@ fun NotesListScreen(
                                         )
                                     }
                                 }
-                                val isGrid = (state as? NotesListState.Content)?.viewMode == NotesViewMode.Tiles
-                                IconButton(onClick = onToggleViewMode) {
-                                    Icon(
-                                        if (isGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                                        contentDescription = stringResource(R.string.notes_toggle_view_mode),
-                                    )
-                                }
-                                if (tagChips.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { tagsVisible = !tagsVisible },
-                                        modifier = Modifier.testTag(UiTestTags.TagFilterToggle),
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Sell,
-                                            contentDescription = stringResource(R.string.notes_toggle_tags),
-                                            tint = if (tagsVisible) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                LocalContentColor.current
-                                            },
-                                        )
-                                    }
-                                }
+                                viewAndTags()
                             }
                         },
                     )
@@ -569,6 +630,15 @@ fun NotesListScreen(
                 }
             }
         }
+        if (classicRoot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
+            )
+        }
         }
 
         if (!classic && !selectionMode) {
@@ -624,7 +694,7 @@ fun NotesListScreen(
                 query = searchQuery,
                 onQueryChange = onQueryChange,
                 onSubmitQuery = { if (searchQuery.isNotBlank()) onAddRecentSearch(searchQuery) },
-                onCollapse = onCollapseSearch,
+                onCollapse = collapseSearch,
                 showResults = showResults,
                 folderValue = state.folders.firstOrNull { it.id == state.selectedFolderId }?.name
                     ?: stringResource(R.string.search_filter_all_folders),
@@ -979,6 +1049,7 @@ private fun NotesBody(
                                 },
                                 tint = AccentColor.fromKey(state.noteTints[note.id])?.cardTint(),
                                 highlighted = note.id == openedNoteId,
+                                selectionActive = selectionMode,
                             )
                         }
                     }
@@ -1103,6 +1174,7 @@ private fun NotesBody(
                             onLongClick = { onLongClickNote(note) },
                             leftActions = listOf(leftAction),
                             rightActions = rightActions,
+                            selectionActive = selectionMode,
                             selected = selectionMode && note.id in selection,
                             avatars = if (shareState is ShareState.Shared) {
                                 {
@@ -1206,3 +1278,56 @@ private fun Note.canDeleteFromList(): Boolean =
         is ShareState.Private -> true
         is ShareState.Shared -> myRole?.canDeleteForAll == true
     }
+
+private fun classicSideMargin(screenWidthDp: Int): Dp = if (screenWidthDp >= 600) 24.dp else 16.dp
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ClassicSearchAppBar(
+    onOpenDrawer: () -> Unit,
+    onExpandSearch: () -> Unit,
+    sideMargin: Dp,
+    scrollBehavior: SearchBarScrollBehavior,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val barState = rememberSearchBarState()
+    val pillShape = SearchBarDefaults.inputFieldShape
+    AppBarWithSearch(
+        state = barState,
+        inputField = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(SearchBarDefaults.InputFieldHeight)
+                    .clip(pillShape)
+                    .clickable(role = Role.Button, onClick = onExpandSearch)
+                    .padding(start = TesseraSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TesseraTopBarIconButton(
+                    onClick = onOpenDrawer,
+                    contentDescription = stringResource(R.string.folders_open_drawer),
+                ) {
+                    Icon(Icons.Rounded.Menu, contentDescription = null)
+                }
+                Text(
+                    text = stringResource(R.string.search_hint),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                actions()
+            }
+        },
+        colors = SearchBarDefaults.appBarWithSearchColors(
+            searchBarColors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceBright),
+            appBarContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            scrolledAppBarContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            scrolledSearchBarContainerColor = MaterialTheme.colorScheme.surfaceBright,
+        ),
+        contentPadding = PaddingValues(horizontal = sideMargin - TesseraSpacing.sm, vertical = TesseraSpacing.xs),
+        scrollBehavior = scrollBehavior,
+    )
+}

@@ -2,6 +2,15 @@ package app.tessera.core.ui.tessera
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithText
+import org.junit.Assert.assertEquals
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,7 +33,9 @@ class ClassicNoteCardTest {
   @get:Rule val rule = createComposeRule()
 
   private fun card(
+    highlighted: Boolean = false,
     selected: Boolean = false,
+    selectionActive: Boolean = false,
     width: Int? = null,
     tags: List<String> = emptyList(),
     dateLabel: String = "Dec 1",
@@ -41,6 +52,8 @@ class ClassicNoteCardTest {
           onClick = {},
           onLongClick = {},
           selected = selected,
+          highlighted = highlighted,
+          selectionActive = selectionActive,
           modifier = if (width != null) Modifier.width(width.dp) else Modifier,
         )
       }
@@ -50,6 +63,55 @@ class ClassicNoteCardTest {
   @Test fun selectionIsAnnounced() {
     card(selected = true)
     rule.onNodeWithTag(TesseraNoteCardTags.Root).assertIsSelected()
+  }
+
+  @Test fun outsideSelectionTheCardHasNoSelectedProperty() {
+    card()
+    rule.onNodeWithTag(TesseraNoteCardTags.Root).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+  }
+
+  @Test fun duringSelectionAnUnselectedCardReportsNotSelected() {
+    card(selectionActive = true)
+    rule.onNodeWithTag(TesseraNoteCardTags.Root).assertIsNotSelected()
+  }
+
+  private fun assertSelectionKeepsTheHeight(preview: String, tags: List<String>) {
+    var selected by mutableStateOf(false)
+    rule.setContent {
+      TesseraTheme(darkTheme = false, dynamicColor = false, classic = true) {
+        TesseraNoteCard(
+          title = "Title",
+          preview = preview,
+          dateLabel = "Dec 1",
+          tags = tags,
+          isPinned = false,
+          onClick = {},
+          onLongClick = {},
+          selected = selected,
+          selectionActive = true,
+          modifier = Modifier.width(360.dp),
+        )
+      }
+    }
+    val plain = rule.onNodeWithTag(TesseraNoteCardTags.Root).fetchSemanticsNode().boundsInRoot.height
+    selected = true
+    rule.waitForIdle()
+    val chosen = rule.onNodeWithTag(TesseraNoteCardTags.Root).fetchSemanticsNode().boundsInRoot.height
+    assertEquals(plain, chosen, 0.5f)
+    val icon = rule.onNodeWithTag(TesseraNoteCardTags.SelectedCheck, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val date = rule.onNodeWithText("Dec 1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    assertTrue("the check overlaps the date: $icon vs $date", icon.right <= date.left)
+  }
+
+  @Test fun selectionKeepsTheHeightOfATitleOnlyCard() = assertSelectionKeepsTheHeight(preview = "", tags = emptyList())
+
+  @Test fun selectionKeepsTheHeightOfACardWithAPreview() = assertSelectionKeepsTheHeight(preview = "Preview", tags = emptyList())
+
+  @Test fun selectionKeepsTheHeightOfACardWithTags() = assertSelectionKeepsTheHeight(preview = "Preview", tags = listOf("work", "home"))
+
+  @Test fun aHighlightedCardOutsideSelectionHasNoSelectedProperty() {
+    card(highlighted = true)
+    rule.onNodeWithTag(TesseraNoteCardTags.Root).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
   }
 
   @Test fun narrowCardShowsOnlyTagsThatFitAndCountsTheRest() {

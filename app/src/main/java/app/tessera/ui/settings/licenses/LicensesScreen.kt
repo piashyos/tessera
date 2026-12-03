@@ -1,5 +1,6 @@
 package app.tessera.ui.settings.licenses
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +43,7 @@ import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.ui.settings.components.SettingsChevron
 import app.tessera.ui.settings.components.SettingsDivider
+import app.tessera.ui.settings.components.ClassicTileGap
 import app.tessera.ui.settings.components.SettingsRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -77,7 +79,7 @@ fun LicensesScreen(
             .fillMaxSize()
             .testTag(UiTestTags.LicensesRoot)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = if (classic) MaterialTheme.colorScheme.background else Color.Transparent,
+        containerColor = if (classic) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
         topBar = {
             LargeTopAppBar(
                 title = {
@@ -99,7 +101,10 @@ fun LicensesScreen(
                 },
                 scrollBehavior = scrollBehavior,
                 colors = if (classic) {
-                    TopAppBarDefaults.topAppBarColors()
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    )
                 } else {
                     TopAppBarDefaults.largeTopAppBarColors(
                         containerColor = Color.Transparent,
@@ -113,12 +118,18 @@ fun LicensesScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = TesseraSpacing.xxxl),
+            contentPadding = if (classic) {
+                PaddingValues(start = TesseraSpacing.lg, end = TesseraSpacing.lg, top = TesseraSpacing.sm, bottom = TesseraSpacing.xxxl)
+            } else {
+                PaddingValues(bottom = TesseraSpacing.xxxl)
+            },
+            verticalArrangement = if (classic) Arrangement.spacedBy(ClassicTileGap) else Arrangement.Top,
         ) {
             itemsIndexed(licenses) { index, entry ->
                 SettingsRow(
                     title = entry.name,
                     onClick = { selected = entry },
+                    segment = if (classic) index to licenses.size else null,
                     trailing = { SettingsChevron() },
                 )
                 // Between rows only; rows without an icon, so inset to the text on both sides.

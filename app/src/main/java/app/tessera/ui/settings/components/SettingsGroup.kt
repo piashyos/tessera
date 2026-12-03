@@ -1,13 +1,19 @@
 package app.tessera.ui.settings.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -15,6 +21,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
+
+internal val LocalSettingsTile = compositionLocalOf { false }
+
+internal val ClassicTileGap: Dp
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    get() = ListItemDefaults.SegmentedGap
 
 /**
  * A settings section: an optional uppercase label above a `surfaceContainer` card with 16dp
@@ -28,10 +40,11 @@ import app.tessera.core.ui.theme.TesseraSpacing
 fun SettingsGroup(
     modifier: Modifier = Modifier,
     label: String? = null,
+    first: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (LocalClassicMaterial.current) {
-        Column(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = modifier.fillMaxWidth().padding(horizontal = TesseraSpacing.lg)) {
             if (label != null) {
                 androidx.compose.material3.Text(
                     text = label,
@@ -42,12 +55,18 @@ fun SettingsGroup(
                     modifier = Modifier.padding(
                         start = TesseraSpacing.lg,
                         end = TesseraSpacing.lg,
-                        top = TesseraSpacing.lg,
+                        top = if (first) TesseraSpacing.sm else TesseraSpacing.xxl,
                         bottom = TesseraSpacing.sm,
                     ),
                 )
             }
-            Column(modifier = Modifier.fillMaxWidth(), content = content)
+            CompositionLocalProvider(LocalSettingsTile provides true) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
+                    verticalArrangement = Arrangement.spacedBy(ClassicTileGap),
+                    content = content,
+                )
+            }
         }
         return
     }
