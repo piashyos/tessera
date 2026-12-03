@@ -21,6 +21,8 @@ import android.view.inspector.WindowInspector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -269,6 +271,9 @@ internal data class UiNode(
     val bounds: Rect,
     /** A switch's state: on / off, `null` for a node that is not toggleable. */
     val toggled: Boolean? = null,
+    val role: Role? = null,
+    val clickable: Boolean = false,
+    val focused: Boolean = false,
 ) {
     val inCard get() = tags.any { it.startsWith("note_card_") }
     val inPopup get() = UiTestTags.PopupCard in tags
@@ -350,6 +355,9 @@ internal class AppearanceDevice {
             editable = SemanticsProperties.EditableText in c,
             bounds = Rect(p.x.roundToInt(), p.y.roundToInt(), (p.x + n.size.width).roundToInt(), (p.y + n.size.height).roundToInt()),
             toggled = c.getOrNull(SemanticsProperties.ToggleableState)?.let { it == ToggleableState.On },
+            role = c.getOrNull(SemanticsProperties.Role),
+            clickable = SemanticsActions.OnClick in c,
+            focused = c.getOrNull(SemanticsProperties.Focused) == true,
         )
         n.children.forEach { walk(it, tags, out) }
     }

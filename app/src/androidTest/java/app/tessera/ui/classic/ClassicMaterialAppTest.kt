@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.semantics.Role
 import app.tessera.R
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.preferences.ThemeStyle
@@ -15,6 +16,7 @@ import app.tessera.ui.inject
 import app.tessera.ui.lift
 import app.tessera.ui.notes.AppearanceAppTest
 import app.tessera.ui.notes.UiNode
+import app.tessera.ui.notes.hex
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlin.math.abs
 import kotlinx.coroutines.flow.first
@@ -63,8 +65,13 @@ class ClassicMaterialAppTest : AppearanceAppTest() {
 
     private fun classicSaved() = runBlocking { prefs.classicMaterial.first() }
 
+    private fun dark() = runBlocking { prefs.themeMode.first() } == ThemeMode.DARK
+
     private fun classicSwitch(): Boolean? = d.nodes()
-        .firstOrNull { UiTestTags.AppearanceRoot in it.tags && it.desc == s(R.string.settings_classic_material_title) && it.toggled != null }
+        .firstOrNull {
+            UiTestTags.AppearanceRoot in it.tags && it.toggled != null &&
+                (it.desc == s(R.string.settings_classic_material_title) || UiTestTags.AppearanceClassicRow in it.tags)
+        }
         ?.toggled
 
     private fun backgroundRows(): List<String> = listOf(
@@ -88,12 +95,16 @@ class ClassicMaterialAppTest : AppearanceAppTest() {
     private data class ListChrome(
         val statusPx: Int,
         val barDp: Float,
-        val menuCenterDp: Float,
+        val menu: Rect,
         val fab: Rect?,
         val fabLabel: UiNode?,
         val glassSearch: UiNode?,
         val glassFolders: UiNode?,
-        val topSearch: UiNode?,
+        val pill: UiNode?,
+        val painted: Rect?,
+        val firstCard: Rect?,
+        val fieldOnList: UiNode?,
+        val besidePill: Int?,
     )
 
     private fun chrome(what: String): ListChrome {
@@ -109,22 +120,46 @@ class ClassicMaterialAppTest : AppearanceAppTest() {
         val label = nodes.firstOrNull { it.text == s(R.string.notes_create_note_extended) && d.onScreen(it) }
         val glassSearch = nodes.firstOrNull { it.text == s(R.string.search_hint) && d.onScreen(it) && it.bounds.top > h / 2 }
         val glassFolders = nodes.firstOrNull { it.desc == s(R.string.folders_open_drawer) && d.onScreen(it) && it.bounds.top > h / 2 }
-        val topSearch = nodes.firstOrNull { it.desc == s(R.string.search_hint) && d.onScreen(it) && it.bounds.bottom < list.top + 2 }
+        val pill = d.searchPill()
+        val card = nodes.filter { it.tag?.startsWith("note_card_") == true && d.onScreen(it) && it.bounds.top > status }
+            .minByOrNull { it.bounds.top }?.bounds
         return ListChrome(
             statusPx = status,
             barDp = d.toDp(list.top - status),
-            menuCenterDp = d.toDp(menu.bounds.centerY() - status),
+            menu = menu.bounds,
             fab = fab,
             fabLabel = label,
             glassSearch = glassSearch,
             glassFolders = glassFolders,
-            topSearch = topSearch,
-        ).also { d.log("chrome $what: $it; list $list; menu ${menu.bounds}; screen ${w}x$h; nav ${d.navBarBottom()}") }
+            pill = pill,
+            painted = pill?.let { d.paintedPill(it, dark()) },
+            firstCard = card,
+            fieldOnList = nodes.firstOrNull { it.editable && d.onScreen(it) },
+            besidePill = pill?.let { d.screenshot().getPixel(d.dp(4f), it.bounds.centerY()) },
+        ).also { d.log("chrome $what: $it; list $list; screen ${w}x$h; nav ${d.navBarBottom()}") }
     }
 
     private fun assertClassicList(c: ListChrome, what: String) {
-        assertEquals("$what: the top app bar is 64 dp (AppBarSmallTokens.ContainerHeight)", 64f, c.barDp, 1f)
-        assertEquals("$what: the drawer button sits in the middle of the 64 dp bar", 32f, c.menuCenterDp, 1f)
+        assertNotNull("$what: the search pill at the top of the list", c.pill)
+        val pill = c.pill!!
+        assertEquals("$what: the pill is a button", Role.Button, pill.role)
+        assertTrue("$what: the pill is not a text field", !pill.editable)
+        assertNull("$what: no text field on the list", c.fieldOnList)
+        assertEquals("$what: the pill is SearchBarDefaults.InputFieldHeight (56 dp)", 56f, d.toDp(pill.bounds.height()), 1f)
+        assertNotNull("$what: the pill is painted surfaceBright", c.painted)
+        val painted = c.painted!!
+        assertEquals("$what: the painted pill is 56 dp tall", 56f, d.toDp(painted.height()), 1f)
+        assertNotNull("$what: a card under the pill", c.firstCard)
+        val card = c.firstCard!!
+        assertEquals("$what: the pill's left edge is flush with the cards ($painted vs $card)", 0f, d.toDp(painted.left - card.left), 1f)
+        assertEquals("$what: the pill's right edge is flush with the cards ($painted vs $card)", 0f, d.toDp(painted.right - card.right), 1f)
+        assertTrue("$what: the drawer button is inside the pill", painted.contains(c.menu.centerX(), c.menu.centerY()))
+        assertEquals("$what: the drawer button is centred in the pill", 0f, d.toDp(c.menu.centerY() - painted.centerY()), 1f)
+        val container = d.systemColor("surface_container", dark())
+        assertTrue(
+            "$what: the bar beside the pill is surfaceContainer: ${hex(c.besidePill ?: 0)} vs ${hex(container)}",
+            c.besidePill != null && sameColor(c.besidePill, container),
+        )
         assertNotNull("$what: the FAB is there", c.fab)
         assertNotNull("$what: the FAB is extended, with \"${s(R.string.notes_create_note_extended)}\"", c.fabLabel)
         val fab = c.fab!!
@@ -134,7 +169,6 @@ class ClassicMaterialAppTest : AppearanceAppTest() {
         assertEquals("$what: the FAB is 16 dp above the navigation bar", 16f, d.toDp(d.screenHeight() - d.navBarBottom() - fab.bottom), 1f)
         assertNull("$what: no glass search pill at the bottom", c.glassSearch)
         assertNull("$what: no glass folders button at the bottom", c.glassFolders)
-        assertNotNull("$what: search is an action of the top app bar", c.topSearch)
     }
 
     private fun assertTesseraList(c: ListChrome, what: String) {
@@ -142,7 +176,7 @@ class ClassicMaterialAppTest : AppearanceAppTest() {
         assertNotNull("$what: the glass search pill at the bottom", c.glassSearch)
         assertNotNull("$what: the glass folders button at the bottom", c.glassFolders)
         assertNull("$what: no extended FAB label", c.fabLabel)
-        assertNull("$what: no search action in the top bar", c.topSearch)
+        assertNull("$what: no search pill at the top", c.pill)
     }
 
     @Test

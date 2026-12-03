@@ -298,7 +298,7 @@ class ClassicShotsTest : AppearanceAppTest() {
     fun c_searchDrawerFolderPopupsDialog() {
         launch()
         step("search") {
-            d.tap(d.descs(s(R.string.search_hint)).firstOrNull { d.onScreen(it) && it.bounds.top < d.screenHeight() / 3 } ?: d.texts(s(R.string.search_hint)).first { d.onScreen(it) })
+            d.tap(d.texts(s(R.string.search_hint)).first { d.onScreen(it) })
             d.await("the search") { d.descs(s(R.string.search_close)).firstOrNull { d.onScreen(it) } }
             d.settle(1_000)
             if (d.imeTop() == null) runCatching { d.tap(d.nodes().first { it.editable && d.onScreen(it) }); d.awaitIme() }
@@ -329,6 +329,7 @@ class ClassicShotsTest : AppearanceAppTest() {
             shot("06-drawer")
             d.tap(folderRowLabel("Projects") ?: folderRowLabel("Work")!!)
             d.settle(1_000)
+            shot("06-folder")
             openDrawer()
             shot("06-drawer-active")
             openFolderMenu("Work")
@@ -355,6 +356,9 @@ class ClassicShotsTest : AppearanceAppTest() {
             toList()
         }
         step("tag-popup") {
+            openDrawer()
+            d.tap(d.texts(s(R.string.notes_all_notes)).first { d.onScreen(it) && !it.inCard })
+            d.awaitTrue("all notes") { d.card("n-1") != null && !drawerOpen() }
             showTagRow("travel")
             d.longPress(chip("travel")!!)
             d.awaitTrue("the tag popup") { d.popupOpen() }

@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.semantics.Role
 import androidx.test.platform.app.InstrumentationRegistry
 import app.tessera.R
 import app.tessera.core.preferences.ThemeMode
@@ -224,12 +225,12 @@ class ClassicTabletAppTest : AppearanceAppTest() {
         assertTrue("the list is a pane, not the whole window: $list", list.right < d.screenWidth() * 2 / 3)
         assertTrue("the placeholder is right of the list", ph.left > list.right)
         assertNull("no editor before a note is chosen", editorRoot())
-        val surface = colorRes("system_surface_light")
-        val highest = colorRes("system_surface_container_highest_light")
+        val bright = colorRes("system_surface_bright_light")
+        val opened = colorRes("system_secondary_container_light")
         val plainBefore = cardFill("t-2")
         val tintBefore = cardFill("t-3")
-        d.log("fills before: t-2 ${hex(plainBefore)}, t-3 ${hex(tintBefore)}; surface ${hex(surface)}, highest ${hex(highest)}")
-        assertTrue("a plain card is surface before: ${hex(plainBefore)}", close(plainBefore, surface))
+        d.log("fills before: t-2 ${hex(plainBefore)}, t-3 ${hex(tintBefore)}; surfaceBright ${hex(bright)}, secondaryContainer ${hex(opened)}")
+        assertTrue("a plain card is surfaceBright before: ${hex(plainBefore)}", close(plainBefore, bright, 2))
 
         openInPane("t-2")
         val ed = editorRoot()!!.bounds
@@ -240,14 +241,47 @@ class ClassicTabletAppTest : AppearanceAppTest() {
         assertNotNull("the list stays beside it", d.card("t-1")?.takeIf { d.onScreen(it) })
         val open = cardFill("t-2")
         d.log("t-2 open: ${hex(open)}")
-        assertTrue("the open card is surfaceContainerHighest: ${hex(open)} vs ${hex(highest)}", close(open, highest))
-        assertTrue("another card stays plain", close(cardFill("t-1"), surface))
+        assertTrue("the open card is secondaryContainer: ${hex(open)} vs ${hex(opened)}", close(open, opened, 2))
+        assertTrue("another card stays plain", close(cardFill("t-1"), bright, 2))
 
         openInPane("t-3")
         val tinted = cardFill("t-3")
         d.log("t-3 (folder colour) open: ${hex(tinted)}, before ${hex(tintBefore)}")
-        assertTrue("the open card wins over the folder tint: ${hex(tinted)}", close(tinted, highest))
-        assertTrue("t-2 is plain again", close(cardFill("t-2"), surface))
+        assertTrue("the open card wins over the folder tint: ${hex(tinted)}", close(tinted, opened, 2))
+        assertTrue("t-2 is plain again", close(cardFill("t-2"), bright, 2))
+    }
+
+    @Test
+    fun theListPaneHasTheSearchPillFlushWithItsCardsOnTheTintedBackground() {
+        seedPairs("i-2", "i-1")
+        theme(ThemeMode.LIGHT)
+        launchTwoPanes()
+        openInPane("i-2")
+        keyboardAway()
+        val list = listRoot()!!.bounds
+        val pill = d.await("the search pill in the list pane") { d.searchPill() }
+        val painted = d.await("the painted pill") { d.paintedPill(pill, false, list.left, list.right) }
+        val cards = d.nodes().filter { it.tag?.startsWith("note_card_") == true && d.onScreen(it) }.map { it.bounds }
+        d.log("list pane $list, pill ${pill.bounds}, painted $painted, cards $cards")
+        d.shot("tab-light-tonal_spot-12-pill")
+        assertTrue("the pill is in the list pane: ${pill.bounds} vs $list", pill.bounds.left >= list.left && pill.bounds.right <= list.right)
+        assertEquals("the pill is a button", Role.Button, pill.role)
+        assertTrue("the pill is not a text field", !pill.editable)
+        assertNull("no text field in the list pane", d.nodes().firstOrNull { it.editable && d.onScreen(it) && it.bounds.right <= list.right })
+        assertNull("no all-notes title in the list pane", d.texts(s(R.string.notes_all_notes)).firstOrNull { d.onScreen(it) && it.bounds.right <= list.right })
+        assertEquals("the pill is 56 dp (SearchBarDefaults.InputFieldHeight)", 56f, dpOf(painted.height()), 1f)
+        assertTrue("cards in the pane", cards.isNotEmpty())
+        cards.forEach {
+            assertEquals("the pill's left edge is flush with the card $it", 0f, dpOf(painted.left - it.left), 1f)
+            assertEquals("the pill's right edge is flush with the card $it", 0f, dpOf(painted.right - it.right), 1f)
+        }
+        val shot = d.screenshot()
+        val beside = shot.getPixel(list.left + px(4f), pill.bounds.centerY())
+        val under = shot.getPixel(list.centerX(), cards.maxOf { it.bottom } + px(8f))
+        val container = colorRes("system_surface_container_light")
+        d.log("beside the pill ${hex(beside)}, under the cards ${hex(under)}, surfaceContainer ${hex(container)}")
+        assertTrue("the bar beside the pill is surfaceContainer: ${hex(beside)}", close(beside, container, 2))
+        assertTrue("the list pane is surfaceContainer: ${hex(under)}", close(under, container, 2))
     }
 
     @Test
