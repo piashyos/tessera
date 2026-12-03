@@ -64,6 +64,27 @@ class SwipeMathTest {
     }
 
     @Test
+    fun `dragging an open card back stops at the centre instead of crossing to the other side`() {
+        assertEquals(0f, swipeDrag(300f, -500f, origin = 300f, min = -200f, max = 300f, dimension = width))
+        assertEquals(0f, swipeDrag(-200f, 450f, origin = -200f, min = -200f, max = 300f, dimension = width))
+        assertEquals(100f, swipeDrag(300f, -200f, origin = 300f, min = -200f, max = 300f, dimension = width))
+    }
+
+    @Test
+    fun `a closed card can still be dragged to either side`() {
+        assertEquals(-150f, swipeDrag(0f, -150f, origin = 0f, min = -200f, max = 300f, dimension = width))
+        assertEquals(150f, swipeDrag(0f, 150f, origin = 0f, min = -200f, max = 300f, dimension = width))
+    }
+
+    @Test
+    fun `a swipe from an open side settles only on that side or the centre`() {
+        val anchors = listOf(0f, 300f, -200f)
+        assertEquals(anchors, swipeStops(origin = 0f, anchors = anchors))
+        assertEquals(listOf(0f, 300f), swipeStops(origin = 300f, anchors = anchors))
+        assertEquals(0f, settleTarget(0f, -3000f, swipeStops(origin = 300f, anchors = anchors)))
+    }
+
+    @Test
     fun `a stretched release springs back to the nearest stop`() {
         assertEquals(0f, settleTarget(-40f, 0f, listOf(0f, 300f)))
         assertEquals(300f, settleTarget(340f, 0f, listOf(0f, 300f)))

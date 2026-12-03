@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -27,9 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.tessera.core.ui.UiTestTags
@@ -100,6 +101,7 @@ fun TesseraSwipeableNoteCard(
   val currentLimits by rememberUpdatedState(-rightWidthPx to leftWidthPx)
   val currentWidth by rememberUpdatedState(cardWidthPx)
   val settling = remember { arrayOfNulls<Job>(1) }
+  var dragOrigin by remember { mutableFloatStateOf(0f) }
 
   fun settle(to: Float, velocity: Float = 0f) {
     settling[0]?.cancel()
@@ -123,7 +125,7 @@ fun TesseraSwipeableNoteCard(
 
   val dragState = rememberDraggableState { delta ->
     val (min, max) = currentLimits
-    x = resistedDrag(x, delta, min, max, currentWidth.coerceAtLeast(1f))
+    x = swipeDrag(x, delta, dragOrigin, min, max, currentWidth.coerceAtLeast(1f))
   }
 
   Box(modifier = modifier) {
@@ -134,6 +136,8 @@ fun TesseraSwipeableNoteCard(
         onDismiss = { onOpenChange(false) },
         modifier = Modifier.matchParentSize(),
         alignment = Alignment.CenterStart,
+        stretchedIndex = 0,
+        stretch = { (x - leftWidthPx).coerceAtLeast(0f) },
       )
     }
     if (rightActions.isNotEmpty()) {
@@ -143,6 +147,8 @@ fun TesseraSwipeableNoteCard(
         onDismiss = { onOpenChange(false) },
         modifier = Modifier.matchParentSize(),
         alignment = Alignment.CenterEnd,
+        stretchedIndex = rightActions.lastIndex,
+        stretch = { (-x - rightWidthPx).coerceAtLeast(0f) },
       )
     }
 
@@ -169,8 +175,13 @@ fun TesseraSwipeableNoteCard(
         .draggable(
           state = dragState,
           orientation = Orientation.Horizontal,
-          onDragStarted = { settling[0]?.cancel() },
-          onDragStopped = { velocity -> settle(settleTarget(x, velocity, currentAnchors), velocity) },
+          onDragStarted = {
+            dragOrigin = target
+            settling[0]?.cancel()
+          },
+          onDragStopped = { velocity ->
+            settle(settleTarget(x, velocity, swipeStops(dragOrigin, currentAnchors)), velocity)
+          },
         ),
     )
   }
@@ -216,12 +227,26 @@ internal fun settleTarget(offset: Float, velocity: Float, anchors: List<Float>):
   return anchors.minByOrNull { abs(it - projected) } ?: 0f
 }
 
+internal fun swipeDrag(current: Float, delta: Float, origin: Float, min: Float, max: Float, dimension: Float): Float {
+  val next = resistedDrag(current, delta, min, max, dimension)
+  return when {
+    origin > 0f -> next.coerceAtLeast(0f)
+    origin < 0f -> next.coerceAtMost(0f)
+    else -> next
+  }
+}
+
+internal fun swipeStops(origin: Float, anchors: List<Float>): List<Float> =
+  if (origin == 0f) anchors else listOf(0f, origin)
+
 @Composable
 private fun SwipeActionsRow(
   noteId: String,
   actions: List<SwipeAction>,
   onDismiss: () -> Unit,
   alignment: Alignment,
+  stretchedIndex: Int,
+  stretch: () -> Float,
   modifier: Modifier = Modifier,
 ) {
   Box(modifier = modifier, contentAlignment = alignment) {
@@ -230,11 +255,16 @@ private fun SwipeActionsRow(
       horizontalArrangement = Arrangement.spacedBy(SwipeButtonGap),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      actions.forEach { action ->
+      actions.forEachIndexed { index, action ->
         Box(
           modifier = Modifier
             .testTag(UiTestTags.swipeAction(noteId, action.key))
-            .size(SwipeButtonSize)
+            .layout { measurable, _ ->
+              val height = SwipeButtonSize.roundToPx()
+              val width = height + if (index == stretchedIndex) stretch().roundToInt() else 0
+              val placeable = measurable.measure(Constraints.fixed(width, height))
+              layout(width, height) { placeable.place(0, 0) }
+            }
             .clip(MaterialTheme.shapes.medium)
             .background(action.container)
             .clickable {

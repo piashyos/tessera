@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -22,6 +23,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Trash2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -80,6 +82,67 @@ class TesseraSwipeableNoteCardTest {
         rule.onNodeWithTag(UiTestTags.noteCard(noteId)).performClick()
         rule.waitForIdle()
         assertEquals("tapping a closed card must navigate", 1, navCount)
+    }
+
+    @Test
+    fun swipingAnOpenCardBackClosesItWithoutOpeningTheOtherSide() {
+        var archived = false
+        var navCount = 0
+        setCard(onArchiveFired = { archived = true }, onClick = { navCount++ })
+        val card = rule.onNodeWithTag(UiTestTags.noteCard(noteId))
+        card.performTouchInput { swipeLeft() }
+        card.performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        rule.onNodeWithTag(UiTestTags.swipeAction(noteId, "archive")).performClick()
+        rule.waitForIdle()
+        assertFalse("one swipe back must only close, the archive button stays under the card", archived)
+        assertEquals("the closed card takes the tap", 1, navCount)
+
+        card.performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        rule.onNodeWithTag(UiTestTags.swipeAction(noteId, "archive")).performClick()
+        assertEquals("a second swipe opens the other side", true, archived)
+    }
+
+    @Test
+    fun swipingAnOpenCardFurtherTheSameWayKeepsItOpen() {
+        var deleted = false
+        setCard(onDeleteFired = { deleted = true })
+        val card = rule.onNodeWithTag(UiTestTags.noteCard(noteId))
+        card.performTouchInput { swipeLeft() }
+        card.performTouchInput { swipeLeft(startX = centerX, endX = left) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(UiTestTags.swipeAction(noteId, "delete")).performClick()
+        assertEquals(true, deleted)
+    }
+
+    @Test
+    fun pullingPastTheLeftButtonsStretchesTheButtonAtTheScreenEdge() {
+        setCard()
+        assertStretchesWhilePulledAndSettlesBack("archive", direction = 1f)
+    }
+
+    @Test
+    fun pullingPastTheRightButtonsStretchesTheButtonAtTheScreenEdge() {
+        setCard()
+        assertStretchesWhilePulledAndSettlesBack("delete", direction = -1f)
+    }
+
+    private fun assertStretchesWhilePulledAndSettlesBack(actionKey: String, direction: Float) {
+        val card = rule.onNodeWithTag(UiTestTags.noteCard(noteId))
+        val button = rule.onNodeWithTag(UiTestTags.swipeAction(noteId, actionKey))
+        val rest = button.fetchSemanticsNode().size.width
+        card.performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(direction * width / 40f, 0f)) }
+        }
+        rule.waitForIdle()
+        val stretched = button.fetchSemanticsNode().size.width
+        card.performTouchInput { up() }
+        rule.waitForIdle()
+        val settled = button.fetchSemanticsNode().size.width
+        assertTrue("pulled past its stop, $actionKey grows: $stretched vs $rest", stretched > rest)
+        assertEquals("released, $actionKey is back to its size", rest, settled)
     }
 
     private fun setCard(
