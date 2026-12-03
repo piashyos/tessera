@@ -1,5 +1,6 @@
 package app.tessera.ui.settings
 
+import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.preferences.ThemePalette
 import app.tessera.core.preferences.ThemeStyle
@@ -35,6 +36,7 @@ data class SettingsState(
     val gradientEnabled: Boolean = true,
     val backgroundMotionEnabled: Boolean = true,
     val classicMaterial: Boolean = false,
+    val serifOff: Set<SerifPlace> = emptySet(),
     val languageTag: String = "",
     val syncStatus: SyncIndicator = SyncIndicator.Ok(),
     /** Number of notes currently in Trash; drives the "Empty trash" row's enabled state. */

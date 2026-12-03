@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.tessera.ui.notes.NotesViewMode
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -32,6 +33,7 @@ private val KEY_GRAIN_INTENSITY = floatPreferencesKey("grain_intensity")
 private val KEY_GRAIN_SIZE = intPreferencesKey("grain_size")
 private val KEY_GRADIENT_ENABLED = booleanPreferencesKey("background_gradient_enabled")
 private val KEY_BACKGROUND_MOTION_ENABLED = booleanPreferencesKey("background_motion_enabled")
+private val KEY_SERIF_OFF = stringSetPreferencesKey("serif_off")
 private val KEY_LANG = stringPreferencesKey("language_tag")
 private val KEY_VIEW_MODE = stringPreferencesKey("notes_view_mode")
 private val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_searches")
@@ -153,6 +155,14 @@ class UserPreferencesRepository @Inject constructor(
         p[KEY_BACKGROUND_MOTION_ENABLED] ?: DEFAULT_BACKGROUND_MOTION_ENABLED
     }.onEach { lastBackgroundMotionEnabled = it }
 
+    @Volatile
+    private var lastSerifOff: Set<SerifPlace> = emptySet()
+    override val cachedSerifOff: Set<SerifPlace> get() = lastSerifOff
+
+    override val serifOff: Flow<Set<SerifPlace>> = store.data.map { p ->
+        p[KEY_SERIF_OFF].orEmpty().mapNotNullTo(mutableSetOf()) { name -> SerifPlace.entries.firstOrNull { it.name == name } }
+    }.onEach { lastSerifOff = it }
+
     /** Empty string = follow system default. */
     override val languageTag: Flow<String> = store.data.map { it[KEY_LANG] ?: "" }
 
@@ -211,6 +221,13 @@ class UserPreferencesRepository @Inject constructor(
 
     override suspend fun setBackgroundMotionEnabled(enabled: Boolean) {
         store.edit { it[KEY_BACKGROUND_MOTION_ENABLED] = enabled }
+    }
+
+    override suspend fun setSerif(place: SerifPlace, enabled: Boolean) {
+        store.edit { p ->
+            val off = p[KEY_SERIF_OFF].orEmpty()
+            p[KEY_SERIF_OFF] = if (enabled) off - place.name else off + place.name
+        }
     }
 
     override suspend fun setLanguageTag(tag: String) {

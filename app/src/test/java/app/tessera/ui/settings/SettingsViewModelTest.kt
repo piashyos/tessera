@@ -1,6 +1,7 @@
 package app.tessera.ui.settings
 
 import app.cash.turbine.test
+import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.preferences.ThemePalette
 import app.tessera.core.preferences.UserPreferences
@@ -266,6 +267,36 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun `serif setter reaches preferences and state without touching the background prefs`() =
+        runTest(dispatcher.scheduler) {
+            val prefs = FakeUserPreferences()
+            val viewModel = createViewModel(
+                FakeAuthRepository(signInResult = Result.success(UserId("uid-new"))),
+                FakeAccountRepository(owner = null),
+                userPreferences = prefs,
+            )
+
+            viewModel.state.test {
+                awaitItem()
+                advanceUntilIdle()
+                assertEquals(emptySet<SerifPlace>(), viewModel.state.value.serifOff)
+
+                viewModel.setSerif(SerifPlace.HEADERS, false)
+                advanceUntilIdle()
+                val off = expectMostRecentItem()
+                assertEquals(setOf(SerifPlace.HEADERS), off.serifOff)
+                assertTrue(off.gradientEnabled)
+                assertTrue(off.backgroundMotionEnabled)
+                assertFalse(off.classicMaterial)
+                assertEquals(setOf(SerifPlace.HEADERS), prefs.cachedSerifOff)
+
+                viewModel.setSerif(SerifPlace.HEADERS, true)
+                advanceUntilIdle()
+                assertEquals(emptySet<SerifPlace>(), expectMostRecentItem().serifOff)
+            }
+        }
+
+    @Test
     fun `toggling classic material leaves the other appearance prefs untouched`() =
         runTest(dispatcher.scheduler) {
             val viewModel = createViewModel(
@@ -375,6 +406,12 @@ private class FakeUserPreferences : UserPreferences {
     override val cachedGradientEnabled: Boolean get() = gradientEnabledFlow.value
     override val backgroundMotionEnabled: Flow<Boolean> get() = backgroundMotionEnabledFlow
     override val cachedBackgroundMotionEnabled: Boolean get() = backgroundMotionEnabledFlow.value
+    private val serifOffFlow = MutableStateFlow(emptySet<SerifPlace>())
+    override val serifOff: Flow<Set<SerifPlace>> get() = serifOffFlow
+    override val cachedSerifOff: Set<SerifPlace> get() = serifOffFlow.value
+    override suspend fun setSerif(place: SerifPlace, enabled: Boolean) {
+        serifOffFlow.value = if (enabled) serifOffFlow.value - place else serifOffFlow.value + place
+    }
     override val languageTag: Flow<String> get() = lang
     override val notesViewMode: Flow<app.tessera.ui.notes.NotesViewMode> get() = viewMode
     override val recentSearches: Flow<List<String>> get() = recent

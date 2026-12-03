@@ -151,6 +151,13 @@
     <string name="settings_gradient_subtitle">Мягкие цвета за содержимым</string>
     <string name="settings_background_motion_title">Анимация фона</string>
     <string name="settings_background_motion_subtitle">Фон отзывается на касания</string>
+    <string name="settings_serif_section">Шрифт с засечками</string>
+    <string name="settings_serif_editor">Редактор</string>
+    <string name="settings_serif_editor_subtitle">Заголовки внутри заметок</string>
+    <string name="settings_serif_headers">Шапки экранов</string>
+    <string name="settings_serif_headers_subtitle">Крупные заголовки вверху экранов</string>
+    <string name="settings_serif_drawer">Боковое меню</string>
+    <string name="settings_serif_drawer_subtitle">Название приложения вверху меню</string>
     <string name="settings_palette_section">Палитра акцента</string>
     <string name="settings_palette_warm">Тёплая</string>
     <string name="settings_palette_neutral">Нейтральная</string>

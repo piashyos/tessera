@@ -36,8 +36,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
+import app.tessera.core.ui.theme.serifAt
 
 object TesseraDrawerItemTags {
   fun row(label: String) = "tessera_drawer_item_$label"
@@ -61,6 +63,7 @@ fun TesseraDrawerShell(
         return@ModalNavigationDrawer
       }
       ModalDrawerSheet(
+        drawerState = drawerState,
         modifier = Modifier.width(304.dp),
         drawerContainerColor = MaterialTheme.colorScheme.surface,
       ) {
@@ -76,7 +79,7 @@ fun TesseraDrawerShell(
                 bottom = TesseraSpacing.lg,
               ),
           ) {
-            ProvideTextStyle(MaterialTheme.typography.headlineMedium) { header() }
+            ProvideTextStyle(MaterialTheme.typography.headlineMedium.serifAt(SerifPlace.DRAWER)) { header() }
           }
           Column(
             modifier = Modifier

@@ -61,7 +61,7 @@ class AppearanceAndLicensesAppTest : AppearanceAppTest() {
         val main = d.visibleTexts()
         d.log("settings: $main")
         // a group's label is drawn in capitals
-        assertTrue("\"General\" on the main screen: $main", d.texts(s(R.string.settings_section_general).uppercase()).any { d.onScreen(it) })
+        assertTrue("\"General\" on the main screen: $main", d.texts(s(R.string.settings_section_general)).any { d.onScreen(it) })
         assertTrue("\"Appearance\" row: $main", d.byTag(UiTestTags.SettingsAppearanceRow).any { d.onScreen(it) })
         assertTrue("\"Language\" row: $main", d.texts(s(R.string.settings_section_language)).any { d.onScreen(it) })
         for (gone in listOf(R.string.settings_theme_sheet_title, R.string.settings_gradient_title, R.string.settings_grain_title)) {

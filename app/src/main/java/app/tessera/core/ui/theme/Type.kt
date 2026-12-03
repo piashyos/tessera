@@ -1,6 +1,9 @@
 package app.tessera.core.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import app.tessera.core.preferences.SerifPlace
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -41,6 +44,12 @@ val PlayfairDisplay: FontFamily = FontFamily(
   playfairFont(700, FontStyle.Normal, R.font.playfair_display_regular),
   playfairFont(400, FontStyle.Italic, R.font.playfair_display_italic),
 )
+
+val LocalSerifOff = staticCompositionLocalOf { emptySet<SerifPlace>() }
+
+@Composable
+fun TextStyle.serifAt(place: SerifPlace): TextStyle =
+  if (place in LocalSerifOff.current) copy(fontFamily = Inter, fontWeight = FontWeight.W600) else this
 
 val TesseraTypography: Typography = Typography(
   displayLarge   = TextStyle(fontFamily = PlayfairDisplay, fontSize = 52.sp, lineHeight = 58.sp),

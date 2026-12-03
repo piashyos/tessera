@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -20,6 +21,7 @@ import androidx.core.view.WindowCompat
 import app.tessera.core.preferences.UserPreferences
 import app.tessera.core.util.CurrentActivityHolder
 import app.tessera.core.ui.theme.GrainOverlay
+import app.tessera.core.ui.theme.LocalSerifOff
 import app.tessera.core.ui.theme.TesseraTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -119,6 +121,12 @@ class MainActivity : ComponentActivity() {
             ) {
                 userPreferences.backgroundMotionEnabled.collect { value = it }
             }
+            val serifOff by produceState(
+                initialValue = userPreferences.cachedSerifOff,
+                userPreferences,
+            ) {
+                userPreferences.serifOff.collect { value = it }
+            }
             val classic = rememberClassicMaterial(userPreferences)
 
             val context = LocalContext.current
@@ -172,7 +180,7 @@ class MainActivity : ComponentActivity() {
                     gradientEnabled = gradientEnabled && !classic && !(amoled && resolvedDark),
                     motionEnabled = backgroundMotionEnabled,
                 ) {
-                    TesseraApp()
+                    CompositionLocalProvider(LocalSerifOff provides serifOff) { TesseraApp() }
                 }
             }
         }

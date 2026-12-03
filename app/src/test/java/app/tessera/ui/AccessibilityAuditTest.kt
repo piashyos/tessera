@@ -78,6 +78,7 @@ class AccessibilityAuditTest {
             "Back", "Sign out", "Open source licenses",
             // Appearance — Material3 Switches (52x32dp visual box, real 48dp touch slop), named after their row.
             "Classic Material You", "Background gradient", "Background animation", "Film grain",
+            "Editor", "Screen titles", "Side menu",
         )
 
     @Test fun notesListClickablesAreLabeled() {

@@ -1,5 +1,6 @@
 package app.tessera.test.fakes
 
+import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.preferences.ThemePalette
 import app.tessera.core.preferences.ThemeStyle
@@ -20,6 +21,7 @@ class FakeUserPreferences : UserPreferences {
     private val grainSizeFlow = MutableStateFlow(1)
     private val gradientEnabledFlow = MutableStateFlow(true)
     private val backgroundMotionEnabledFlow = MutableStateFlow(true)
+    private val serifOffFlow = MutableStateFlow(emptySet<SerifPlace>())
     private val lang = MutableStateFlow("")
     private val viewMode = MutableStateFlow(NotesViewMode.List)
     private val recent = MutableStateFlow<List<String>>(emptyList())
@@ -92,6 +94,13 @@ class FakeUserPreferences : UserPreferences {
 
     override suspend fun setBackgroundMotionEnabled(enabled: Boolean) {
         backgroundMotionEnabledFlow.value = enabled
+    }
+
+    override val serifOff: Flow<Set<SerifPlace>> get() = serifOffFlow
+    override val cachedSerifOff: Set<SerifPlace> get() = serifOffFlow.value
+
+    override suspend fun setSerif(place: SerifPlace, enabled: Boolean) {
+        serifOffFlow.value = if (enabled) serifOffFlow.value - place else serifOffFlow.value + place
     }
 
     override suspend fun setLanguageTag(tag: String) {

@@ -2,6 +2,7 @@ package app.tessera.core.preferences
 
 import app.tessera.ui.notes.NotesViewMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 interface UserPreferences {
     val themeMode: Flow<ThemeMode>
@@ -75,6 +76,10 @@ interface UserPreferences {
     /** Synchronously-readable last [backgroundMotionEnabled] value, used to seed the UI on (re)creation. */
     val cachedBackgroundMotionEnabled: Boolean
 
+    val serifOff: Flow<Set<SerifPlace>> get() = flowOf(emptySet())
+
+    val cachedSerifOff: Set<SerifPlace> get() = emptySet()
+
     val languageTag: Flow<String>
     val notesViewMode: Flow<NotesViewMode>
 
@@ -96,6 +101,7 @@ interface UserPreferences {
     suspend fun setGrainSize(size: Int)
     suspend fun setGradientEnabled(enabled: Boolean)
     suspend fun setBackgroundMotionEnabled(enabled: Boolean)
+    suspend fun setSerif(place: SerifPlace, enabled: Boolean) {}
     suspend fun setLanguageTag(tag: String)
     suspend fun setNotesViewMode(mode: NotesViewMode)
 

@@ -32,6 +32,20 @@ class UserPreferencesRepositoryTest {
         repo.setBackgroundMotionEnabled(true)
         repo.setGrainSize(1)
         repo.setClassicMaterial(false)
+        SerifPlace.entries.forEach { repo.setSerif(it, true) }
+    }
+
+    @Test
+    fun `serif is on everywhere until a place is switched off and comes back when switched on`() = runBlocking {
+        assertEquals(emptySet<SerifPlace>(), repo.serifOff.first())
+
+        repo.setSerif(SerifPlace.EDITOR, false)
+        repo.setSerif(SerifPlace.DRAWER, false)
+        assertEquals(setOf(SerifPlace.EDITOR, SerifPlace.DRAWER), repo.serifOff.first())
+
+        repo.setSerif(SerifPlace.EDITOR, true)
+        assertEquals(setOf(SerifPlace.DRAWER), repo.serifOff.first())
+        assertEquals(setOf(SerifPlace.DRAWER), repo.cachedSerifOff)
     }
 
     @Test

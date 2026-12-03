@@ -1,5 +1,7 @@
 package app.tessera.core.ui
 
+import app.tessera.core.preferences.SerifPlace
+
 object UiTestTags {
     const val ShowcaseRoot = "showcase_root"
     const val TopCapsule = "top_capsule"
@@ -44,6 +46,8 @@ object UiTestTags {
     const val AppearanceGradientRow = "appearance_gradient_row"
     const val AppearanceMotionRow = "appearance_motion_row"
     const val AppearanceGrainRow = "appearance_grain_row"
+
+    fun appearanceSerifRow(place: SerifPlace): String = "appearance_serif_row_${place.name.lowercase()}"
     const val LicensesRoot = "licenses_root"
     const val LicensesBack = "licenses_back"
     const val LicensesText = "licenses_text"

@@ -3,6 +3,7 @@ package app.tessera.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.tessera.core.export.MarkdownExport
+import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.preferences.ThemePalette
 import app.tessera.core.preferences.ThemeStyle
@@ -61,6 +62,7 @@ class SettingsViewModel @Inject constructor(
         val gradientEnabled: Boolean,
         val backgroundMotionEnabled: Boolean,
         val classicMaterial: Boolean,
+        val serifOff: Set<SerifPlace> = emptySet(),
     )
 
     // The 5-arg color prefs + grain, intensity, size, gradient and its motion = 10 flows; nest a 5-way combine
@@ -88,17 +90,24 @@ class SettingsViewModel @Inject constructor(
                 userPreferences.gradientEnabled,
                 userPreferences.backgroundMotionEnabled,
                 userPreferences.classicMaterial,
-            ) { gradient, motion, classic ->
-                Triple(gradient, motion, classic)
+                userPreferences.serifOff,
+            ) { gradient, motion, classic, serifOff ->
+                { prefs: ThemePrefs ->
+                    prefs.copy(
+                        gradientEnabled = gradient,
+                        backgroundMotionEnabled = motion,
+                        classicMaterial = classic,
+                        serifOff = serifOff,
+                    )
+                }
             },
-        ) { base, grainEnabled, grainIntensity, grainSize, gradientMotionClassic ->
-            base.copy(
-                grainEnabled = grainEnabled,
-                grainIntensity = grainIntensity,
-                grainSize = grainSize,
-                gradientEnabled = gradientMotionClassic.first,
-                backgroundMotionEnabled = gradientMotionClassic.second,
-                classicMaterial = gradientMotionClassic.third,
+        ) { base, grainEnabled, grainIntensity, grainSize, applyBackground ->
+            applyBackground(
+                base.copy(
+                    grainEnabled = grainEnabled,
+                    grainIntensity = grainIntensity,
+                    grainSize = grainSize,
+                ),
             )
         }
 
@@ -135,6 +144,7 @@ class SettingsViewModel @Inject constructor(
                 gradientEnabled = theme.gradientEnabled,
                 backgroundMotionEnabled = theme.backgroundMotionEnabled,
                 classicMaterial = theme.classicMaterial,
+                serifOff = theme.serifOff,
                 languageTag = langTrash.first,
                 trashCount = langTrash.second,
                 syncStatus = sync,
@@ -183,6 +193,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setClassicMaterial(enabled: Boolean) {
         viewModelScope.launch { userPreferences.setClassicMaterial(enabled) }
+    }
+
+    fun setSerif(place: SerifPlace, enabled: Boolean) {
+        viewModelScope.launch { userPreferences.setSerif(place, enabled) }
     }
 
     fun setGrainSize(size: Int) {

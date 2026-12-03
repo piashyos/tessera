@@ -40,4 +40,31 @@ class SettingsTilesTest {
         assertEquals(open.left.value, static.left.value, 0.5f)
         assertEquals(open.right.value, static.right.value, 0.5f)
     }
+
+    @Test
+    fun inTheClassicDesignARowHasTheReferenceIconBoxAndTextOffset() = assertReferenceRowGeometry(classic = true)
+
+    @Test
+    fun inTheTesseraDesignARowHasTheReferenceIconBoxAndTextOffset() = assertReferenceRowGeometry(classic = false)
+
+    private fun assertReferenceRowGeometry(classic: Boolean) {
+        composeRule.setContent {
+            TesseraTheme(darkTheme = false, dynamicColor = false, classic = classic) {
+                SettingsGroup(label = "General") {
+                    SettingsRow(title = "Open", leadingIcon = Icons.Rounded.Info, onClick = {})
+                    SettingsRow(title = "Static", leadingIcon = Icons.Rounded.Info)
+                }
+            }
+        }
+
+        for (title in listOf("Open", "Static")) {
+            val tile = composeRule.onNodeWithText(title).getUnclippedBoundsInRoot()
+            val text = composeRule.onNodeWithText(title, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertEquals("$title tile left", 16f, tile.left.value, 0.5f)
+            assertEquals("$title tile height", 60f, (tile.bottom - tile.top).value, 0.5f)
+            assertEquals("$title text offset", 68f, (text.left - tile.left).value, 0.5f)
+        }
+        val label = composeRule.onNodeWithText("General").getUnclippedBoundsInRoot()
+        assertEquals("label inset", 28f, label.left.value, 0.5f)
+    }
 }

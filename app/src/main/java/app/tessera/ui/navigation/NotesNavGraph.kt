@@ -247,6 +247,7 @@ private fun NavGraphBuilder.appearanceDestination(navController: NavHostControll
                 onSetAmoled = viewModel::setAmoled,
                 onSetGradientEnabled = viewModel::setGradientEnabled,
                 onSetBackgroundMotionEnabled = viewModel::setBackgroundMotionEnabled,
+                onSetSerif = viewModel::setSerif,
                 onSetGrainEnabled = viewModel::setGrainEnabled,
                 onSetGrainIntensity = viewModel::setGrainIntensity,
                 onSetGrainSize = viewModel::setGrainSize,

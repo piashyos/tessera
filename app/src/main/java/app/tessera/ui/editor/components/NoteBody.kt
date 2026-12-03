@@ -43,7 +43,9 @@ import app.tessera.R
 import app.tessera.core.text.notedoc.ListType
 import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.text.notedoc.ParagraphKind
+import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.ui.theme.LocalClassicMaterial
+import app.tessera.core.ui.theme.LocalSerifOff
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.domain.model.parseImageRef
 import app.tessera.ui.editor.engine.ImageSelection
@@ -353,12 +355,17 @@ internal fun rememberEditorStyle(): EditorStyle {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val classic = LocalClassicMaterial.current
-    val serif = if (classic) Typeface.DEFAULT else rememberTypeface(R.font.playfair_display_regular)
+    val inter = if (classic) Typeface.DEFAULT else rememberTypeface(R.font.inter_variable)
+    val playfair = rememberTypeface(R.font.playfair_display_regular)
+    val serif = when {
+        classic -> Typeface.DEFAULT
+        SerifPlace.EDITOR in LocalSerifOff.current -> inter
+        else -> playfair
+    }
     val imageLabel = stringResource(R.string.editor_object_image)
     val tableLabel = stringResource(R.string.editor_object_table)
     val imageUnavailableLabel = stringResource(R.string.editor_object_image_unavailable)
     val context = LocalContext.current
-    val inter = if (classic) Typeface.DEFAULT else rememberTypeface(R.font.inter_variable)
     val linkIcon = remember(context) { androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.ic_link) } // one instance: the style is compared as a value
     val cardTitleTypeface = remember(inter, classic) { if (classic) inter else inter?.let { semiBold(it) } }
     val typography = MaterialTheme.typography

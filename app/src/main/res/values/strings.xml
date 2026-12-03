@@ -150,6 +150,13 @@
     <string name="settings_gradient_subtitle">Soft colors behind the content</string>
     <string name="settings_background_motion_title">Background animation</string>
     <string name="settings_background_motion_subtitle">The background responds to touches</string>
+    <string name="settings_serif_section">Serif font</string>
+    <string name="settings_serif_editor">Editor</string>
+    <string name="settings_serif_editor_subtitle">Headings inside notes</string>
+    <string name="settings_serif_headers">Screen titles</string>
+    <string name="settings_serif_headers_subtitle">Large titles at the top of screens</string>
+    <string name="settings_serif_drawer">Side menu</string>
+    <string name="settings_serif_drawer_subtitle">App name at the top of the menu</string>
     <string name="settings_palette_section">Accent palette</string>
     <string name="settings_palette_warm">Warm</string>
     <string name="settings_palette_neutral">Neutral</string>

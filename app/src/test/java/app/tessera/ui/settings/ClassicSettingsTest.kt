@@ -56,11 +56,12 @@ class ClassicSettingsTest {
     }
 
     @Test
-    fun notClassicKeepsTheUppercaseLabel() {
+    fun notClassicHasTheSameSubheadingAndSideMarginsAsClassic() {
         showSettings(classic = false)
 
-        composeRule.onNodeWithText(string(R.string.settings_section_general).uppercase()).assertExists()
-        assertTrue(composeRule.onNodeWithTag(UiTestTags.SettingsAppearanceRow).getUnclippedBoundsInRoot().left > 0.dp)
+        composeRule.onNodeWithText(string(R.string.settings_section_general)).assertExists()
+        composeRule.onNodeWithText(string(R.string.settings_section_general).uppercase()).assertDoesNotExist()
+        assertEquals(16.dp, composeRule.onNodeWithTag(UiTestTags.SettingsAppearanceRow).getUnclippedBoundsInRoot().left)
     }
 
     @Test

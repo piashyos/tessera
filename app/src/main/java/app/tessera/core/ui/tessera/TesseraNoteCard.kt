@@ -89,9 +89,10 @@ fun TesseraNoteCard(
     animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
     label = "noteCardCorner",
   )
+  val toned = selected || highlighted
   val containerColor by animateColorAsState(
-    targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                  else tint ?: MaterialTheme.colorScheme.surfaceContainerLow,
+    targetValue = if (toned) MaterialTheme.colorScheme.secondaryContainer
+                  else tint ?: MaterialTheme.colorScheme.surfaceBright,
     animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
     label = "noteCardColor",
   )
@@ -136,7 +137,7 @@ fun TesseraNoteCard(
         Text(
           text = title,
           style = MaterialTheme.typography.titleMedium,
-          color = MaterialTheme.colorScheme.onSurface,
+          color = if (toned) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )

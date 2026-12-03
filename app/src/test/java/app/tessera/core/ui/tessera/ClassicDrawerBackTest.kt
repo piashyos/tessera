@@ -21,11 +21,11 @@ import org.robolectric.annotation.Config
 class ClassicDrawerBackTest {
   @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-  private fun setContent(initial: DrawerValue): () -> DrawerState {
+  private fun setContent(initial: DrawerValue, classic: Boolean = true): () -> DrawerState {
     lateinit var state: DrawerState
     rule.setContent {
       state = rememberDrawerState(initialValue = initial)
-      TesseraTheme(darkTheme = false, dynamicColor = false, classic = true) {
+      TesseraTheme(darkTheme = false, dynamicColor = false, classic = classic) {
         TesseraDrawerShell(
           drawerState = state,
           header = { Text("Tessera") },
@@ -38,6 +38,14 @@ class ClassicDrawerBackTest {
 
   @Test fun backClosesAnOpenDrawer() {
     val state = setContent(DrawerValue.Open)
+    rule.waitForIdle()
+    rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+    rule.waitForIdle()
+    assertEquals(DrawerValue.Closed, state().currentValue)
+  }
+
+  @Test fun inTheTesseraDesignBackClosesAnOpenDrawerToo() {
+    val state = setContent(DrawerValue.Open, classic = false)
     rule.waitForIdle()
     rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     rule.waitForIdle()

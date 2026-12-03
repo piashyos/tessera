@@ -57,32 +57,35 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.tessera.R
+import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.theme.TesseraTheme
+import app.tessera.core.ui.theme.serifAt
 import app.tessera.sync.SyncIndicator
 import app.tessera.ui.settings.components.AccountSwitchDialog
 import app.tessera.ui.settings.components.EmptyTrashDialog
 import app.tessera.ui.settings.components.LanguagePickerSheet
 import app.tessera.ui.settings.components.SettingsChevron
 import app.tessera.ui.settings.components.SettingsGroup
-import app.tessera.ui.settings.components.settingsTileColor
 import app.tessera.ui.settings.components.SettingsRow
-import app.tessera.ui.settings.components.SettingsValue
 import app.tessera.ui.settings.components.SyncStatusRow
 import coil.compose.AsyncImage
 import java.io.OutputStream
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Balance
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.composables.icons.lucide.Download
+import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.Languages
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Scale
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.User
+import com.composables.icons.lucide.WandSparkles
 
 private const val FallbackAppVersion = "0.1.0"
 
@@ -158,7 +161,7 @@ fun SettingsScreen(
                 title = {
                     Text(
                         text = stringResource(R.string.settings_title),
-                        style = if (classic) LocalTextStyle.current else MaterialTheme.typography.headlineLarge,
+                        style = if (classic) LocalTextStyle.current else MaterialTheme.typography.headlineLarge.serifAt(SerifPlace.HEADERS),
                     )
                 },
                 navigationIcon = {
@@ -191,17 +194,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = if (classic) {
-                PaddingValues(bottom = TesseraSpacing.xxxl)
-            } else {
-                PaddingValues(
-                    start = TesseraSpacing.xl,
-                    end = TesseraSpacing.xl,
-                    top = TesseraSpacing.sm,
-                    bottom = TesseraSpacing.xxxl,
-                )
-            },
-            verticalArrangement = if (classic) Arrangement.Top else Arrangement.spacedBy(TesseraSpacing.lg),
+            contentPadding = PaddingValues(bottom = TesseraSpacing.xxxl),
         ) {
             item {
                 AccountSection(
@@ -221,6 +214,7 @@ fun SettingsScreen(
 
             item {
                 GeneralSection(
+                    themeMode = state.themeMode,
                     languageTag = state.languageTag,
                     onOpenAppearance = onOpenAppearance,
                     onOpenLanguageSheet = { showLanguageSheet = true },
@@ -277,158 +271,82 @@ private fun AccountSection(
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
 ) {
-    if (LocalClassicMaterial.current) {
-        ClassicAccountSection(state, onSignIn, onSignOut)
-        return
-    }
-    SettingsGroup(label = stringResource(R.string.settings_section_account)) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(settingsTileColor)
-                .padding(TesseraSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(TesseraSpacing.md),
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .padding(horizontal = TesseraSpacing.lg, vertical = TesseraSpacing.sm)
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(colors.primaryContainer)
+            .padding(TesseraSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(TesseraSpacing.md),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(TesseraSpacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(TesseraSpacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AccountAvatar(photoUrl = state.photoUrl)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = state.displayName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.settings_account),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = state.email
-                            ?: state.userId
-                            ?: stringResource(R.string.settings_signed_out),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (!state.isSignedIn) {
+            AccountAvatar(photoUrl = state.photoUrl, name = state.displayName)
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.settings_signed_out_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = state.displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_account),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = state.email ?: state.userId ?: stringResource(R.string.settings_signed_out),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-
             if (state.isSignedIn) {
                 OutlinedButton(
                     onClick = onSignOut,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(UiTestTags.SettingsSignOut),
+                    modifier = Modifier.testTag(UiTestTags.SettingsSignOut),
                 ) {
                     Text(stringResource(R.string.settings_sign_out))
                 }
-            } else {
-                Button(
-                    onClick = onSignIn,
-                    enabled = !state.isBusy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(UiTestTags.SettingsSignIn),
-                ) {
-                    if (state.isBusy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(modifier = Modifier.width(TesseraSpacing.sm))
-                    }
-                    Text(stringResource(R.string.settings_sign_in))
-                }
-            }
-
-            state.errorMessage?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
             }
         }
-    }
-}
-
-@Composable
-private fun ClassicAccountSection(
-    state: SettingsState,
-    onSignIn: () -> Unit,
-    onSignOut: () -> Unit,
-) {
-    SettingsGroup(label = stringResource(R.string.settings_section_account), first = true) {
-        Column(modifier = Modifier.background(MaterialTheme.colorScheme.surfaceBright)) {
-            ListItem(
-                headlineContent = {
-                    Text(state.displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_account))
-                },
-                supportingContent = {
-                    Text(state.email ?: state.userId ?: stringResource(R.string.settings_signed_out))
-                },
-                leadingContent = { AccountAvatar(photoUrl = state.photoUrl, size = 40.dp) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        if (!state.isSignedIn) {
+            Text(
+                text = stringResource(R.string.settings_signed_out_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onPrimaryContainer,
             )
-            Column(
-                modifier = Modifier.padding(horizontal = TesseraSpacing.lg, vertical = TesseraSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(TesseraSpacing.sm),
+            Button(
+                onClick = onSignIn,
+                enabled = !state.isBusy,
+                modifier = Modifier.fillMaxWidth().testTag(UiTestTags.SettingsSignIn),
             ) {
-                if (!state.isSignedIn) {
-                    Text(
-                        text = stringResource(R.string.settings_signed_out_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (state.isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(ButtonDefaults.IconSize),
+                        strokeWidth = 2.dp,
+                        color = LocalContentColor.current,
                     )
+                    Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
                 }
-                if (state.isSignedIn) {
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        modifier = Modifier.testTag(UiTestTags.SettingsSignOut),
-                    ) {
-                        Text(stringResource(R.string.settings_sign_out))
-                    }
-                } else {
-                    Button(
-                        onClick = onSignIn,
-                        enabled = !state.isBusy,
-                        modifier = Modifier.testTag(UiTestTags.SettingsSignIn),
-                    ) {
-                        if (state.isBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(ButtonDefaults.IconSize),
-                                strokeWidth = 2.dp,
-                                color = LocalContentColor.current,
-                            )
-                            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                        }
-                        Text(stringResource(R.string.settings_sign_in))
-                    }
-                }
-                state.errorMessage?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                Text(stringResource(R.string.settings_sign_in))
             }
+        }
+        state.errorMessage?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.error,
+            )
         }
     }
 }
 
 @Composable
 private fun GeneralSection(
+    themeMode: ThemeMode,
     languageTag: String,
     onOpenAppearance: () -> Unit,
     onOpenLanguageSheet: () -> Unit,
@@ -436,16 +354,18 @@ private fun GeneralSection(
     SettingsGroup(label = stringResource(R.string.settings_section_general)) {
         SettingsRow(
             modifier = Modifier.testTag(UiTestTags.SettingsAppearanceRow),
-            leadingIcon = Icons.Rounded.Palette,
+            leadingIcon = Lucide.WandSparkles,
             title = stringResource(R.string.settings_appearance),
+            subtitle = themeChoiceLabel(themeMode),
             onClick = onOpenAppearance,
             trailing = { SettingsChevron() },
         )
         SettingsRow(
-            leadingIcon = Icons.Rounded.Language,
+            leadingIcon = Lucide.Languages,
             title = stringResource(R.string.settings_section_language),
+            subtitle = languageLabel(languageTag),
             onClick = onOpenLanguageSheet,
-            trailing = { ValueChevron(languageLabel(languageTag)) },
+            trailing = { SettingsChevron() },
         )
     }
 }
@@ -461,7 +381,7 @@ private fun DataSection(
     val trashEmpty = trashCount == 0
     SettingsGroup(label = stringResource(R.string.settings_section_data)) {
         SettingsRow(
-            leadingIcon = Icons.Rounded.Download,
+            leadingIcon = Lucide.Download,
             title = stringResource(R.string.settings_data_export),
             subtitle = stringResource(R.string.settings_data_export_subtitle),
             // Block re-entry while a write is in flight; show progress instead of the chevron.
@@ -469,7 +389,7 @@ private fun DataSection(
             trailing = { if (isExporting) RowSpinner() else SettingsChevron() },
         )
         SettingsRow(
-            leadingIcon = Icons.Rounded.Delete,
+            leadingIcon = Lucide.Trash2,
             title = stringResource(R.string.settings_data_empty_trash),
             subtitle = if (trashEmpty) {
                 stringResource(R.string.settings_data_empty_trash_empty)
@@ -512,28 +432,17 @@ private fun AboutSection(onOpenLicenses: () -> Unit) {
     }
     SettingsGroup(label = stringResource(R.string.settings_section_about)) {
         SettingsRow(
-            leadingIcon = Icons.Rounded.Info,
+            leadingIcon = Lucide.Info,
             title = stringResource(R.string.settings_about),
             subtitle = stringResource(R.string.settings_version, appVersion),
         )
         SettingsRow(
-            leadingIcon = Icons.Rounded.Balance,
+            leadingIcon = Lucide.Scale,
             modifier = Modifier.testTag(UiTestTags.SettingsLicensesRow),
             title = stringResource(R.string.settings_licenses),
             onClick = onOpenLicenses,
             trailing = { SettingsChevron() },
         )
-    }
-}
-
-@Composable
-internal fun ValueChevron(value: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (LocalClassicMaterial.current) Arrangement.Start else Arrangement.spacedBy(TesseraSpacing.xs),
-    ) {
-        SettingsValue(value)
-        SettingsChevron()
     }
 }
 
@@ -553,11 +462,12 @@ private fun languageLabel(tag: String): String = when (tag) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AccountAvatar(photoUrl: String?, size: Dp = 48.dp) {
+private fun AccountAvatar(photoUrl: String?, name: String?, size: Dp = 64.dp) {
     val avatarModifier = Modifier
         .size(size)
-        .clip(MaterialShapes.Cookie12Sided.toShape())
-        .background(MaterialTheme.colorScheme.primaryContainer)
+        .clip(MaterialShapes.Cookie9Sided.toShape())
+        .background(MaterialTheme.colorScheme.primary)
+    val initial = name?.trim()?.firstOrNull()?.uppercase()
 
     if (!photoUrl.isNullOrBlank()) {
         AsyncImage(
@@ -568,11 +478,20 @@ private fun AccountAvatar(photoUrl: String?, size: Dp = 48.dp) {
         )
     } else {
         Box(modifier = avatarModifier, contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+            if (initial != null) {
+                Text(
+                    text = initial,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            } else {
+                Icon(
+                    imageVector = Lucide.User,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
         }
     }
 }

@@ -3,7 +3,6 @@ package app.tessera.ui.settings
 import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,11 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Contrast
-import androidx.compose.material.icons.rounded.Gradient
-import androidx.compose.material.icons.rounded.Grain
-import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -42,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import app.tessera.R
+import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.preferences.ThemePalette
 import app.tessera.core.preferences.ThemeStyle
@@ -49,10 +45,21 @@ import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.theme.TesseraTheme
+import app.tessera.core.ui.theme.serifAt
+import app.tessera.ui.settings.components.SettingsChevron
 import app.tessera.ui.settings.components.SettingsGroup
 import app.tessera.ui.settings.components.SettingsRow
 import app.tessera.ui.settings.components.settingsTileColor
 import app.tessera.ui.settings.components.ThemePickerSheet
+import com.composables.icons.lucide.Blend
+import com.composables.icons.lucide.Grip
+import com.composables.icons.lucide.Heading
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.PanelLeft
+import com.composables.icons.lucide.PenLine
+import com.composables.icons.lucide.Sparkles
+import com.composables.icons.lucide.SunMoon
+import com.composables.icons.lucide.Waves
 import kotlin.math.roundToInt
 
 /** Everything about how the app looks: theme, background gradient and its animation, film grain. */
@@ -73,6 +80,7 @@ fun AppearanceScreen(
     onSetGrainEnabled: (Boolean) -> Unit = {},
     onSetGrainIntensity: (Float) -> Unit = {},
     onSetGrainSize: (Int) -> Unit = {},
+    onSetSerif: (SerifPlace, Boolean) -> Unit = { _, _ -> },
 ) {
     var showThemeSheet by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -89,7 +97,7 @@ fun AppearanceScreen(
                 title = {
                     Text(
                         text = stringResource(R.string.settings_appearance),
-                        style = if (classic) LocalTextStyle.current else MaterialTheme.typography.headlineLarge,
+                        style = if (classic) LocalTextStyle.current else MaterialTheme.typography.headlineLarge.serifAt(SerifPlace.HEADERS),
                     )
                 },
                 navigationIcon = {
@@ -122,23 +130,13 @@ fun AppearanceScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = if (classic) {
-                PaddingValues(bottom = TesseraSpacing.xxxl)
-            } else {
-                PaddingValues(
-                    start = TesseraSpacing.xl,
-                    end = TesseraSpacing.xl,
-                    top = TesseraSpacing.sm,
-                    bottom = TesseraSpacing.xxxl,
-                )
-            },
-            verticalArrangement = if (classic) Arrangement.Top else Arrangement.spacedBy(TesseraSpacing.lg),
+            contentPadding = PaddingValues(bottom = TesseraSpacing.xxxl),
         ) {
             item {
                 SettingsGroup(first = true) {
                     SettingsRow(
                         modifier = Modifier.testTag(UiTestTags.AppearanceClassicRow),
-                        leadingIcon = Icons.Rounded.AutoAwesome,
+                        leadingIcon = Lucide.Sparkles,
                         title = stringResource(R.string.settings_classic_material_title),
                         subtitle = stringResource(R.string.settings_classic_material_subtitle),
                         checked = state.classicMaterial,
@@ -153,15 +151,16 @@ fun AppearanceScreen(
                     )
                     SettingsRow(
                         modifier = Modifier.testTag(UiTestTags.AppearanceThemeRow),
-                        leadingIcon = Icons.Rounded.Contrast,
+                        leadingIcon = Lucide.SunMoon,
                         title = stringResource(R.string.settings_theme_sheet_title),
+                        subtitle = themeChoiceLabel(state.themeMode),
                         onClick = { showThemeSheet = true },
-                        trailing = { ValueChevron(themeChoiceLabel(state.themeMode)) },
+                        trailing = { SettingsChevron() },
                     )
                     if (!state.classicMaterial) {
                         SettingsRow(
                             modifier = Modifier.testTag(UiTestTags.AppearanceGradientRow),
-                            leadingIcon = Icons.Rounded.Gradient,
+                            leadingIcon = Lucide.Blend,
                             title = stringResource(R.string.settings_gradient_title),
                             subtitle = stringResource(R.string.settings_gradient_subtitle),
                             checked = state.gradientEnabled,
@@ -177,7 +176,7 @@ fun AppearanceScreen(
                         if (state.gradientEnabled) {
                             SettingsRow(
                                 modifier = Modifier.testTag(UiTestTags.AppearanceMotionRow),
-                                leadingIcon = Icons.Rounded.Animation,
+                                leadingIcon = Lucide.Waves,
                                 title = stringResource(R.string.settings_background_motion_title),
                                 subtitle = stringResource(R.string.settings_background_motion_subtitle),
                                 checked = state.backgroundMotionEnabled,
@@ -193,7 +192,7 @@ fun AppearanceScreen(
                         }
                         SettingsRow(
                             modifier = Modifier.testTag(UiTestTags.AppearanceGrainRow),
-                            leadingIcon = Icons.Rounded.Grain,
+                            leadingIcon = Lucide.Grip,
                             title = stringResource(R.string.settings_grain_title),
                             subtitle = stringResource(R.string.settings_grain_subtitle),
                             checked = state.grainEnabled,
@@ -223,6 +222,15 @@ fun AppearanceScreen(
                     }
                 }
             }
+            if (!state.classicMaterial) {
+                item {
+                    SettingsGroup(label = stringResource(R.string.settings_serif_section)) {
+                        SerifRow(SerifPlace.EDITOR, Lucide.PenLine, R.string.settings_serif_editor, R.string.settings_serif_editor_subtitle, state, onSetSerif)
+                        SerifRow(SerifPlace.HEADERS, Lucide.Heading, R.string.settings_serif_headers, R.string.settings_serif_headers_subtitle, state, onSetSerif)
+                        SerifRow(SerifPlace.DRAWER, Lucide.PanelLeft, R.string.settings_serif_drawer, R.string.settings_serif_drawer_subtitle, state, onSetSerif)
+                    }
+                }
+            }
         }
     }
 
@@ -242,6 +250,33 @@ fun AppearanceScreen(
             onDismiss = { showThemeSheet = false },
         )
     }
+}
+
+@Composable
+private fun SerifRow(
+    place: SerifPlace,
+    icon: ImageVector,
+    @StringRes title: Int,
+    @StringRes subtitle: Int,
+    state: SettingsState,
+    onSetSerif: (SerifPlace, Boolean) -> Unit,
+) {
+    val enabled = place !in state.serifOff
+    SettingsRow(
+        modifier = Modifier.testTag(UiTestTags.appearanceSerifRow(place)),
+        leadingIcon = icon,
+        title = stringResource(title),
+        subtitle = stringResource(subtitle),
+        checked = enabled,
+        onCheckedChange = { onSetSerif(place, it) },
+        trailing = {
+            Switch(
+                checked = enabled,
+                onCheckedChange = { onSetSerif(place, it) },
+                modifier = Modifier.labeled(title),
+            )
+        },
+    )
 }
 
 /** Names a row's Switch for TalkBack (the Switch is its own node, apart from the row's text). */

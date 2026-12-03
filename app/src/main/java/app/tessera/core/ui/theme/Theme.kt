@@ -160,6 +160,7 @@ fun TesseraTheme(
     darkTheme -> darkSchemeFor(brand)
     else      -> lightSchemeFor(brand)
   }
+  scheme = scheme.copy(background = scheme.surfaceContainer)
   if (amoled && darkTheme) scheme = scheme.withTrueBlack()
 
   MaterialExpressiveTheme(

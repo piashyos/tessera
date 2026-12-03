@@ -16,8 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.sp
-import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 
 internal val LocalSettingsTile = compositionLocalOf { false }
@@ -41,46 +39,22 @@ fun SettingsGroup(
     first: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (LocalClassicMaterial.current) {
-        Column(modifier = modifier.fillMaxWidth().padding(horizontal = TesseraSpacing.lg)) {
-            if (label != null) {
-                androidx.compose.material3.Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(
-                        start = TesseraSpacing.lg,
-                        end = TesseraSpacing.lg,
-                        top = if (first) TesseraSpacing.sm else TesseraSpacing.xxl,
-                        bottom = TesseraSpacing.sm,
-                    ),
-                )
-            }
-            CompositionLocalProvider(LocalSettingsTile provides true) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
-                    verticalArrangement = Arrangement.spacedBy(ClassicTileGap),
-                    content = content,
-                )
-            }
-        }
-        return
-    }
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = TesseraSpacing.lg)) {
         if (label != null) {
             androidx.compose.material3.Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = TesseraSpacing.lg, bottom = TesseraSpacing.sm),
+                modifier = Modifier.padding(
+                    start = TesseraSpacing.md,
+                    end = TesseraSpacing.md,
+                    top = if (first) TesseraSpacing.sm else TesseraSpacing.xxl,
+                    bottom = TesseraSpacing.sm,
+                ),
             )
         }
-        // Expressive settings group (PixelPlayer's ExpressiveSettingsGroup shape language):
-        // a 24dp container on the surfaceContainerLow tier.
         CompositionLocalProvider(LocalSettingsTile provides true) {
             Column(
                 modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
@@ -92,8 +66,4 @@ fun SettingsGroup(
 }
 
 internal val settingsTileColor: Color
-    @Composable get() = if (LocalClassicMaterial.current) {
-        MaterialTheme.colorScheme.surfaceBright
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
+    @Composable get() = MaterialTheme.colorScheme.surfaceBright

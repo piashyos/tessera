@@ -23,14 +23,14 @@ import org.robolectric.annotation.GraphicsMode
 class TesseraNoteCardTintTest {
   @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-  private fun fill(selected: Boolean, tint: Color?, onTheme: (Color, Color) -> Unit): Color {
+  private fun fill(selected: Boolean, tint: Color?, highlighted: Boolean = false, onTheme: (Color, Color) -> Unit): Color {
     var expectedSelected = Color.Unspecified
     var expectedDefault = Color.Unspecified
     rule.setContent {
       TesseraTheme(darkTheme = false, dynamicColor = false) {
         expectedSelected = MaterialTheme.colorScheme.secondaryContainer
-        expectedDefault = MaterialTheme.colorScheme.surfaceContainerLow
-        TesseraNoteCard("t", "p", "d", emptyList(), false, {}, {}, selected = selected, tint = tint)
+        expectedDefault = MaterialTheme.colorScheme.surfaceBright
+        TesseraNoteCard("t", "p", "d", emptyList(), false, {}, {}, selected = selected, tint = tint, highlighted = highlighted)
       }
     }
     onTheme(expectedSelected, expectedDefault)
@@ -59,9 +59,15 @@ class TesseraNoteCardTintTest {
     assertClose(selectedColor, actual)
   }
 
-  @Test fun noTint_keepsSurfaceContainerLow() {
+  @Test fun noTint_usesSurfaceBright() {
     var default = Color.Unspecified
     val actual = fill(selected = false, tint = null) { _, d -> default = d }
     assertClose(default, actual)
+  }
+
+  @Test fun openedCard_usesSecondaryContainerOverTint() {
+    var selectedColor = Color.Unspecified
+    val actual = fill(selected = false, tint = AccentColor.Purple.cardTint(false), highlighted = true) { sel, _ -> selectedColor = sel }
+    assertClose(selectedColor, actual)
   }
 }

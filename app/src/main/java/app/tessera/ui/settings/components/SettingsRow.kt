@@ -34,8 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Lucide
 
 /**
  * A single row inside a [SettingsGroup]: optional leading icon, a title with an optional subtitle,
@@ -166,7 +166,6 @@ private fun ClassicTileRow(
     val colors = baseColors.copy(
         containerColor = tile,
         contentColor = if (danger) error else baseColors.contentColor,
-        leadingContentColor = if (danger) error else baseColors.leadingContentColor,
         selectedContainerColor = tile,
         selectedContentColor = baseColors.contentColor,
         selectedLeadingContentColor = baseColors.leadingContentColor,
@@ -174,9 +173,7 @@ private fun ClassicTileRow(
         selectedSupportingContentColor = baseColors.supportingContentColor,
     )
     val supporting: (@Composable () -> Unit)? = subtitle?.let { text -> { Text(text) } }
-    val leading: (@Composable () -> Unit)? = leadingIcon?.let { icon ->
-        { Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(24.dp)) }
-    }
+    val leading: (@Composable () -> Unit)? = leadingIcon?.let { icon -> { SettingsIconBox(icon, danger) } }
     when {
         checked != null && onCheckedChange != null -> SegmentedListItem(
             checked = checked,
@@ -235,14 +232,7 @@ private fun ClassicStaticTile(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = if (danger) error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp),
-            )
-        }
+        if (leadingIcon != null) SettingsIconBox(leadingIcon, danger)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -263,6 +253,25 @@ private fun ClassicStaticTile(
     }
 }
 
+@Composable
+private fun SettingsIconBox(icon: ImageVector, danger: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (danger) colors.errorContainer else colors.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (danger) colors.onErrorContainer else colors.onSecondaryContainer,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
 /** Trailing read-only value text for a [SettingsRow] (e.g. the currently selected theme). */
 @Composable
 fun SettingsValue(text: String) {
@@ -280,12 +289,8 @@ fun SettingsValue(text: String) {
 /** Trailing chevron affordance for a [SettingsRow] that opens another screen or sheet. */
 @Composable
 fun SettingsChevron() {
-    if (LocalClassicMaterial.current) {
-        Icon(imageVector = Icons.Rounded.ChevronRight, contentDescription = null)
-        return
-    }
     Icon(
-        imageVector = Icons.Rounded.ChevronRight,
+        imageVector = Lucide.ChevronRight,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(20.dp),

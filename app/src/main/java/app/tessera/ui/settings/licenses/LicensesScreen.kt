@@ -37,10 +37,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.tessera.R
+import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.tessera.TesseraBottomSheet
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
+import app.tessera.core.ui.theme.serifAt
 import app.tessera.ui.settings.components.SettingsChevron
 import app.tessera.ui.settings.components.ClassicTileGap
 import app.tessera.ui.settings.components.SettingsRow
@@ -84,7 +86,7 @@ fun LicensesScreen(
                 title = {
                     Text(
                         text = stringResource(R.string.settings_licenses),
-                        style = if (classic) LocalTextStyle.current else MaterialTheme.typography.headlineLarge,
+                        style = if (classic) LocalTextStyle.current else MaterialTheme.typography.headlineLarge.serifAt(SerifPlace.HEADERS),
                     )
                 },
                 navigationIcon = {
@@ -118,8 +120,8 @@ fun LicensesScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(
-                start = if (classic) TesseraSpacing.lg else TesseraSpacing.xl,
-                end = if (classic) TesseraSpacing.lg else TesseraSpacing.xl,
+                start = TesseraSpacing.lg,
+                end = TesseraSpacing.lg,
                 top = TesseraSpacing.sm,
                 bottom = TesseraSpacing.xxxl,
             ),
