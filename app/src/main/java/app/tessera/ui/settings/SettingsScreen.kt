@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,7 +28,10 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toShape
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -65,8 +67,8 @@ import app.tessera.ui.settings.components.AccountSwitchDialog
 import app.tessera.ui.settings.components.EmptyTrashDialog
 import app.tessera.ui.settings.components.LanguagePickerSheet
 import app.tessera.ui.settings.components.SettingsChevron
-import app.tessera.ui.settings.components.SettingsDivider
 import app.tessera.ui.settings.components.SettingsGroup
+import app.tessera.ui.settings.components.settingsTileColor
 import app.tessera.ui.settings.components.SettingsRow
 import app.tessera.ui.settings.components.SettingsValue
 import app.tessera.ui.settings.components.SyncStatusRow
@@ -283,6 +285,7 @@ private fun AccountSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(settingsTileColor)
                 .padding(TesseraSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(TesseraSpacing.md),
         ) {
@@ -438,7 +441,6 @@ private fun GeneralSection(
             onClick = onOpenAppearance,
             trailing = { SettingsChevron() },
         )
-        SettingsDivider()
         SettingsRow(
             leadingIcon = Icons.Rounded.Language,
             title = stringResource(R.string.settings_section_language),
@@ -466,7 +468,6 @@ private fun DataSection(
             onClick = if (isExporting) null else onExport,
             trailing = { if (isExporting) RowSpinner() else SettingsChevron() },
         )
-        SettingsDivider()
         SettingsRow(
             leadingIcon = Icons.Rounded.Delete,
             title = stringResource(R.string.settings_data_empty_trash),
@@ -515,7 +516,6 @@ private fun AboutSection(onOpenLicenses: () -> Unit) {
             title = stringResource(R.string.settings_about),
             subtitle = stringResource(R.string.settings_version, appVersion),
         )
-        SettingsDivider()
         SettingsRow(
             leadingIcon = Icons.Rounded.Balance,
             modifier = Modifier.testTag(UiTestTags.SettingsLicensesRow),
@@ -551,11 +551,12 @@ private fun languageLabel(tag: String): String = when (tag) {
     else -> stringResource(R.string.settings_language_system)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AccountAvatar(photoUrl: String?, size: Dp = 48.dp) {
     val avatarModifier = Modifier
         .size(size)
-        .clip(CircleShape)
+        .clip(MaterialShapes.Cookie12Sided.toShape())
         .background(MaterialTheme.colorScheme.primaryContainer)
 
     if (!photoUrl.isNullOrBlank()) {

@@ -42,7 +42,6 @@ import app.tessera.core.ui.tessera.TesseraBottomSheet
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.ui.settings.components.SettingsChevron
-import app.tessera.ui.settings.components.SettingsDivider
 import app.tessera.ui.settings.components.ClassicTileGap
 import app.tessera.ui.settings.components.SettingsRow
 import kotlinx.coroutines.Dispatchers
@@ -118,24 +117,21 @@ fun LicensesScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = if (classic) {
-                PaddingValues(start = TesseraSpacing.lg, end = TesseraSpacing.lg, top = TesseraSpacing.sm, bottom = TesseraSpacing.xxxl)
-            } else {
-                PaddingValues(bottom = TesseraSpacing.xxxl)
-            },
-            verticalArrangement = if (classic) Arrangement.spacedBy(ClassicTileGap) else Arrangement.Top,
+            contentPadding = PaddingValues(
+                start = if (classic) TesseraSpacing.lg else TesseraSpacing.xl,
+                end = if (classic) TesseraSpacing.lg else TesseraSpacing.xl,
+                top = TesseraSpacing.sm,
+                bottom = TesseraSpacing.xxxl,
+            ),
+            verticalArrangement = Arrangement.spacedBy(ClassicTileGap),
         ) {
             itemsIndexed(licenses) { index, entry ->
                 SettingsRow(
                     title = entry.name,
                     onClick = { selected = entry },
-                    segment = if (classic) index to licenses.size else null,
+                    segment = index to licenses.size,
                     trailing = { SettingsChevron() },
                 )
-                // Between rows only; rows without an icon, so inset to the text on both sides.
-                if (index < licenses.lastIndex) {
-                    SettingsDivider(modifier = Modifier.padding(end = TesseraSpacing.lg), inset = TesseraSpacing.lg)
-                }
             }
         }
     }

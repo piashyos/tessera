@@ -58,8 +58,11 @@ fun SettingsRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val toggle = if (checked != null && onCheckedChange != null) ({ onCheckedChange(!checked) }) else onClick
-    if (LocalClassicMaterial.current && (segment != null || LocalSettingsTile.current)) {
-        ClassicTileRow(title, modifier, leadingIcon, subtitle, onClick, checked, onCheckedChange, segment, trailing)
+    if (segment != null || LocalSettingsTile.current) {
+        ClassicTileRow(
+            title, modifier, leadingIcon, subtitle, onClick, checked, onCheckedChange, segment, trailing,
+            danger = destructive && !LocalClassicMaterial.current,
+        )
         return
     }
     if (LocalClassicMaterial.current) {
@@ -154,12 +157,16 @@ private fun ClassicTileRow(
     onCheckedChange: ((Boolean) -> Unit)?,
     segment: Pair<Int, Int>?,
     trailing: (@Composable () -> Unit)?,
+    danger: Boolean,
 ) {
     val shapes = classicTileShapes(segment)
     val baseColors = ListItemDefaults.segmentedColors()
-    val tile = MaterialTheme.colorScheme.surfaceBright
+    val tile = settingsTileColor
+    val error = MaterialTheme.colorScheme.error
     val colors = baseColors.copy(
         containerColor = tile,
+        contentColor = if (danger) error else baseColors.contentColor,
+        leadingContentColor = if (danger) error else baseColors.leadingContentColor,
         selectedContainerColor = tile,
         selectedContentColor = baseColors.contentColor,
         selectedLeadingContentColor = baseColors.leadingContentColor,
@@ -200,6 +207,7 @@ private fun ClassicTileRow(
             color = tile,
             shape = shapes.shape,
             modifier = modifier,
+            danger = danger,
         )
     }
 }
@@ -213,7 +221,9 @@ private fun ClassicStaticTile(
     color: Color,
     shape: Shape,
     modifier: Modifier,
+    danger: Boolean,
 ) {
+    val error = MaterialTheme.colorScheme.error
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -229,7 +239,7 @@ private fun ClassicStaticTile(
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (danger) error else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -237,7 +247,7 @@ private fun ClassicStaticTile(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (danger) error else MaterialTheme.colorScheme.onSurface,
             )
             if (subtitle != null) {
                 Text(

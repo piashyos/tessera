@@ -2,6 +2,7 @@ package app.tessera.ui.settings
 
 import android.content.res.Configuration
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,9 +49,9 @@ import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.theme.TesseraTheme
-import app.tessera.ui.settings.components.SettingsDivider
 import app.tessera.ui.settings.components.SettingsGroup
 import app.tessera.ui.settings.components.SettingsRow
+import app.tessera.ui.settings.components.settingsTileColor
 import app.tessera.ui.settings.components.ThemePickerSheet
 import kotlin.math.roundToInt
 
@@ -150,7 +151,6 @@ fun AppearanceScreen(
                             )
                         },
                     )
-                    SettingsDivider()
                     SettingsRow(
                         modifier = Modifier.testTag(UiTestTags.AppearanceThemeRow),
                         leadingIcon = Icons.Rounded.Contrast,
@@ -159,7 +159,6 @@ fun AppearanceScreen(
                         trailing = { ValueChevron(themeChoiceLabel(state.themeMode)) },
                     )
                     if (!state.classicMaterial) {
-                        SettingsDivider()
                         SettingsRow(
                             modifier = Modifier.testTag(UiTestTags.AppearanceGradientRow),
                             leadingIcon = Icons.Rounded.Gradient,
@@ -176,7 +175,6 @@ fun AppearanceScreen(
                             },
                         )
                         if (state.gradientEnabled) {
-                            SettingsDivider()
                             SettingsRow(
                                 modifier = Modifier.testTag(UiTestTags.AppearanceMotionRow),
                                 leadingIcon = Icons.Rounded.Animation,
@@ -193,7 +191,6 @@ fun AppearanceScreen(
                                 },
                             )
                         }
-                        SettingsDivider()
                         SettingsRow(
                             modifier = Modifier.testTag(UiTestTags.AppearanceGrainRow),
                             leadingIcon = Icons.Rounded.Grain,
@@ -271,6 +268,7 @@ private fun GrainIntensityRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(settingsTileColor)
             .padding(horizontal = TesseraSpacing.lg, vertical = TesseraSpacing.sm),
     ) {
         Text(

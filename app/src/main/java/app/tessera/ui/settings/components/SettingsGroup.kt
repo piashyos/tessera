@@ -6,18 +6,16 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
@@ -83,23 +81,19 @@ fun SettingsGroup(
         }
         // Expressive settings group (PixelPlayer's ExpressiveSettingsGroup shape language):
         // a 24dp container on the surfaceContainerLow tier.
-        Surface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth(), content = content)
+        CompositionLocalProvider(LocalSettingsTile provides true) {
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
+                verticalArrangement = Arrangement.spacedBy(ClassicTileGap),
+                content = content,
+            )
         }
     }
 }
 
-/** Inset hairline separator between rows inside a [SettingsGroup]; [inset] lines it up with the rows' text (56dp after an icon). */
-@Composable
-fun SettingsDivider(modifier: Modifier = Modifier, inset: Dp = 56.dp) {
-    if (LocalClassicMaterial.current) return
-    HorizontalDivider(
-        modifier = modifier.padding(start = inset),
-        thickness = 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant,
-    )
-}
+internal val settingsTileColor: Color
+    @Composable get() = if (LocalClassicMaterial.current) {
+        MaterialTheme.colorScheme.surfaceBright
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
