@@ -273,7 +273,8 @@ O(n log n) по длине строки и числу меток (тысячи `
 - `domain/model/LinkPreview(url: String, title: String?, siteName: String?, imageUrl: String?)`.
 - `domain/repository/LinkPreviewRepository { suspend fun get(url: String): LinkPreview? }` — никогда не бросает:
   свежий кэш (моложе 7 дней) → он; иначе загрузка и запись в кэш; загрузка не удалась → старый кэш или `null`.
-  Неудачи не кэшируются.
+  Неудачи не кэшируются. Пустой результат (нет ни заголовка, ни сайта, ни картинки) — тоже неудача; пустая запись,
+  уже лежащая в кэше, свежей не считается (2026-12-04).
 - **Room:** таблица `link_previews(url TEXT PRIMARY KEY NOT NULL, title TEXT, site_name TEXT, image_url TEXT,
   fetched_at INTEGER NOT NULL)`; `NotesDatabase` 8 → 9, `Migration8To9`, `app/schemas/.../9.json`,
   `Migration8To9Test` (образец `Migration6To7Test`). Локальный кэш, не синхронизируется, Firestore не меняется.
@@ -288,7 +289,9 @@ O(n log n) по длине строки и числу меток (тысячи `
     read 10 с / call 15 с, редиректы по умолчанию OkHttp;
   - только `Content-Type: text/html` (иначе `null`); читается не больше 256 КБ тела; кодировка — из заголовка или
     `<meta charset>`, по умолчанию UTF-8;
-  - нейтральный `User-Agent` без данных пользователя.
+  - `User-Agent` краулера превью `Twitterbot/1.0`, без данных пользователя (решение пользователя 2026-12-04: YouTube
+    отдаёт `og:*` и `<title>` в первых 256 КБ только краулерам, прежний `Mozilla/5.0 (compatible; LinkPreview)` получал
+    их на ~860 КБ; `facebookexternalhit` Википедия отвечает 403).
 - **Разбор** — чистая функция `parseLinkPreview(html, baseUrl): LinkPreview` без новых зависимостей: `og:title` →
   `twitter:title` → `<title>`; `og:site_name`; `og:image` → `twitter:image`, относительный url разрешается от
   финального url, принимается только `https`. Сущности HTML (`&amp;` `&quot;` `&#39;` `&#NNN;` `&#xHH;`)
