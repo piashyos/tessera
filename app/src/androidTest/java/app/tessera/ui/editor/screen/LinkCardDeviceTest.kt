@@ -146,7 +146,7 @@ class LinkCardDeviceTest : NativeAppTest() {
     fun realSitesGiveATitleASiteNameAndAPicture() {
         f.shell("mkdir -p /data/local/tmp/links-qa")
         app.launch()
-        val urls = listOf("https://developer.android.com", "https://github.com", "https://ru.wikipedia.org/wiki/Android")
+        val urls = listOf("https://developer.android.com", "https://github.com", "https://ru.wikipedia.org/wiki/Android", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
         app.seed("qa-card-real", "Real previews\n" + urls.joinToString("\n") { "<$it>" } + "\nThe end", BASE)
         val t0 = SystemClock.uptimeMillis()
         val e = app.open("qa-card-real")

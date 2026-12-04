@@ -26,8 +26,11 @@ fun interface LinkPreviewFetcher {
 
 internal const val MAX_PREVIEW_BYTES = 256L * 1024
 
-/** Neutral, no user data. Some hosts (Wikimedia) answer 403 to OkHttp's default or an empty one. */
-internal const val PREVIEW_USER_AGENT = "Mozilla/5.0 (compatible; LinkPreview)"
+/**
+ * A link-preview crawler's, no user data: YouTube puts its `og:*` and `<title>` within [MAX_PREVIEW_BYTES] only for crawlers.
+ * Wikimedia answers 403 to OkHttp's default, an empty one and `facebookexternalhit`.
+ */
+internal const val PREVIEW_USER_AGENT = "Twitterbot/1.0"
 
 /**
  * The client for page fetches: no cookies, no auth (never the Drive client), and every hop —

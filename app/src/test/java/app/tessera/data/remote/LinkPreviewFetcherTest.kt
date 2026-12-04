@@ -193,7 +193,7 @@ class LinkPreviewFetcherTest {
     }
 
     @Test
-    fun `every request of the client gets the neutral user agent unless it sets its own`() {
+    fun `every request of the client gets the crawler user agent unless it sets its own`() {
         server.enqueue(MockResponse().setBody("a"))
         server.enqueue(MockResponse().setBody("b"))
         val client = newLinkPreviewClient({ true }, Dns.SYSTEM, javax.net.SocketFactory.getDefault())
@@ -201,14 +201,14 @@ class LinkPreviewFetcherTest {
         client.newCall(okhttp3.Request.Builder().url(server.url("/img.png")).build()).execute().close()
         client.newCall(okhttp3.Request.Builder().url(server.url("/x")).header("User-Agent", "Mine/1").build()).execute().close()
 
-        assertEquals("Mozilla/5.0 (compatible; LinkPreview)", server.takeRequest().getHeader("User-Agent"))
+        assertEquals("Twitterbot/1.0", server.takeRequest().getHeader("User-Agent"))
         assertEquals("Mine/1", server.takeRequest().getHeader("User-Agent"))
     }
 
     @Test
-    fun `page fetch goes out with the neutral user agent`() = runTest {
+    fun `page fetch goes out with the crawler user agent`() = runTest {
         server.enqueue(html("<title>x</title>"))
         fetcher().fetch(server.url("/").toString())
-        assertEquals("Mozilla/5.0 (compatible; LinkPreview)", server.takeRequest().getHeader("User-Agent"))
+        assertEquals("Twitterbot/1.0", server.takeRequest().getHeader("User-Agent"))
     }
 }

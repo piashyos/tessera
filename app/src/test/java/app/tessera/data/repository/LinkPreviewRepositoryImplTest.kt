@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.tessera.core.util.Clock
 import app.tessera.data.local.NotesDatabase
+import app.tessera.data.mapper.toEntity
 import app.tessera.data.remote.LinkPreviewFetcher
 import app.tessera.domain.model.LinkPreview
 import kotlinx.coroutines.CancellationException
@@ -94,6 +95,35 @@ class LinkPreviewRepositoryImplTest {
 
         assertEquals(preview("Now"), repo.get(url))
         assertEquals(2, fetches)
+    }
+
+    @Test
+    fun `an empty page on a miss gives null and is not cached`() = runTest {
+        result = { LinkPreview(url, null, null, null) }
+        assertNull(repo.get(url))
+        result = { preview("Now") }
+
+        assertEquals(preview("Now"), repo.get(url))
+        assertEquals(2, fetches)
+    }
+
+    @Test
+    fun `an empty entry already in the cache is fetched again`() = runTest {
+        db.linkPreviewDao().upsert(LinkPreview(url, null, null, null).toEntity(now))
+        result = { preview("Now") }
+
+        assertEquals(preview("Now"), repo.get(url))
+        assertEquals(1, fetches)
+    }
+
+    @Test
+    fun `an empty refresh falls back to the stale entry`() = runTest {
+        result = { preview("Old") }
+        repo.get(url)
+        now += TimeUnit.DAYS.toMillis(8)
+        result = { LinkPreview(url, null, null, null) }
+
+        assertEquals(preview("Old"), repo.get(url))
     }
 
     @Test
