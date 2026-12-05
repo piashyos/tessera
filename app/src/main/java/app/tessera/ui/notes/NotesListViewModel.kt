@@ -111,6 +111,8 @@ class NotesListViewModel @Inject constructor(
     private val showShared = MutableStateFlow(false)
     private val showPinned = MutableStateFlow(false)
     private val datePeriod = MutableStateFlow(DatePeriod.All)
+    private val searchFolderId = MutableStateFlow<FolderId?>(null)
+    private val searchTags = MutableStateFlow<Set<String>>(emptySet())
 
     private val currentUserId: StateFlow<UserId?> = authRepository.currentUser
 
@@ -147,21 +149,31 @@ class NotesListViewModel @Inject constructor(
                 }
             }
 
+    private val sourceKey: Flow<SourceKey> =
+        combine(
+            searchExpanded,
+            systemView,
+            selectedFolderId,
+            selectedTags,
+            combine(searchFolderId, searchTags, ::Pair),
+        ) { searchOpen, listView, listFolder, listTags, (searchFolder, searchTagSet) ->
+            sourceKeyOf(searchOpen, listView, listFolder, listTags, searchFolder, searchTagSet)
+        }.distinctUntilChanged()
+
     private val notesFlow =
-        combine(effectiveQuery, selectedFolderId, systemView) { value, folderId, view ->
-            Triple(value, folderId, view)
-        }
-            .flatMapLatest { (value, folderId, view) ->
+        combine(effectiveQuery, sourceKey) { value, key -> value to key }
+            .distinctUntilChanged()
+            .flatMapLatest { (value, key) ->
                 // `tinted` is decided here, by the same branch that picks the source: only the list of one
                 // folder is not tinted (search from inside a folder reads every folder, so it is).
                 when {
-                    view == SystemView.Trash -> observeDeletedNotesUseCase().map { NotesSource(it, tinted = true) }
-                    view == SystemView.Archive -> observeArchivedNotesUseCase().map { NotesSource(it, tinted = true) }
-                    view == SystemView.Shared -> observeNotesUseCase().map { NotesSource(it, tinted = true) }
-                    view == SystemView.Pinned -> observeNotesUseCase().map { NotesSource(it, tinted = true) }
-                    value.isNotBlank() -> searchNotesUseCase(value).map { NotesSource(it, tinted = true) }
-                    folderId != null -> observeNotesInFolderUseCase(folderId).map { NotesSource(it, tinted = false) }
-                    else -> observeNotesUseCase().map { NotesSource(it, tinted = true) }
+                    key.view == SystemView.Trash -> observeDeletedNotesUseCase().map { NotesSource(it, tinted = true, key = key) }
+                    key.view == SystemView.Archive -> observeArchivedNotesUseCase().map { NotesSource(it, tinted = true, key = key) }
+                    key.view == SystemView.Shared -> observeNotesUseCase().map { NotesSource(it, tinted = true, key = key) }
+                    key.view == SystemView.Pinned -> observeNotesUseCase().map { NotesSource(it, tinted = true, key = key) }
+                    value.isNotBlank() -> searchNotesUseCase(value).map { NotesSource(it, tinted = true, key = key) }
+                    key.folderId != null -> observeNotesInFolderUseCase(key.folderId).map { NotesSource(it, tinted = false, key = key) }
+                    else -> observeNotesUseCase().map { NotesSource(it, tinted = true, key = key) }
                 }
             }
 
@@ -204,9 +216,9 @@ class NotesListViewModel @Inject constructor(
                     ViewMeta(view, hasShared, uid)
                 },
                 datePeriod,
-                userPreferences.recentSearches,
-            ) { fid, expanded, viewMeta, period, recents ->
-                SearchExtras(fid, expanded, viewMeta, period, recents)
+                combine(userPreferences.recentSearches, searchFolderId, searchTags, ::Triple),
+            ) { fid, expanded, viewMeta, period, (recents, searchFolder, searchTagSet) ->
+                SearchExtras(fid, expanded, viewMeta, period, recents, searchFolder, searchTagSet)
             },
         ) { inputs, source, folderData, extras ->
             source.notes.toUiState(
@@ -221,14 +233,24 @@ class NotesListViewModel @Inject constructor(
                 noteTints = if (source.tinted) noteTints(source.notes, folderData.assignments, folderData.folders) else emptyMap(),
                 selectedFolderId = extras.folderId,
                 searchExpanded = extras.searchExpanded,
-                isArchiveView = extras.viewMeta.view == SystemView.Archive,
-                isTrashView = extras.viewMeta.view == SystemView.Trash,
-                isSharedView = extras.viewMeta.view == SystemView.Shared,
-                isPinnedView = extras.viewMeta.view == SystemView.Pinned,
+                filterTags = source.key.tags,
+                isArchiveView = source.key.view == SystemView.Archive,
+                isTrashView = source.key.view == SystemView.Trash,
+                isSharedView = source.key.view == SystemView.Shared,
+                isPinnedView = source.key.view == SystemView.Pinned,
                 hasSharedNotes = extras.viewMeta.hasSharedNotes,
                 currentUserId = extras.viewMeta.currentUserId,
                 datePeriod = extras.datePeriod,
                 recentSearches = extras.recentSearches,
+                searchFolderId = extras.searchFolderId,
+                searchTags = extras.searchTags,
+                listSection = ListSection(
+                    folderId = extras.folderId,
+                    isTrash = extras.viewMeta.view == SystemView.Trash,
+                    isArchive = extras.viewMeta.view == SystemView.Archive,
+                    isShared = extras.viewMeta.view == SystemView.Shared,
+                    isPinned = extras.viewMeta.view == SystemView.Pinned,
+                ),
             )
         }.stateIn(
             scope = viewModelScope,
@@ -247,13 +269,55 @@ class NotesListViewModel @Inject constructor(
     }
 
     fun expandSearch() {
+        if (!searchExpanded.value) clearSearchFields()
         searchExpanded.value = true
     }
 
     fun collapseSearch() {
         searchExpanded.value = false
+        clearSearchFields()
+        exitSelectionMode()
+    }
+
+    private fun clearSearchFields() {
         query.value = ""
         datePeriod.value = DatePeriod.All
+        searchFolderId.value = null
+        searchTags.value = emptySet()
+    }
+
+    private fun currentSection() =
+        Section(
+            folderId = selectedFolderId.value,
+            archive = showArchive.value,
+            trash = showTrash.value,
+            shared = showShared.value,
+            pinned = showPinned.value,
+        )
+
+    private fun changeSection(target: Section) {
+        if (target != currentSection()) {
+            selectedTags.value = emptySet()
+            exitSelectionMode()
+        }
+        applySection(target)
+    }
+
+    private fun applySection(section: Section) {
+        if (!section.archive) showArchive.value = false
+        if (!section.trash) showTrash.value = false
+        if (!section.shared) showShared.value = false
+        if (!section.pinned) showPinned.value = false
+        selectedFolderId.value = section.folderId
+        if (section.archive) showArchive.value = true
+        if (section.trash) showTrash.value = true
+        if (section.shared) showShared.value = true
+        if (section.pinned) showPinned.value = true
+    }
+
+    fun setSearchFolder(id: FolderId?) {
+        searchFolderId.value = id
+        exitSelectionMode()
     }
 
     fun setDatePeriod(period: DatePeriod) {
@@ -262,7 +326,7 @@ class NotesListViewModel @Inject constructor(
 
     /** Replaces the active tag filter with [tag], or clears it when null. */
     fun setSingleTagFilter(tag: String?) {
-        selectedTags.value = if (tag == null) emptySet() else setOf(tag)
+        searchTags.value = if (tag == null) emptySet() else setOf(tag)
     }
 
     fun addRecentSearch(value: String) {
@@ -332,7 +396,13 @@ class NotesListViewModel @Inject constructor(
 
     /** Permanently removes the selected notes (used from Trash). Irreversible, no undo. */
     fun permanentlyDeleteSelected() {
-        val ids = selection.value.toList()
+        val shown = (state.value as? NotesListState.Content)
+            ?.takeIf { it.isTrashView }
+            ?.notes
+            ?.map(Note::id)
+            .orEmpty()
+            .toSet()
+        val ids = selection.value.filter { it in shown }
         viewModelScope.launch {
             permanentlyDeleteNoteUseCase(ids)
         }
@@ -398,63 +468,27 @@ class NotesListViewModel @Inject constructor(
     }
 
     fun selectFolder(folderId: FolderId?) {
-        showArchive.value = false
-        showTrash.value = false
-        showShared.value = false
-        showPinned.value = false
-        selectedFolderId.value = folderId
+        changeSection(Section(folderId = folderId))
     }
 
     fun showArchivedNotes() {
-        selectedFolderId.value = null
-        query.value = ""
-        searchExpanded.value = false
-        datePeriod.value = DatePeriod.All
-        showTrash.value = false
-        showShared.value = false
-        showPinned.value = false
-        showArchive.value = true
+        changeSection(Section(archive = true))
     }
 
     fun showTrashNotes() {
-        selectedFolderId.value = null
-        query.value = ""
-        searchExpanded.value = false
-        datePeriod.value = DatePeriod.All
-        showArchive.value = false
-        showShared.value = false
-        showPinned.value = false
-        showTrash.value = true
+        changeSection(Section(trash = true))
     }
 
     fun showSharedNotes() {
-        selectedFolderId.value = null
-        query.value = ""
-        searchExpanded.value = false
-        datePeriod.value = DatePeriod.All
-        showArchive.value = false
-        showTrash.value = false
-        showPinned.value = false
-        showShared.value = true
+        changeSection(Section(shared = true))
     }
 
     fun showPinnedNotes() {
-        selectedFolderId.value = null
-        query.value = ""
-        searchExpanded.value = false
-        datePeriod.value = DatePeriod.All
-        showArchive.value = false
-        showTrash.value = false
-        showShared.value = false
-        showPinned.value = true
+        changeSection(Section(pinned = true))
     }
 
     fun showAllNotes() {
-        showArchive.value = false
-        showTrash.value = false
-        showShared.value = false
-        showPinned.value = false
-        selectedFolderId.value = null
+        changeSection(Section())
     }
 
     fun archiveNote(id: NoteId, archived: Boolean) {
@@ -537,7 +571,11 @@ class NotesListViewModel @Inject constructor(
 
     fun deleteFolder(id: FolderId) {
         viewModelScope.launch {
-            if (selectedFolderId.value == id) selectedFolderId.value = null
+            if (selectedFolderId.value == id) changeSection(Section())
+            if (searchFolderId.value == id) {
+                searchFolderId.value = null
+                exitSelectionMode()
+            }
             deleteFolderUseCase(id)
         }
     }
@@ -561,7 +599,7 @@ class NotesListViewModel @Inject constructor(
 }
 
 /** Notes of the current list and whether their cards take the folder colour (not in a single folder's list). */
-private data class NotesSource(val notes: List<Note>, val tinted: Boolean)
+private data class NotesSource(val notes: List<Note>, val tinted: Boolean, val key: SourceKey)
 
 private data class FolderInputs(
     val folders: List<Folder>,
@@ -587,6 +625,30 @@ private data class StateInputs(
 
 private enum class SystemView { Notes, Archive, Trash, Shared, Pinned }
 
+private data class Section(
+    val folderId: FolderId? = null,
+    val archive: Boolean = false,
+    val trash: Boolean = false,
+    val shared: Boolean = false,
+    val pinned: Boolean = false,
+)
+
+private data class SourceKey(val view: SystemView, val folderId: FolderId?, val tags: Set<String>)
+
+private fun sourceKeyOf(
+    searchOpen: Boolean,
+    listView: SystemView,
+    listFolder: FolderId?,
+    listTags: Set<String>,
+    searchFolder: FolderId?,
+    searchTags: Set<String>,
+): SourceKey =
+    when {
+        !searchOpen -> SourceKey(listView, listFolder, listTags)
+        searchFolder != null -> SourceKey(SystemView.Notes, searchFolder, searchTags)
+        else -> SourceKey(listView, null, searchTags)
+    }
+
 private data class ViewMeta(
     val view: SystemView,
     val hasSharedNotes: Boolean,
@@ -599,6 +661,8 @@ private data class SearchExtras(
     val viewMeta: ViewMeta,
     val datePeriod: DatePeriod,
     val recentSearches: List<String>,
+    val searchFolderId: FolderId?,
+    val searchTags: Set<String>,
 )
 
 private fun List<Note>.toUiState(
@@ -613,6 +677,7 @@ private fun List<Note>.toUiState(
     noteTints: Map<NoteId, String>,
     selectedFolderId: FolderId?,
     searchExpanded: Boolean,
+    filterTags: Set<String>,
     isArchiveView: Boolean,
     isTrashView: Boolean,
     isSharedView: Boolean,
@@ -621,6 +686,9 @@ private fun List<Note>.toUiState(
     currentUserId: UserId?,
     datePeriod: DatePeriod,
     recentSearches: List<String>,
+    searchFolderId: FolderId?,
+    searchTags: Set<String>,
+    listSection: ListSection,
 ): NotesListState {
     val scoped = when {
         isSharedView -> filter(Note::isShared)
@@ -633,12 +701,12 @@ private fun List<Note>.toUiState(
         scoped.filter { note -> note.updatedAt >= cutoff }
     } ?: scoped
     val visibleNotes =
-        if (selectedTags.isEmpty()) {
+        if (filterTags.isEmpty()) {
             periodFiltered
         } else {
             periodFiltered.filter { note ->
                 val noteTags = note.tags.map { tag -> tag.name }.toSet()
-                selectedTags.all(noteTags::contains)
+                filterTags.all(noteTags::contains)
             }
         }
 
@@ -660,6 +728,9 @@ private fun List<Note>.toUiState(
             hasSharedNotes = hasSharedNotes,
             recentSearches = recentSearches,
             datePeriod = datePeriod,
+            searchFolderId = searchFolderId,
+            searchTags = searchTags,
+            listSectionOverride = listSection,
         )
     }
 
@@ -686,5 +757,8 @@ private fun List<Note>.toUiState(
         hasSharedNotes = hasSharedNotes,
         recentSearches = recentSearches,
         datePeriod = datePeriod,
+        searchFolderId = searchFolderId,
+        searchTags = searchTags,
+        listSectionOverride = listSection,
     )
 }

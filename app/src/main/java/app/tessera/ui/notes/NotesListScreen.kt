@@ -135,6 +135,7 @@ import app.tessera.ui.notes.components.TesseraNotesDrawer
 import app.tessera.ui.notes.components.TesseraSwipeableNoteCard
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PushPin as PushPinOutlined
@@ -144,7 +145,7 @@ import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Menu
@@ -154,6 +155,25 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Unarchive
+
+@Composable
+private fun SectionBackHandler(
+    enabledWithoutDrawer: Boolean,
+    inSection: Boolean,
+    drawerState: DrawerState,
+    scope: CoroutineScope,
+    onShowAllNotes: () -> Unit,
+) {
+    BackHandler(
+        enabled = enabledWithoutDrawer && (inSection || drawerState.targetValue == DrawerValue.Open),
+    ) {
+        if (drawerState.currentValue == DrawerValue.Closed && drawerState.targetValue == DrawerValue.Closed) {
+            onShowAllNotes()
+        } else {
+            scope.launch { drawerState.close() }
+        }
+    }
+}
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -190,6 +210,7 @@ fun NotesListScreen(
     onRestoreNotes: (List<NoteId>) -> Unit = {},
     onExpandSearch: () -> Unit = {},
     onCollapseSearch: () -> Unit = {},
+    onSetSearchFolder: (FolderId?) -> Unit = {},
     onSetDatePeriod: (DatePeriod) -> Unit = {},
     onSetTagFilter: (String?) -> Unit = {},
     onAddRecentSearch: (String) -> Unit = {},
@@ -226,6 +247,11 @@ fun NotesListScreen(
     }
 
     var sheetNote by remember { mutableStateOf<Note?>(null) }
+    var sheetSource by remember { mutableStateOf(NoteSheetSource()) }
+    val openNoteSheet: (Note) -> Unit = {
+        sheetSource = NoteSheetSource(state.isTrashView, state.isArchiveView, state.isSharedView)
+        sheetNote = it
+    }
     var folderCreatorVisible by remember { mutableStateOf(false) }
     var folderEditorTarget by remember { mutableStateOf<Folder?>(null) }
     var folderPickerNote by remember { mutableStateOf<Note?>(null) }
@@ -242,8 +268,9 @@ fun NotesListScreen(
     var searchPeriodPickerVisible by remember { mutableStateOf(false) }
 
     val selectionMode = state.selectionActive()
-    val classicRootSection = classic && !state.isTrashView && !state.isArchiveView &&
-        !state.isSharedView && !state.isPinnedView && state.selectedFolderId == null
+    val listSection = state.listSection
+    val inSection = !listSection.isRoot
+    val classicRootSection = classic && !inSection
     val classicRoot = classicRootSection && !selectionMode
     val searchBarScrollBehavior = SearchBarDefaults.enterAlwaysSearchBarScrollBehavior()
     LaunchedEffect(classicRootSection) {
@@ -345,6 +372,15 @@ fun NotesListScreen(
         }
     }
 
+    val archiveByView: (Note) -> Unit = {
+        when {
+            state.isTrashView -> handleRestoreFromTrash(it)
+            state.isArchiveView -> handleUnarchive(it)
+            else -> handleArchive(it)
+        }
+    }
+    val deleteByView: (Note) -> Unit = { if (state.isTrashView) handlePermanentDelete(it) else handleDelete(it) }
+
     val handleSelectionDelete: () -> Unit = {
         if (state.isTrashView) {
             val count = selection.size
@@ -372,6 +408,13 @@ fun NotesListScreen(
         }
     }
 
+    SectionBackHandler(
+        enabledWithoutDrawer = !state.searchExpanded && !selectionMode && openedNoteId == null,
+        inSection = inSection,
+        drawerState = drawerState,
+        scope = scope,
+        onShowAllNotes = onShowAllNotes,
+    )
     BackHandler(enabled = selectionMode) { onExitSelectionMode() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -381,6 +424,9 @@ fun NotesListScreen(
         onCollapseSearch()
     }
     BackHandler(enabled = state.searchExpanded) { collapseSearch() }
+    val leaveSearchForDrawer: () -> Unit = {
+        if (state.searchExpanded) collapseSearch()
+    }
 
     val allNotesLabel = stringResource(R.string.notes_all_notes)
     val archiveLabel = stringResource(R.string.notes_archive)
@@ -389,22 +435,22 @@ fun NotesListScreen(
     val pinnedLabel = stringResource(R.string.drawer_pinned)
     val headerTitle = when {
         selectionMode -> stringResource(R.string.notes_selection_count, selection.size)
-        state.isTrashView -> trashLabel
-        state.isArchiveView -> archiveLabel
-        state.isSharedView -> sharedLabel
-        state.isPinnedView -> pinnedLabel
-        state.selectedFolderId != null ->
-            state.folders.firstOrNull { it.id == state.selectedFolderId }?.name ?: allNotesLabel
+        listSection.isTrash -> trashLabel
+        listSection.isArchive -> archiveLabel
+        listSection.isShared -> sharedLabel
+        listSection.isPinned -> pinnedLabel
+        listSection.folderId != null ->
+            state.folders.firstOrNull { it.id == listSection.folderId }?.name ?: allNotesLabel
         else -> allNotesLabel
     }
 
     // Derived from the state (not remembered): the screen leaves composition on Settings and comes back with the
     // ViewModel still showing e.g. Trash.
     val selectedSystemKey = when {
-        state.isTrashView -> "trash"
-        state.isArchiveView -> "archive"
-        state.isPinnedView -> "pinned"
-        state.isSharedView -> "shared"
+        listSection.isTrash -> "trash"
+        listSection.isArchive -> "archive"
+        listSection.isPinned -> "pinned"
+        listSection.isShared -> "shared"
         else -> "all"
     }
 
@@ -413,10 +459,11 @@ fun NotesListScreen(
         folderTree = state.folderTree,
         reorderTick = state.reorderTick,
         onReorderFolder = onReorderFolder,
-        selectedFolderId = state.selectedFolderId,
+        selectedFolderId = listSection.folderId,
         selectedSystemKey = selectedSystemKey,
         showSharedSection = state.hasSharedNotes,
         onSystemSelect = { key ->
+            leaveSearchForDrawer()
             when (key) {
                 "all" -> onShowAllNotes()
                 "pinned" -> onShowPinned()
@@ -427,6 +474,7 @@ fun NotesListScreen(
             scope.launch { drawerState.close() }
         },
         onFolderSelect = { id ->
+            leaveSearchForDrawer()
             onSelectFolder(id)
             scope.launch { drawerState.close() }
         },
@@ -539,7 +587,7 @@ fun NotesListScreen(
                                     } else {
                                         IconButton(onClick = { selectionMovePickerVisible = true }) {
                                             Icon(
-                                                Icons.Rounded.DriveFileMove,
+                                                Icons.AutoMirrored.Rounded.DriveFileMove,
                                                 contentDescription = stringResource(R.string.note_action_move),
                                             )
                                         }
@@ -612,15 +660,9 @@ fun NotesListScreen(
                 NotesBody(
                     state = state,
                     onNoteClick = onNoteClick,
-                    onLongClickNote = { sheetNote = it },
-                    onArchive = {
-                        when {
-                            state.isTrashView -> handleRestoreFromTrash(it)
-                            state.isArchiveView -> handleUnarchive(it)
-                            else -> handleArchive(it)
-                        }
-                    },
-                    onDeleteNote = { if (state.isTrashView) handlePermanentDelete(it) else handleDelete(it) },
+                    onLongClickNote = openNoteSheet,
+                    onArchive = archiveByView,
+                    onDeleteNote = deleteByView,
                     onTogglePin = onTogglePin,
                     selection = selection,
                     selectionMode = selectionMode,
@@ -682,11 +724,8 @@ fun NotesListScreen(
 
         // Full-screen search surface that overlays the list while search is expanded.
         val searchQuery = state.query()
-        val selectedTag = state.selectedTags().firstOrNull()
-        val showResults = searchQuery.isNotBlank() ||
-            state.selectedTags().isNotEmpty() ||
-            state.datePeriod != DatePeriod.All ||
-            state.selectedFolderId != null
+        val selectedTag = state.searchTags.firstOrNull()
+        val showResults = searchHasInput(searchQuery, state.searchFolderId, state.searchTags, state.datePeriod)
         AnimatedVisibility(
             visible = state.searchExpanded,
             enter = fadeIn(tween(180)),
@@ -699,7 +738,7 @@ fun NotesListScreen(
                 onSubmitQuery = { if (searchQuery.isNotBlank()) onAddRecentSearch(searchQuery) },
                 onCollapse = collapseSearch,
                 showResults = showResults,
-                folderValue = state.folders.firstOrNull { it.id == state.selectedFolderId }?.name
+                folderValue = state.folders.firstOrNull { it.id == state.searchFolderId }?.name
                     ?: stringResource(R.string.search_filter_all_folders),
                 tagValue = selectedTag?.let { "#$it" } ?: stringResource(R.string.search_filter_none),
                 periodValue = stringResource(state.datePeriod.labelRes()),
@@ -719,9 +758,9 @@ fun NotesListScreen(
                     NotesBody(
                         state = state,
                         onNoteClick = onNoteClick,
-                        onLongClickNote = { sheetNote = it },
-                        onArchive = { handleArchive(it) },
-                        onDeleteNote = { handleDelete(it) },
+                        onLongClickNote = openNoteSheet,
+                        onArchive = archiveByView,
+                        onDeleteNote = deleteByView,
                         onTogglePin = onTogglePin,
                         selection = emptySet(),
                         selectionMode = false,
@@ -745,17 +784,17 @@ fun NotesListScreen(
             onAddTags = { tagPickerNote = note },
             onDuplicate = { onDuplicateNote(note.id) },
             onArchiveToggle = { onArchiveNote(note.id, !note.isArchived) },
-            onDelete = { if (state.isTrashView) handlePermanentDelete(note) else handleDelete(note) },
-            onRestore = if (state.isTrashView) {
+            onDelete = { if (sheetSource.isTrash) handlePermanentDelete(note) else handleDelete(note) },
+            onRestore = if (sheetSource.isTrash) {
                 { handleRestoreFromTrash(note) }
             } else {
                 null
             },
-            showDelete = state.isTrashView || note.canDeleteFromList(),
+            showDelete = sheetSource.isTrash || note.canDeleteFromList(),
             onDismiss = { sheetNote = null },
             onMakeShared =
                 if (note.shareState is ShareState.Private &&
-                    !state.isTrashView && !state.isArchiveView && !state.isSharedView
+                    !sheetSource.isTrash && !sheetSource.isArchive && !sheetSource.isShared
                 ) {
                     { onMakeShared(note.id) }
                 } else {
@@ -898,7 +937,7 @@ fun NotesListScreen(
         visible = searchFolderPickerVisible,
         folders = pickerFolders,
         onPick = { folderId ->
-            if (folderId == null) onShowAllNotes() else onSelectFolder(folderId)
+            onSetSearchFolder(folderId)
         },
         onDismiss = { searchFolderPickerVisible = false },
         hazeState = hazeState,
@@ -910,7 +949,7 @@ fun NotesListScreen(
         title = stringResource(R.string.search_filter_tag),
         options = listOf(SearchOption("", stringResource(R.string.search_filter_none))) +
             state.availableTags().map { SearchOption(it, "#$it") },
-        selectedKey = state.selectedTags().firstOrNull() ?: "",
+        selectedKey = state.searchTags.firstOrNull() ?: "",
         onPick = { key -> onSetTagFilter(key.ifEmpty { null }) },
         onDismiss = { searchTagPickerVisible = false },
         hazeState = hazeState,
@@ -1335,3 +1374,9 @@ private fun ClassicSearchAppBar(
         scrollBehavior = scrollBehavior,
     )
 }
+
+private data class NoteSheetSource(
+    val isTrash: Boolean = false,
+    val isArchive: Boolean = false,
+    val isShared: Boolean = false,
+)

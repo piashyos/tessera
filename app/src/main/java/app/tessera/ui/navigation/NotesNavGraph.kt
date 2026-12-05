@@ -178,6 +178,7 @@ private fun NotesListPane(
         onRestoreNotes = { ids -> host.guardNotes(ids) { viewModel.restoreNotes(ids) } },
         onExpandSearch = viewModel::expandSearch,
         onCollapseSearch = viewModel::collapseSearch,
+        onSetSearchFolder = viewModel::setSearchFolder,
         onSetDatePeriod = viewModel::setDatePeriod,
         onSetTagFilter = viewModel::setSingleTagFilter,
         onAddRecentSearch = viewModel::addRecentSearch,

@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +47,7 @@ fun SelectionFloatingToolbar(
             if (!isTrashView) {
                 IconButton(onClick = onMove) {
                     Icon(
-                        Icons.Rounded.DriveFileMove,
+                        Icons.AutoMirrored.Rounded.DriveFileMove,
                         contentDescription = stringResource(R.string.note_action_move),
                     )
                 }

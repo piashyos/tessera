@@ -22,6 +22,7 @@ import app.tessera.domain.usecase.RestoreNoteUseCase
 import app.tessera.domain.usecase.SearchNotesUseCase
 import app.tessera.domain.usecase.SetTagAppearanceUseCase
 import app.tessera.domain.usecase.TogglePinUseCase
+import app.tessera.test.fakes.FakeUserPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -221,7 +222,8 @@ class NotesListViewModelTest {
                 assertTrue(!all.isSharedView)
 
                 viewModel.showSharedNotes()
-                val shared = awaitItem() as NotesListState.Content
+                var shared = awaitItem() as NotesListState.Content
+                while (!shared.isSharedView) shared = awaitItem() as NotesListState.Content
                 assertTrue(shared.isSharedView)
                 assertEquals(listOf("shared-1"), shared.notes.map { it.id.value })
             }
@@ -598,6 +600,571 @@ class NotesListViewModelTest {
                 assertTrue(repository.observeSubscriptions >= 2)
             }
         }
+
+    private val folderA = Folder(FolderId("a"), "A", null, 1L)
+    private val folderB = Folder(FolderId("b"), "B", null, 2L)
+
+    private class SearchScope(
+        val viewModel: NotesListViewModel,
+        val scope: TestScope,
+        val repository: FakeNotesRepository,
+    ) {
+        fun settled(): NotesListState {
+            scope.advanceUntilIdle()
+            return viewModel.state.value
+        }
+    }
+
+    private fun TestScope.searchScope(
+        folderBFlow: Flow<List<Note>>? = null,
+        deletedGate: Flow<List<Note>>? = null,
+        deleted: List<Note> = emptyList(),
+    ): SearchScope {
+        val repository =
+            FakeNotesRepository(
+                initialNotes = listOf(
+                    sampleNote("n1"),
+                    sampleNote("n2", tags = listOf("y")),
+                    sampleNote("n3", tags = listOf("x")),
+                ),
+            )
+        repository.deletedFlow.value = deleted
+        repository.deletedOverride = deletedGate
+        val folderRepo =
+            FolderRepoStub(
+                folders = listOf(folderA, folderB),
+                notesInFolder = mapOf(
+                    folderA.id to listOf(sampleNote("n1"), sampleNote("n3", tags = listOf("x"))),
+                    folderB.id to listOf(sampleNote("n2", tags = listOf("y"))),
+                ),
+                notesInFolderFlows = if (folderBFlow == null) emptyMap() else mapOf(folderB.id to folderBFlow),
+            )
+        val viewModel = repository.createViewModel(folderRepo = folderRepo)
+        backgroundScope.launch { viewModel.state.collect {} }
+        return SearchScope(viewModel, this, repository).also { it.settled() }
+    }
+
+    private fun NotesListState.tags(): Set<String> =
+        when (this) {
+            is NotesListState.Content -> selectedTags
+            is NotesListState.Empty -> selectedTags
+            else -> emptySet()
+        }
+
+    private fun NotesListState.isSelecting(): Boolean = (this as? NotesListState.Content)?.selectionMode == true
+
+    private fun NotesListState.isAllNotes(): Boolean =
+        selectedFolderId == null && !isTrashView && !isArchiveView && !isSharedView && !isPinnedView
+
+    @Test
+    fun `S7 search from all notes leaves no tag, period or folder behind after collapse`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+
+            vm.expandSearch()
+            vm.setSingleTagFilter("x")
+            vm.setDatePeriod(DatePeriod.Week)
+            vm.setSearchFolder(folderB.id)
+            assertEquals(folderB.id, fixture.settled().searchFolderId)
+
+            vm.collapseSearch()
+            val after = fixture.settled() as NotesListState.Content
+
+            assertTrue(after.isAllNotes())
+            assertTrue(after.tags().isEmpty())
+            assertTrue(after.searchTags.isEmpty())
+            assertNull(after.searchFolderId)
+            assertEquals(DatePeriod.All, after.datePeriod)
+            assertEquals(3, after.notes.size)
+            assertTrue(!after.searchExpanded)
+        }
+
+    @Test
+    fun `S1 search from a folder never moves the list section`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.selectFolder(folderA.id)
+            fixture.settled()
+
+            vm.expandSearch()
+            vm.setSearchFolder(folderB.id)
+            val inSearch = fixture.settled()
+            assertEquals(folderA.id, inSearch.selectedFolderId)
+            assertEquals(folderB.id, inSearch.searchFolderId)
+
+            vm.collapseSearch()
+
+            assertEquals(folderA.id, fixture.settled().selectedFolderId)
+        }
+
+    @Test
+    fun `S4 search from the trash with a folder picked shows live notes and the list section stays trash`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope(deleted = listOf(deletedNote))
+            val vm = fixture.viewModel
+            vm.showTrashNotes()
+            fixture.settled()
+
+            vm.expandSearch()
+            vm.setSearchFolder(folderB.id)
+            val inSearch = fixture.settled()
+            assertEquals(folderB.id, inSearch.searchFolderId)
+            assertTrue(!inSearch.isTrashView)
+            assertTrue(inSearch.listSection.isTrash)
+
+            vm.collapseSearch()
+            val after = fixture.settled()
+
+            assertTrue(after.isTrashView)
+            assertNull(after.selectedFolderId)
+        }
+
+    @Test
+    fun `S1 tags picked by the chips and tags picked in search are separate`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.onTagToggle("x")
+            fixture.settled()
+
+            vm.expandSearch()
+            vm.setSingleTagFilter("y")
+            val inSearch = fixture.settled()
+            assertEquals(setOf("x"), inSearch.tags())
+            assertEquals(setOf("y"), inSearch.searchTags)
+
+            vm.collapseSearch()
+            val after = fixture.settled()
+
+            assertEquals(setOf("x"), after.tags())
+            assertTrue(after.searchTags.isEmpty())
+        }
+
+    @Test
+    fun `collapse leaves selection mode`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.expandSearch()
+            vm.enterSelectionMode(NoteId("n3"))
+            assertTrue(fixture.settled().isSelecting())
+
+            vm.collapseSearch()
+            val after = fixture.settled() as NotesListState.Content
+
+            assertTrue(!after.isSelecting())
+            assertTrue(after.selection.isEmpty())
+        }
+
+    @Test
+    fun `S7 and S9 collapse keeps chip tags and section, a section change clears them`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.expandSearch()
+            vm.collapseSearch()
+            vm.onTagToggle("x")
+            vm.selectFolder(folderA.id)
+            vm.onTagToggle("x")
+            vm.enterSelectionMode(NoteId("n1"))
+            fixture.settled()
+
+            vm.collapseSearch()
+            val collapsed = fixture.settled()
+            assertEquals(setOf("x"), collapsed.tags())
+            assertEquals(folderA.id, collapsed.selectedFolderId)
+            assertTrue(!collapsed.isSelecting())
+
+            vm.showTrashNotes()
+            val trash = fixture.settled()
+            assertTrue(trash.tags().isEmpty())
+            assertTrue(trash.isTrashView)
+        }
+
+    private fun NotesListState.noteIds(): List<String> =
+        (this as? NotesListState.Content)?.notes?.map { it.id.value }.orEmpty()
+
+    private val deletedNote = sampleNote("d1")
+
+    @Test
+    fun `search input is any of query, folder, tags or period`() {
+        assertTrue(searchHasInput("a", null, emptySet(), DatePeriod.All))
+        assertTrue(searchHasInput("", folderB.id, emptySet(), DatePeriod.All))
+        assertTrue(searchHasInput("", null, setOf("x"), DatePeriod.All))
+        assertTrue(searchHasInput("", null, emptySet(), DatePeriod.Week))
+        assertTrue(!searchHasInput("", null, emptySet(), DatePeriod.All))
+        assertTrue(!searchHasInput("   ", null, emptySet(), DatePeriod.All))
+    }
+
+    @Test
+    fun `S2 search opens clean from a folder with a list chip`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.selectFolder(folderA.id)
+            vm.onTagToggle("x")
+            assertEquals(listOf("n3"), fixture.settled().noteIds())
+
+            vm.expandSearch()
+            val inSearch = fixture.settled() as NotesListState.Content
+
+            assertTrue(inSearch.searchExpanded)
+            assertNull(inSearch.searchFolderId)
+            assertTrue(inSearch.searchTags.isEmpty())
+            assertEquals(DatePeriod.All, inSearch.datePeriod)
+            assertEquals(folderA.id, inSearch.selectedFolderId)
+            assertEquals(setOf("x"), inSearch.selectedTags)
+            assertEquals(listOf("n1", "n2", "n3"), inSearch.noteIds().sorted())
+            assertEquals(listOf("x", "y"), inSearch.availableTags)
+        }
+
+    @Test
+    fun `S4 search tag and folder filter the results and leave the list alone`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.expandSearch()
+
+            vm.setSingleTagFilter("x")
+            val tagged = fixture.settled()
+            assertEquals(listOf("n3"), tagged.noteIds())
+            assertEquals(setOf("x"), tagged.searchTags)
+            assertTrue(tagged.tags().isEmpty())
+
+            vm.setSearchFolder(folderA.id)
+            val inFolder = fixture.settled()
+            assertEquals(folderA.id, inFolder.searchFolderId)
+            assertNull(inFolder.selectedFolderId)
+            assertEquals(listOf("n3"), inFolder.noteIds())
+
+            vm.setSingleTagFilter(null)
+            assertEquals(listOf("n1", "n3"), fixture.settled().noteIds().sorted())
+        }
+
+    @Test
+    fun `S4 search from the trash keeps the trash source until a folder is picked`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope(deleted = listOf(deletedNote))
+            val vm = fixture.viewModel
+            vm.showTrashNotes()
+            vm.expandSearch()
+            val trash = fixture.settled()
+            assertTrue(trash.isTrashView)
+            assertEquals(listOf("d1"), trash.noteIds())
+
+            vm.setSearchFolder(folderB.id)
+            val inFolder = fixture.settled()
+            assertTrue(!inFolder.isTrashView)
+            assertEquals(listOf("n2"), inFolder.noteIds())
+            assertTrue(inFolder.listSection.isTrash)
+            assertNull(inFolder.selectedFolderId)
+
+            vm.setSearchFolder(null)
+            val back = fixture.settled()
+            assertTrue(back.isTrashView)
+            assertEquals(listOf("d1"), back.noteIds())
+        }
+
+    @Test
+    fun `S5 trash flags follow the notes they came with on entry and on exit`() =
+        runTest(dispatcher.scheduler) {
+            val folderBGate = MutableSharedFlow<List<Note>>()
+            val deletedGate = MutableSharedFlow<List<Note>>()
+            val fixture = searchScope(folderBFlow = folderBGate, deletedGate = deletedGate)
+            val vm = fixture.viewModel
+            vm.showTrashNotes()
+            fixture.settled()
+            deletedGate.emit(listOf(deletedNote))
+            assertEquals(listOf("d1"), fixture.settled().noteIds())
+            assertTrue(fixture.settled().isTrashView)
+
+            vm.expandSearch()
+            vm.setSearchFolder(folderB.id)
+            val waitingEntry = fixture.settled()
+            assertTrue(waitingEntry.isTrashView)
+            assertEquals(listOf("d1"), waitingEntry.noteIds())
+
+            folderBGate.emit(listOf(sampleNote("n2", tags = listOf("y"))))
+            val inFolder = fixture.settled()
+            assertTrue(!inFolder.isTrashView)
+            assertEquals(listOf("n2"), inFolder.noteIds())
+
+            vm.collapseSearch()
+            val waitingExit = fixture.settled()
+            assertTrue(!waitingExit.isTrashView)
+            assertEquals(listOf("n2"), waitingExit.noteIds())
+            assertTrue(waitingExit.listSection.isTrash)
+
+            deletedGate.emit(listOf(deletedNote))
+            val trash = fixture.settled()
+            assertTrue(trash.isTrashView)
+            assertEquals(listOf("d1"), trash.noteIds())
+        }
+
+    @Test
+    fun `S6 setSearchFolder clears the selection`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope(deleted = listOf(deletedNote))
+            val vm = fixture.viewModel
+            vm.showTrashNotes()
+            vm.expandSearch()
+            vm.setSearchFolder(folderB.id)
+            vm.enterSelectionMode(NoteId("n2"))
+            assertTrue(fixture.settled().isSelecting())
+
+            vm.setSearchFolder(null)
+            val trash = fixture.settled() as NotesListState.Content
+
+            assertTrue(trash.isTrashView)
+            assertTrue(!trash.isSelecting())
+            assertTrue(trash.selection.isEmpty())
+        }
+
+    @Test
+    fun `S7 collapse restores nothing because the list was never touched and clears the search`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.selectFolder(folderA.id)
+            vm.onTagToggle("x")
+            fixture.settled()
+
+            vm.expandSearch()
+            vm.setSearchFolder(folderB.id)
+            vm.setSingleTagFilter("y")
+            vm.setDatePeriod(DatePeriod.Week)
+            vm.enterSelectionMode(NoteId("n2"))
+            val inSearch = fixture.settled()
+            assertEquals(folderB.id, inSearch.searchFolderId)
+            assertEquals(setOf("y"), inSearch.searchTags)
+            vm.collapseSearch()
+            val after = fixture.settled() as NotesListState.Content
+
+            assertTrue(!after.searchExpanded)
+            assertEquals(folderA.id, after.selectedFolderId)
+            assertEquals(setOf("x"), after.selectedTags)
+            assertNull(after.searchFolderId)
+            assertTrue(after.searchTags.isEmpty())
+            assertEquals(DatePeriod.All, after.datePeriod)
+            assertTrue(!after.isSelecting())
+        }
+
+    @Test
+    fun `S7 section changes neither close the search nor touch its fields`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.expandSearch()
+            vm.setSearchFolder(folderB.id)
+            vm.setSingleTagFilter("y")
+            fixture.settled()
+
+            for (change in listOf<() -> Unit>(
+                { vm.showTrashNotes() },
+                { vm.showArchivedNotes() },
+                { vm.showSharedNotes() },
+                { vm.showPinnedNotes() },
+                { vm.selectFolder(folderA.id) },
+                { vm.showAllNotes() },
+            )) {
+                change()
+                val s = fixture.settled()
+                assertTrue(s.searchExpanded)
+                assertEquals(folderB.id, s.searchFolderId)
+                assertEquals(setOf("y"), s.searchTags)
+            }
+        }
+
+    @Test
+    fun `S9 changing the section clears list tags and selection`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope(deleted = listOf(deletedNote))
+            val vm = fixture.viewModel
+            val changes = listOf<Pair<String, () -> Unit>>(
+                "folder" to { vm.selectFolder(folderA.id) },
+                "trash" to { vm.showTrashNotes() },
+                "archive" to { vm.showArchivedNotes() },
+                "shared" to { vm.showSharedNotes() },
+                "pinned" to { vm.showPinnedNotes() },
+            )
+            for ((name, change) in changes) {
+                vm.showAllNotes()
+                fixture.settled()
+                vm.onTagToggle("x")
+                vm.enterSelectionMode(NoteId("n3"))
+                assertTrue(fixture.settled().isSelecting(), name)
+
+                change()
+                val s = fixture.settled()
+                assertTrue(s.tags().isEmpty(), name)
+                assertTrue(!s.isSelecting(), name)
+            }
+
+            vm.showTrashNotes()
+            fixture.settled()
+            vm.onTagToggle("x")
+            vm.selectFolder(folderA.id)
+            assertTrue(fixture.settled().tags().isEmpty())
+        }
+
+    @Test
+    fun `O24 permanent delete skips a live note that is not shown in the trash`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope(deleted = listOf(deletedNote))
+            val vm = fixture.viewModel
+            vm.showTrashNotes()
+            fixture.settled()
+
+            vm.enterSelectionMode(NoteId("n1"))
+            fixture.settled()
+            vm.permanentlyDeleteSelected()
+            fixture.settled()
+
+            assertEquals(emptyList<NoteId>(), fixture.repository.permanentlyDeletedIds)
+            assertTrue(!fixture.settled().isSelecting())
+        }
+
+    @Test
+    fun `O24 permanent delete of a mixed selection removes only the shown deleted note`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope(deleted = listOf(deletedNote))
+            val vm = fixture.viewModel
+            vm.showTrashNotes()
+            fixture.settled()
+
+            vm.enterSelectionMode(deletedNote.id)
+            vm.onSelectionToggle(NoteId("n1"))
+            fixture.settled()
+            vm.permanentlyDeleteSelected()
+            fixture.settled()
+
+            assertEquals(listOf(deletedNote.id), fixture.repository.permanentlyDeletedIds)
+        }
+
+    @Test
+    fun `O24 permanent delete of every shown deleted note removes them all`() =
+        runTest(dispatcher.scheduler) {
+            val second = sampleNote("d2")
+            val fixture = searchScope(deleted = listOf(deletedNote, second))
+            val vm = fixture.viewModel
+            vm.showTrashNotes()
+            fixture.settled()
+
+            vm.enterSelectionMode(deletedNote.id)
+            vm.onSelectionToggle(second.id)
+            fixture.settled()
+            vm.permanentlyDeleteSelected()
+            fixture.settled()
+
+            assertEquals(setOf(deletedNote.id, second.id), fixture.repository.permanentlyDeletedIds.toSet())
+            assertEquals(2, fixture.repository.permanentlyDeletedIds.size)
+        }
+
+    @Test
+    fun `S9 the same section keeps list tags and selection`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.onTagToggle("x")
+            vm.enterSelectionMode(NoteId("n3"))
+            fixture.settled()
+
+            vm.showAllNotes()
+            vm.selectFolder(null)
+            val root = fixture.settled()
+            assertEquals(setOf("x"), root.tags())
+            assertTrue(root.isSelecting())
+
+            vm.selectFolder(folderA.id)
+            vm.onTagToggle("x")
+            vm.selectFolder(folderA.id)
+            assertEquals(setOf("x"), fixture.settled().tags())
+        }
+
+    @Test
+    fun `S9 double all-notes call from a folder with a tag clears it and from all notes keeps it`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.selectFolder(folderA.id)
+            vm.onTagToggle("x")
+            fixture.settled()
+
+            vm.showAllNotes()
+            vm.selectFolder(null)
+            assertTrue(fixture.settled().tags().isEmpty())
+
+            vm.onTagToggle("x")
+            fixture.settled()
+            vm.showAllNotes()
+            vm.selectFolder(null)
+            assertEquals(setOf("x"), fixture.settled().tags())
+        }
+
+    @Test
+    fun `S9 deleting the current folder goes to all notes without tags and the search fields stay`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.selectFolder(folderA.id)
+            vm.onTagToggle("x")
+            fixture.settled()
+            vm.expandSearch()
+            vm.setSearchFolder(folderB.id)
+            vm.setSingleTagFilter("y")
+            fixture.settled()
+
+            vm.deleteFolder(folderA.id)
+            val after = fixture.settled()
+
+            assertTrue(after.listSection.isRoot)
+            assertTrue(after.tags().isEmpty())
+            assertEquals(folderB.id, after.searchFolderId)
+            assertEquals(setOf("y"), after.searchTags)
+        }
+
+    @Test
+    fun `S9 deleting the search folder resets it`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.expandSearch()
+            vm.setSearchFolder(folderB.id)
+            assertEquals(folderB.id, fixture.settled().searchFolderId)
+
+            vm.deleteFolder(folderB.id)
+            val after = fixture.settled()
+
+            assertNull(after.searchFolderId)
+            assertTrue(after.searchExpanded)
+        }
+
+    @Test
+    fun `S11 after collapse all notes and a folder carry no search filters`() =
+        runTest(dispatcher.scheduler) {
+            val fixture = searchScope()
+            val vm = fixture.viewModel
+            vm.expandSearch()
+            vm.setSingleTagFilter("y")
+            vm.setSearchFolder(folderB.id)
+            vm.setDatePeriod(DatePeriod.Today)
+            assertEquals(folderB.id, fixture.settled().searchFolderId)
+            vm.collapseSearch()
+
+            vm.showAllNotes()
+            val all = fixture.settled() as NotesListState.Content
+            assertTrue(all.tags().isEmpty())
+            assertEquals(DatePeriod.All, all.datePeriod)
+            assertEquals(3, all.notes.size)
+
+            vm.selectFolder(folderA.id)
+            val inFolder = fixture.settled()
+            assertNull(inFolder.searchFolderId)
+            assertTrue(inFolder.searchTags.isEmpty())
+            assertEquals(folderA.id, inFolder.selectedFolderId)
+        }
 }
 
 private class FakeNotesRepository(
@@ -648,7 +1215,8 @@ private class FakeNotesRepository(
     override fun observeArchivedNotes(): Flow<List<Note>> = archivedFlow
 
     val deletedFlow = MutableStateFlow<List<Note>>(emptyList())
-    override fun observeDeletedNotes(): Flow<List<Note>> = deletedFlow
+    var deletedOverride: Flow<List<Note>>? = null
+    override fun observeDeletedNotes(): Flow<List<Note>> = deletedOverride ?: deletedFlow
 
     override suspend fun setArchived(id: NoteId, archived: Boolean) {
         archivedCalls += id to archived
@@ -719,13 +1287,15 @@ private class FolderRepoStub(
     private val folders: List<Folder> = emptyList(),
     private val assignments: Map<NoteId, FolderId> = emptyMap(),
     private val notesInFolder: Map<FolderId, List<Note>> = emptyMap(),
+    private val notesInFolderFlows: Map<FolderId, Flow<List<Note>>> = emptyMap(),
     private val saveResult: FolderSaveResult? = null,
 ) : FolderRepository {
     override fun observeFolders(): Flow<List<Folder>> = flowOf(folders)
     override fun observeFolderTree(): Flow<List<FolderTreeNode>> =
         flowOf(folders.filter { it.parentId == null }.map { root -> FolderTreeNode(root, folders.filter { it.parentId == root.id }) })
     override fun observeFolderForNote(noteId: NoteId): Flow<FolderId?> = flowOf(assignments[noteId])
-    override fun observeNotesInFolder(folderId: FolderId): Flow<List<Note>> = flowOf(notesInFolder[folderId].orEmpty())
+    override fun observeNotesInFolder(folderId: FolderId): Flow<List<Note>> =
+        notesInFolderFlows[folderId] ?: flowOf(notesInFolder[folderId].orEmpty())
     override fun observeFolderAssignments(): Flow<Map<NoteId, FolderId>> = flowOf(assignments)
     override suspend fun createFolder(name: String, color: String?, icon: String?): FolderSaveResult =
         saveResult ?: FolderSaveResult.Saved(Folder(FolderId("new"), name, null, 0L, color, icon))
@@ -800,113 +1370,6 @@ private class ReorderFolderRepo(initial: List<Folder>) : FolderRepository {
 private object NoOpTagRepository : TagRepository {
     override fun observeAppearances(): Flow<Map<String, TagAppearance>> = flowOf(emptyMap())
     override suspend fun setAppearance(name: String, color: String?, icon: String?) = Unit
-}
-
-private class FakeUserPreferences : app.tessera.core.preferences.UserPreferences {
-    private val theme = MutableStateFlow(app.tessera.core.preferences.ThemeMode.AUTO)
-    private val dynamic = MutableStateFlow(true)
-    private val palette = MutableStateFlow(app.tessera.core.preferences.ThemePalette.Default)
-    private val lang = MutableStateFlow("")
-    private val viewMode = MutableStateFlow(NotesViewMode.List)
-    private val recent = MutableStateFlow<List<String>>(emptyList())
-    override val themeMode: Flow<app.tessera.core.preferences.ThemeMode> get() = theme
-    override val cachedThemeMode: app.tessera.core.preferences.ThemeMode get() = theme.value
-    override val dynamicColor: Flow<Boolean> get() = dynamic
-    override val cachedDynamicColor: Boolean get() = dynamic.value
-    override val themePalette: Flow<app.tessera.core.preferences.ThemePalette> get() = palette
-    override val cachedThemePalette: app.tessera.core.preferences.ThemePalette get() = palette.value
-    private val style = MutableStateFlow(app.tessera.core.preferences.ThemeStyle.Default)
-    private val amoledFlow = MutableStateFlow(false)
-    private val classicMaterialFlow = MutableStateFlow(false)
-    override val themeStyle: Flow<app.tessera.core.preferences.ThemeStyle> get() = style
-    override val cachedThemeStyle: app.tessera.core.preferences.ThemeStyle get() = style.value
-    override val amoled: Flow<Boolean> get() = amoledFlow
-    override val cachedAmoled: Boolean get() = amoledFlow.value
-    override val classicMaterial: Flow<Boolean> get() = classicMaterialFlow
-    override val cachedClassicMaterial: Boolean get() = classicMaterialFlow.value
-    private val grainEnabledFlow = MutableStateFlow(true)
-    private val grainIntensityFlow = MutableStateFlow(0.5f)
-    private val grainSizeFlow = MutableStateFlow(1)
-    private val gradientEnabledFlow = MutableStateFlow(true)
-    private val backgroundMotionEnabledFlow = MutableStateFlow(true)
-    override val grainEnabled: Flow<Boolean> get() = grainEnabledFlow
-    override val cachedGrainEnabled: Boolean get() = grainEnabledFlow.value
-    override val grainIntensity: Flow<Float> get() = grainIntensityFlow
-    override val cachedGrainIntensity: Float get() = grainIntensityFlow.value
-    override val grainSize: Flow<Int> get() = grainSizeFlow
-    override val cachedGrainSize: Int get() = grainSizeFlow.value
-    override val gradientEnabled: Flow<Boolean> get() = gradientEnabledFlow
-    override val cachedGradientEnabled: Boolean get() = gradientEnabledFlow.value
-    override val backgroundMotionEnabled: Flow<Boolean> get() = backgroundMotionEnabledFlow
-    override val cachedBackgroundMotionEnabled: Boolean get() = backgroundMotionEnabledFlow.value
-    override val languageTag: Flow<String> get() = lang
-    override val notesViewMode: Flow<NotesViewMode> get() = viewMode
-    override val recentSearches: Flow<List<String>> get() = recent
-    override suspend fun setThemeMode(mode: app.tessera.core.preferences.ThemeMode) {
-        theme.value = mode
-    }
-
-    override suspend fun setDynamicColor(enabled: Boolean) {
-        dynamic.value = enabled
-    }
-
-    override suspend fun setThemePalette(palette: app.tessera.core.preferences.ThemePalette) {
-        this.palette.value = palette
-    }
-
-    override suspend fun setThemeStyle(style: app.tessera.core.preferences.ThemeStyle) {
-        this.style.value = style
-    }
-
-    override suspend fun setAmoled(enabled: Boolean) {
-        amoledFlow.value = enabled
-    }
-
-    override suspend fun setClassicMaterial(enabled: Boolean) {
-        classicMaterialFlow.value = enabled
-    }
-
-    override suspend fun setGrainEnabled(enabled: Boolean) {
-        grainEnabledFlow.value = enabled
-    }
-
-    override suspend fun setGrainIntensity(intensity: Float) {
-        grainIntensityFlow.value = intensity.coerceIn(0f, 1f)
-    }
-
-    override suspend fun setGrainSize(size: Int) {
-        grainSizeFlow.value = size.coerceIn(1, 4)
-    }
-
-    override suspend fun setGradientEnabled(enabled: Boolean) {
-        gradientEnabledFlow.value = enabled
-    }
-
-    override suspend fun setBackgroundMotionEnabled(enabled: Boolean) {
-        backgroundMotionEnabledFlow.value = enabled
-    }
-
-    override suspend fun setLanguageTag(tag: String) {
-        lang.value = tag
-    }
-
-    override suspend fun setNotesViewMode(mode: NotesViewMode) {
-        viewMode.value = mode
-    }
-
-    override suspend fun addRecentSearch(query: String) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return
-        recent.value = (listOf(trimmed) + recent.value.filterNot { it.equals(trimmed, ignoreCase = true) }).take(8)
-    }
-
-    override suspend fun removeRecentSearch(query: String) {
-        recent.value = recent.value.filterNot { it.equals(query, ignoreCase = true) }
-    }
-
-    override suspend fun clearRecentSearches() {
-        recent.value = emptyList()
-    }
 }
 
 private class FakeSyncRepository : app.tessera.domain.repository.SyncRepository {

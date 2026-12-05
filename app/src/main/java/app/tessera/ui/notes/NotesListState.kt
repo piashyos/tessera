@@ -7,6 +7,24 @@ import app.tessera.domain.model.Note
 import app.tessera.domain.model.NoteId
 import app.tessera.domain.model.UserId
 
+data class ListSection(
+    val folderId: FolderId? = null,
+    val isTrash: Boolean = false,
+    val isArchive: Boolean = false,
+    val isShared: Boolean = false,
+    val isPinned: Boolean = false,
+) {
+    val isRoot: Boolean get() = this == ListSection()
+}
+
+fun searchHasInput(
+    query: String,
+    searchFolderId: FolderId?,
+    searchTags: Set<String>,
+    datePeriod: DatePeriod,
+): Boolean =
+    query.isNotBlank() || searchFolderId != null || searchTags.isNotEmpty() || datePeriod != DatePeriod.All
+
 sealed interface NotesListState {
     val folders: List<Folder>
     val folderTree: List<FolderTreeNode>
@@ -20,6 +38,13 @@ sealed interface NotesListState {
     val hasSharedNotes: Boolean
     val recentSearches: List<String>
     val datePeriod: DatePeriod
+    val searchFolderId: FolderId?
+    val searchTags: Set<String>
+    val listSectionOverride: ListSection?
+
+    val listSection: ListSection
+        get() = listSectionOverride
+            ?: ListSection(selectedFolderId, isTrashView, isArchiveView, isSharedView, isPinnedView)
 
     data object Loading : NotesListState {
         override val folders: List<Folder> = emptyList()
@@ -34,6 +59,9 @@ sealed interface NotesListState {
         override val hasSharedNotes: Boolean = false
         override val recentSearches: List<String> = emptyList()
         override val datePeriod: DatePeriod = DatePeriod.All
+        override val searchFolderId: FolderId? = null
+        override val searchTags: Set<String> = emptySet()
+        override val listSectionOverride: ListSection? = null
     }
 
     data class Empty(
@@ -53,6 +81,9 @@ sealed interface NotesListState {
         override val hasSharedNotes: Boolean = false,
         override val recentSearches: List<String> = emptyList(),
         override val datePeriod: DatePeriod = DatePeriod.All,
+        override val searchFolderId: FolderId? = null,
+        override val searchTags: Set<String> = emptySet(),
+        override val listSectionOverride: ListSection? = null,
     ) : NotesListState
 
     data class Content(
@@ -79,5 +110,8 @@ sealed interface NotesListState {
         override val hasSharedNotes: Boolean = false,
         override val recentSearches: List<String> = emptyList(),
         override val datePeriod: DatePeriod = DatePeriod.All,
+        override val searchFolderId: FolderId? = null,
+        override val searchTags: Set<String> = emptySet(),
+        override val listSectionOverride: ListSection? = null,
     ) : NotesListState
 }
