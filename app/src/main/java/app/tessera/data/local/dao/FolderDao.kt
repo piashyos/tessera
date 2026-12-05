@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import app.tessera.data.local.entity.FolderEntity
 import app.tessera.data.local.entity.NoteEntity
@@ -12,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FolderDao {
-    @Query("SELECT * FROM folders WHERE deletedAt IS NULL ORDER BY name COLLATE NOCASE")
+    @Query("SELECT * FROM folders WHERE deletedAt IS NULL ORDER BY name COLLATE NOCASE, id")
     fun observeAll(): Flow<List<FolderEntity>>
 
     @Query("SELECT * FROM folders WHERE id = :id")
@@ -30,8 +31,24 @@ interface FolderDao {
     @Query("UPDATE folders SET name = :name, color = :color, icon = :icon, updatedAt = :ts, syncedAt = NULL WHERE id = :id")
     suspend fun update(id: String, name: String, color: String?, icon: String?, ts: Long)
 
-    @Query("UPDATE folders SET parentId = :parentId, updatedAt = :ts, syncedAt = NULL WHERE id = :id")
-    suspend fun updateParent(id: String, parentId: String?, ts: Long)
+    @Query("UPDATE folders SET parentId = :parentId, position = :position, updatedAt = :ts, syncedAt = NULL WHERE id = :id")
+    suspend fun updatePlacement(id: String, parentId: String?, position: Double, ts: Long)
+
+    @Transaction
+    suspend fun place(id: String, parentId: String?, positions: Map<String, Double>, ts: Long) {
+        for ((folderId, position) in positions) {
+            updatePlacement(folderId, parentId, position, ts)
+        }
+    }
+
+    @Query("UPDATE folders SET parentId = NULL, position = NULL, updatedAt = :ts, syncedAt = NULL WHERE parentId = :parentId AND deletedAt IS NULL")
+    suspend fun liftSubfolders(parentId: String, ts: Long)
+
+    @Transaction
+    suspend fun softDeleteWithSubfolders(id: String, ts: Long) {
+        softDelete(id, ts)
+        liftSubfolders(id, ts)
+    }
 
     @Query("SELECT * FROM folders WHERE syncedAt IS NULL")
     suspend fun getPendingSync(): List<FolderEntity>

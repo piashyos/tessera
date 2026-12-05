@@ -114,6 +114,7 @@ import app.tessera.core.ui.tessera.TesseraTopBar
 import app.tessera.core.ui.tessera.TesseraTopBarIconButton
 import app.tessera.domain.model.Folder
 import app.tessera.domain.model.FolderId
+import app.tessera.domain.model.FolderPlacement
 import app.tessera.domain.model.FolderSaveResult
 import app.tessera.domain.model.Note
 import app.tessera.domain.model.NoteId
@@ -195,7 +196,7 @@ fun NotesListScreen(
     onRemoveRecentSearch: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
     onCreateSubfolder: suspend (FolderId, String, String?, String?) -> FolderSaveResult = { _, _, _, _ -> FolderSaveResult.Invalid("not wired") },
-    onMoveFolder: (FolderId, FolderId?) -> Unit = { _, _ -> },
+    onReorderFolder: (FolderPlacement) -> Unit = {},
     onDuplicateNote: (NoteId) -> Unit = {},
     onArchiveNote: (NoteId, Boolean) -> Unit = { _, _ -> },
     onAddTagToNote: (NoteId, String) -> Unit = { _, _ -> },
@@ -410,6 +411,8 @@ fun NotesListScreen(
     TesseraNotesDrawer(
         drawerState = drawerState,
         folderTree = state.folderTree,
+        reorderTick = state.reorderTick,
+        onReorderFolder = onReorderFolder,
         selectedFolderId = state.selectedFolderId,
         selectedSystemKey = selectedSystemKey,
         showSharedSection = state.hasSharedNotes,
@@ -857,10 +860,11 @@ fun NotesListScreen(
         hazeState = hazeState,
     )
 
+    val pickerFolders = state.folderTree.flatMap { listOf(it.folder) + it.children }
     val pickerNote = folderPickerNote
     FolderPickerPopup(
         visible = pickerNote != null,
-        folders = state.folders,
+        folders = pickerFolders,
         onPick = { folderId ->
             if (pickerNote != null) onMoveNoteToFolder(pickerNote.id, folderId)
         },
@@ -871,7 +875,7 @@ fun NotesListScreen(
 
     FolderPickerPopup(
         visible = selectionMovePickerVisible,
-        folders = state.folders,
+        folders = pickerFolders,
         onPick = { folderId -> onMoveSelectedToFolder(folderId) },
         onDismiss = { selectionMovePickerVisible = false },
         hazeState = hazeState,
@@ -892,7 +896,7 @@ fun NotesListScreen(
 
     FolderPickerPopup(
         visible = searchFolderPickerVisible,
-        folders = state.folders,
+        folders = pickerFolders,
         onPick = { folderId ->
             if (folderId == null) onShowAllNotes() else onSelectFolder(folderId)
         },

@@ -308,6 +308,7 @@ class SyncRepositoryImpl @Inject constructor(
                 deletedAt = entity.deletedAt,
                 color = entity.color,
                 icon = entity.icon,
+                position = entity.position,
             )
         }
         remoteFolders.upsertAll(uid.value, payload)
@@ -513,6 +514,7 @@ class SyncRepositoryImpl @Inject constructor(
                         syncedAt = now,
                         color = remoteFolder.color,
                         icon = remoteFolder.icon,
+                        position = remoteFolder.position ?: local?.position?.takeIf { local.parentId == remoteFolder.parentId },
                     ),
                 )
             }

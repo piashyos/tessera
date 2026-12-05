@@ -22,7 +22,7 @@ abstract class FakeFolderRepo : FolderRepository {
         error("not stubbed")
     override suspend fun updateFolder(id: FolderId, name: String, color: String?, icon: String?): FolderSaveResult =
         error("not stubbed")
-    override suspend fun moveFolder(id: FolderId, newParentId: FolderId?) = Unit
     override suspend fun deleteFolder(id: FolderId) = Unit
     override suspend fun assignNote(noteId: NoteId, folderId: FolderId?) = Unit
+    override suspend fun placeFolder(id: FolderId, parentId: FolderId?, positions: Map<FolderId, Double>) = Unit
 }

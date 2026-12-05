@@ -9,4 +9,5 @@ data class Folder(
     val createdAt: Long,
     val color: String? = null,
     val icon: String? = null,
+    val position: Double? = null,
 )

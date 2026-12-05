@@ -102,12 +102,13 @@ private fun NavGraphBuilder.notesListDestination(
             val state by viewModel.state.collectAsState()
             val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
             val scope = rememberCoroutineScope()
+            val context = androidx.compose.ui.platform.LocalContext.current
 
             androidx.compose.runtime.LaunchedEffect(viewModel, snackbarHostState) {
                 viewModel.events.collect { event ->
                     when (event) {
                         is app.tessera.ui.notes.NotesListEvent.ShowSnackbar ->
-                            snackbarHostState.showSnackbar(event.message)
+                            snackbarHostState.showSnackbar(context.getString(event.messageRes))
                     }
                 }
             }
@@ -183,7 +184,7 @@ private fun NotesListPane(
         onRemoveRecentSearch = viewModel::removeRecentSearch,
         onClearRecentSearches = viewModel::clearRecentSearches,
         onCreateSubfolder = viewModel::createSubfolder,
-        onMoveFolder = viewModel::moveFolder,
+        onReorderFolder = viewModel::reorderFolder,
         onDuplicateNote = viewModel::duplicateNote,
         onArchiveNote = { id, archived -> host.guardNote(id) { viewModel.archiveNote(id, archived) } },
         onAddTagToNote = { id, tag -> host.flushNote(id) { viewModel.addTagToNote(id, tag) } },

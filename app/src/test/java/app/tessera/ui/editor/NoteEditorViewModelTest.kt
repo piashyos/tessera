@@ -1285,9 +1285,9 @@ private class FakeFolderRepository : FolderRepository {
         FolderSaveResult.Saved(Folder(FolderId("f"), name, parentId, 0L, color, icon))
     override suspend fun updateFolder(id: FolderId, name: String, color: String?, icon: String?): FolderSaveResult =
         FolderSaveResult.Saved(Folder(id, name, null, 0L, color, icon))
-    override suspend fun moveFolder(id: FolderId, newParentId: FolderId?) {}
     override suspend fun deleteFolder(id: FolderId) {}
     override suspend fun assignNote(noteId: NoteId, folderId: FolderId?) {}
+    override suspend fun placeFolder(id: FolderId, parentId: FolderId?, positions: Map<FolderId, Double>) {}
 }
 
 private class FakeAuthRepository(user: UserId?) : AuthRepository {

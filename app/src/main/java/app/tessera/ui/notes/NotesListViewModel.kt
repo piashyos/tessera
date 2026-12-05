@@ -1,16 +1,21 @@
 package app.tessera.ui.notes
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tessera.R
 import app.tessera.core.preferences.UserPreferences
 import app.tessera.domain.model.Folder
 import app.tessera.domain.model.FolderId
+import app.tessera.domain.model.FolderPlacement
 import app.tessera.domain.model.FolderSaveResult
 import app.tessera.domain.model.FolderTreeNode
 import app.tessera.domain.model.Note
 import app.tessera.domain.model.NoteId
 import app.tessera.domain.model.UserId
+import app.tessera.domain.model.displayStructure
 import app.tessera.domain.model.isShared
+import app.tessera.domain.model.withPlacement
 import app.tessera.domain.repository.AuthRepository
 import app.tessera.domain.usecase.ArchiveNoteUseCase
 import app.tessera.domain.usecase.CreateFolderUseCase
@@ -20,7 +25,6 @@ import app.tessera.domain.usecase.DeleteFolderUseCase
 import app.tessera.domain.usecase.DeleteNoteUseCase
 import app.tessera.domain.usecase.DuplicateNoteUseCase
 import app.tessera.domain.usecase.GetNoteUseCase
-import app.tessera.domain.usecase.MoveFolderUseCase
 import app.tessera.domain.usecase.MoveNoteToFolderUseCase
 import app.tessera.domain.usecase.ObserveArchivedNotesUseCase
 import app.tessera.domain.usecase.ObserveDeletedNotesUseCase
@@ -30,6 +34,7 @@ import app.tessera.domain.usecase.ObserveFoldersUseCase
 import app.tessera.domain.usecase.ObserveNotesInFolderUseCase
 import app.tessera.domain.usecase.ObserveNotesUseCase
 import app.tessera.domain.usecase.PermanentlyDeleteNoteUseCase
+import app.tessera.domain.usecase.ReorderFolderUseCase
 import app.tessera.domain.usecase.RestoreNoteUseCase
 import app.tessera.domain.usecase.SearchNotesUseCase
 import app.tessera.domain.usecase.SetTagAppearanceUseCase
@@ -61,7 +66,7 @@ import kotlinx.coroutines.launch
 private const val SearchDebounceMs = 300L
 
 sealed interface NotesListEvent {
-    data class ShowSnackbar(val message: String) : NotesListEvent
+    data class ShowSnackbar(@StringRes val messageRes: Int) : NotesListEvent
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -88,7 +93,7 @@ class NotesListViewModel @Inject constructor(
     private val createSubfolderUseCase: CreateSubfolderUseCase,
     private val updateFolderUseCase: UpdateFolderUseCase,
     private val setTagAppearanceUseCase: SetTagAppearanceUseCase,
-    private val moveFolderUseCase: MoveFolderUseCase,
+    private val reorderFolderUseCase: ReorderFolderUseCase,
     private val deleteFolderUseCase: DeleteFolderUseCase,
     private val moveNoteToFolderUseCase: MoveNoteToFolderUseCase,
     private val shareNoteUseCase: ShareNoteUseCase,
@@ -160,13 +165,23 @@ class NotesListViewModel @Inject constructor(
                 }
             }
 
+    private val optimisticOrder = MutableStateFlow(OptimisticOrder())
+    private val reorderChannel = Channel<FolderPlacement>(Channel.UNLIMITED)
+    private val awaitingBase = ArrayDeque<WrittenPlacement>()
+    private var latestBase: List<FolderTreeNode>? = null
+
     private val folderInputs =
         combine(
             observeFoldersUseCase(),
             observeFolderTreeUseCase(),
             observeFolderAssignmentsUseCase(),
-        ) { folders, folderTree, assignments ->
-            FolderInputs(folders, folderTree, assignments)
+            optimisticOrder,
+        ) { folders, base, assignments, _ ->
+            latestBase = base
+            releaseSettled(base)
+            val current = optimisticOrder.value
+            val folderTree = current.queue.fold(base) { tree, placement -> tree.withPlacement(placement) }
+            FolderInputs(folders, folderTree, assignments, current.tick)
         }
 
     val state: StateFlow<NotesListState> =
@@ -202,6 +217,7 @@ class NotesListViewModel @Inject constructor(
                 viewMode = inputs.viewMode,
                 folders = folderData.folders,
                 folderTree = folderData.folderTree,
+                reorderTick = folderData.reorderTick,
                 noteTints = if (source.tinted) noteTints(source.notes, folderData.assignments, folderData.folders) else emptyMap(),
                 selectedFolderId = extras.folderId,
                 searchExpanded = extras.searchExpanded,
@@ -219,6 +235,12 @@ class NotesListViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
             initialValue = NotesListState.Loading,
         )
+
+    init {
+        viewModelScope.launch {
+            for (placement in reorderChannel) applyReorder(placement)
+        }
+    }
 
     fun onQueryChange(value: String) {
         query.value = value
@@ -470,12 +492,46 @@ class NotesListViewModel @Inject constructor(
         viewModelScope.launch { setTagAppearanceUseCase(name, color, icon) }
     }
 
-    fun moveFolder(folderId: FolderId, newParentId: FolderId?) {
-        viewModelScope.launch {
-            val result = moveFolderUseCase(folderId, newParentId)
-            if (result.isFailure) {
-                eventsChannel.send(NotesListEvent.ShowSnackbar("Can't move folder here"))
+    fun reorderFolder(placement: FolderPlacement) {
+        optimisticOrder.update { OptimisticOrder(it.queue + placement, it.tick + 1) }
+        reorderChannel.trySend(placement)
+    }
+
+    private suspend fun applyReorder(placement: FolderPlacement) {
+        val before = observeFolderTreeUseCase().first()
+        val result = reorderFolderUseCase(placement)
+        when {
+            result.isFailure -> failReorder()
+            before.isApplied(placement) -> dropAt(awaitingBase.size)
+            else -> {
+                val fresh = observeFolderTreeUseCase().first()
+                if (!fresh.isApplied(placement)) {
+                    dropAt(awaitingBase.size)
+                } else {
+                    awaitingBase.addLast(WrittenPlacement(placement, before.displayStructure()))
+                    latestBase?.let(::releaseSettled)
+                }
             }
+        }
+    }
+
+    private fun dropAt(index: Int) {
+        optimisticOrder.update { it.copy(queue = it.queue.filterIndexed { i, _ -> i != index }) }
+    }
+
+    private fun failReorder() {
+        val written = awaitingBase.size
+        optimisticOrder.update { it.copy(queue = it.queue.take(written)) }
+        while (reorderChannel.tryReceive().isSuccess) Unit
+    }
+
+    private fun releaseSettled(base: List<FolderTreeNode>) {
+        val structure = base.displayStructure()
+        while (awaitingBase.isNotEmpty()) {
+            val head = awaitingBase.first()
+            if (!base.isApplied(head.placement) && structure == head.structureBefore) return
+            awaitingBase.removeFirst()
+            dropAt(0)
         }
     }
 
@@ -493,13 +549,13 @@ class NotesListViewModel @Inject constructor(
     /** Promotes a private note to shared from the list; surfaces a snackbar with the outcome. */
     fun shareNote(id: NoteId) {
         viewModelScope.launch {
-            val message =
+            val messageRes =
                 shareNoteUseCase(id)
                     .fold(
-                        onSuccess = { "Note is now shared" },
-                        onFailure = { e -> e.message ?: "Couldn't share this note" },
+                        onSuccess = { R.string.notes_share_done },
+                        onFailure = { R.string.share_failed_title },
                     )
-            eventsChannel.send(NotesListEvent.ShowSnackbar(message))
+            eventsChannel.send(NotesListEvent.ShowSnackbar(messageRes))
         }
     }
 }
@@ -511,7 +567,15 @@ private data class FolderInputs(
     val folders: List<Folder>,
     val folderTree: List<FolderTreeNode>,
     val assignments: Map<NoteId, FolderId>,
+    val reorderTick: Int,
 )
+
+private data class OptimisticOrder(val queue: List<FolderPlacement> = emptyList(), val tick: Int = 0)
+
+private class WrittenPlacement(val placement: FolderPlacement, val structureBefore: List<Pair<FolderId, FolderId?>>)
+
+private fun List<FolderTreeNode>.isApplied(placement: FolderPlacement): Boolean =
+    withPlacement(placement).displayStructure() == displayStructure()
 
 private data class StateInputs(
     val query: String,
@@ -545,6 +609,7 @@ private fun List<Note>.toUiState(
     viewMode: NotesViewMode,
     folders: List<Folder>,
     folderTree: List<FolderTreeNode>,
+    reorderTick: Int,
     noteTints: Map<NoteId, String>,
     selectedFolderId: FolderId?,
     searchExpanded: Boolean,
@@ -585,6 +650,7 @@ private fun List<Note>.toUiState(
             viewMode = viewMode,
             folders = folders,
             folderTree = folderTree,
+            reorderTick = reorderTick,
             selectedFolderId = selectedFolderId,
             searchExpanded = searchExpanded,
             isArchiveView = isArchiveView,
@@ -610,6 +676,7 @@ private fun List<Note>.toUiState(
         currentUserId = currentUserId,
         folders = folders,
         folderTree = folderTree,
+        reorderTick = reorderTick,
         selectedFolderId = selectedFolderId,
         searchExpanded = searchExpanded,
         isArchiveView = isArchiveView,

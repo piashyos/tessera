@@ -1,7 +1,10 @@
 package app.tessera.core.ui.tessera
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +56,7 @@ fun TesseraDrawerShell(
   content: @Composable ColumnScope.() -> Unit,
   modifier: Modifier = Modifier,
   footer: @Composable ColumnScope.() -> Unit = {},
+  contentScrollState: ScrollState? = null,
   screenContent: @Composable () -> Unit,
 ) {
   ModalNavigationDrawer(
@@ -59,7 +64,7 @@ fun TesseraDrawerShell(
     modifier = modifier,
     drawerContent = {
       if (LocalClassicMaterial.current) {
-        ClassicDrawerSheet(drawerState, header, content, footer)
+        ClassicDrawerSheet(drawerState, header, content, footer, contentScrollState)
         return@ModalNavigationDrawer
       }
       ModalDrawerSheet(
@@ -85,6 +90,7 @@ fun TesseraDrawerShell(
             modifier = Modifier
               .weight(1f)
               .fillMaxWidth()
+              .then(if (contentScrollState != null) Modifier.verticalScroll(contentScrollState) else Modifier)
               .padding(horizontal = TesseraSpacing.md),
             verticalArrangement = Arrangement.spacedBy(TesseraSpacing.xs),
             content = content,
@@ -109,6 +115,7 @@ private fun ClassicDrawerSheet(
   header: @Composable () -> Unit,
   content: @Composable ColumnScope.() -> Unit,
   footer: @Composable ColumnScope.() -> Unit,
+  contentScrollState: ScrollState?,
 ) {
   ModalDrawerSheet(drawerState = drawerState) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -124,7 +131,13 @@ private fun ClassicDrawerSheet(
           ProvideTextStyle(MaterialTheme.typography.titleSmall) { header() }
         }
       }
-      Column(modifier = Modifier.weight(1f).fillMaxWidth(), content = content)
+      Column(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth()
+          .then(if (contentScrollState != null) Modifier.verticalScroll(contentScrollState) else Modifier),
+        content = content,
+      )
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
       Column(modifier = Modifier.fillMaxWidth(), content = footer)
     }
@@ -140,6 +153,9 @@ fun TesseraDrawerItem(
   leadingIcon: (@Composable () -> Unit)? = null,
   trailing: (@Composable () -> Unit)? = null,
   indentLevel: Int = 0,
+  containerColor: Color? = null,
+  pillModifier: Modifier = Modifier,
+  interactionSource: MutableInteractionSource? = null,
 ) {
   if (LocalClassicMaterial.current) {
     NavigationDrawerItem(
@@ -149,13 +165,20 @@ fun TesseraDrawerItem(
       modifier = modifier
         .testTag(TesseraDrawerItemTags.row(label))
         .padding(start = (indentLevel * 16).dp)
-        .padding(NavigationDrawerItemDefaults.ItemPadding),
+        .padding(NavigationDrawerItemDefaults.ItemPadding)
+        .then(pillModifier),
+      colors = if (containerColor != null) {
+        NavigationDrawerItemDefaults.colors(unselectedContainerColor = containerColor)
+      } else {
+        NavigationDrawerItemDefaults.colors()
+      },
       icon = leadingIcon?.let { icon -> { Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() } } },
       badge = trailing,
+      interactionSource = interactionSource,
     )
     return
   }
-  val background = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+  val background = if (selected) MaterialTheme.colorScheme.secondaryContainer else containerColor ?: Color.Transparent
   val textColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
                   else MaterialTheme.colorScheme.onSurface
   Row(
@@ -163,9 +186,10 @@ fun TesseraDrawerItem(
       .testTag(TesseraDrawerItemTags.row(label))
       .fillMaxWidth()
       .padding(start = (indentLevel * 40).dp)
+      .then(pillModifier)
       .clip(RoundedCornerShape(24.dp))
       .background(background)
-      .clickable(onClick = onClick)
+      .clickable(interactionSource = interactionSource, indication = LocalIndication.current, onClick = onClick)
       .padding(horizontal = TesseraSpacing.lg, vertical = TesseraSpacing.md),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(TesseraSpacing.md),

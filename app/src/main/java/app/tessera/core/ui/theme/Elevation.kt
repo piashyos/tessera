@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -59,4 +60,17 @@ fun Modifier.tesseraGlassShadow(elevation: TesseraElevation, shape: Shape): Modi
       offset = DpOffset(0.dp, elevation.dp * 0.75f),
     ),
   )
+}
+
+@Composable
+fun Modifier.tesseraShadow(elevation: () -> Dp, shape: Shape): Modifier {
+  val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val brand: TesseraBrandColors = if (dark) TesseraBrandDark else TesseraBrandLight
+  return this.graphicsLayer {
+    shadowElevation = elevation().toPx()
+    this.shape = shape
+    clip = false
+    ambientShadowColor = brand.shadowAmbient
+    spotShadowColor = brand.shadowSpot
+  }
 }

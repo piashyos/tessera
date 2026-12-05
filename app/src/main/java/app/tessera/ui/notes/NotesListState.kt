@@ -10,6 +10,7 @@ import app.tessera.domain.model.UserId
 sealed interface NotesListState {
     val folders: List<Folder>
     val folderTree: List<FolderTreeNode>
+    val reorderTick: Int
     val selectedFolderId: FolderId?
     val searchExpanded: Boolean
     val isArchiveView: Boolean
@@ -23,6 +24,7 @@ sealed interface NotesListState {
     data object Loading : NotesListState {
         override val folders: List<Folder> = emptyList()
         override val folderTree: List<FolderTreeNode> = emptyList()
+        override val reorderTick: Int = 0
         override val selectedFolderId: FolderId? = null
         override val searchExpanded: Boolean = false
         override val isArchiveView: Boolean = false
@@ -41,6 +43,7 @@ sealed interface NotesListState {
         val viewMode: NotesViewMode,
         override val folders: List<Folder> = emptyList(),
         override val folderTree: List<FolderTreeNode> = emptyList(),
+        override val reorderTick: Int = 0,
         override val selectedFolderId: FolderId? = null,
         override val searchExpanded: Boolean = false,
         override val isArchiveView: Boolean = false,
@@ -66,6 +69,7 @@ sealed interface NotesListState {
         val noteTints: Map<NoteId, String> = emptyMap(),
         override val folders: List<Folder> = emptyList(),
         override val folderTree: List<FolderTreeNode> = emptyList(),
+        override val reorderTick: Int = 0,
         override val selectedFolderId: FolderId? = null,
         override val searchExpanded: Boolean = false,
         override val isArchiveView: Boolean = false,

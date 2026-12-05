@@ -61,6 +61,7 @@
     <string name="unshare_confirm_message">Заметка покинет общий доступ, остальные участники потеряют к ней доступ.</string>
     <string name="unshare_confirm_action">Сделать приватной</string>
     <string name="share_failed_title">Не удалось поделиться</string>
+    <string name="notes_share_done">Заметка теперь общая</string>
     <string name="share_failed_role_title">Не удалось изменить роль</string>
     <string name="share_failed_remove_title">Не удалось исключить участника</string>
     <string name="share_failed_leave_title">Не удалось выйти из заметки</string>
@@ -331,6 +332,8 @@
     <string name="folders_edit_title">Папка</string>
     <string name="folders_edit">Изменить</string>
     <string name="folders_more">Действия с папкой</string>
+    <string name="folders_move_up">Переместить вверх</string>
+    <string name="folders_move_down">Переместить вниз</string>
     <string name="folders_name_taken">Папка с таким именем уже есть</string>
     <string name="appearance_color">Цвет</string>
     <string name="appearance_icon">Иконка</string>

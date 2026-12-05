@@ -17,7 +17,7 @@ interface FolderRepository {
     suspend fun createFolder(name: String, color: String?, icon: String?): FolderSaveResult
     suspend fun createSubfolder(parentId: FolderId, name: String, color: String?, icon: String?): FolderSaveResult
     suspend fun updateFolder(id: FolderId, name: String, color: String?, icon: String?): FolderSaveResult
-    suspend fun moveFolder(id: FolderId, newParentId: FolderId?)
+    suspend fun placeFolder(id: FolderId, parentId: FolderId?, positions: Map<FolderId, Double>)
     suspend fun deleteFolder(id: FolderId)
     suspend fun assignNote(noteId: NoteId, folderId: FolderId?)
 }

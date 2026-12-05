@@ -61,6 +61,7 @@
     <string name="unshare_confirm_message">This note will leave the shared space and other members will lose access.</string>
     <string name="unshare_confirm_action">Make private</string>
     <string name="share_failed_title">Sharing failed</string>
+    <string name="notes_share_done">Note is now shared</string>
     <string name="share_failed_role_title">Couldn\'t change the role</string>
     <string name="share_failed_remove_title">Couldn\'t remove the member</string>
     <string name="share_failed_leave_title">Couldn\'t leave the note</string>
@@ -320,6 +321,8 @@
     <string name="folders_edit_title">Folder</string>
     <string name="folders_edit">Edit</string>
     <string name="folders_more">Folder actions</string>
+    <string name="folders_move_up">Move up</string>
+    <string name="folders_move_down">Move down</string>
     <string name="folders_name_taken">A folder with this name already exists</string>
     <string name="appearance_color">Color</string>
     <string name="appearance_icon">Icon</string>

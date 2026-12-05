@@ -1,8 +1,10 @@
 package app.tessera.domain.usecase
 
 import app.tessera.domain.model.FolderId
+import app.tessera.domain.model.FolderPlacement
 import app.tessera.domain.model.FolderSaveResult
 import app.tessera.domain.model.NoteId
+import app.tessera.domain.model.inDisplayOrder
 import app.tessera.domain.repository.FolderRepository
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
@@ -54,16 +56,35 @@ class UpdateFolderUseCase @Inject constructor(private val repo: FolderRepository
         repo.updateFolder(id, name, color, icon)
 }
 
-class MoveFolderUseCase @Inject constructor(private val repo: FolderRepository) {
-    suspend operator fun invoke(folderId: FolderId, newParentId: FolderId?): Result<Unit> {
+class ReorderFolderUseCase @Inject constructor(private val repo: FolderRepository) {
+    suspend operator fun invoke(placement: FolderPlacement): Result<Unit> {
         val folders = repo.observeFolders().first()
-        if (wouldCreateCycle(folders, folderId, newParentId)) {
-            return Result.failure(FolderValidationException("cycle"))
+        val folder = folders.firstOrNull { it.id == placement.folderId }
+            ?: return Result.failure(FolderValidationException("folder not found"))
+        if ((folder.parentId == null) != (placement.parentId == null)) {
+            return Result.failure(FolderValidationException("level"))
         }
-        if (wouldExceedMaxDepth(folders, folderId, newParentId)) {
-            return Result.failure(FolderValidationException("depth"))
+        if (placement.parentId != null) {
+            val parent = folders.firstOrNull { it.id == placement.parentId }
+            if (parent == null || parent.parentId != null || parent.id == folder.id) {
+                return Result.failure(FolderValidationException("parent"))
+            }
         }
-        return runCatching { repo.moveFolder(folderId, newParentId) }
+        val siblings = folders
+            .filter { it.parentId == placement.parentId && it.id != folder.id }
+            .inDisplayOrder()
+        if (placement.index !in 0..siblings.size) {
+            return Result.failure(FolderValidationException("index"))
+        }
+        if (folder.parentId == placement.parentId) {
+            val currentIndex = folders
+                .filter { it.parentId == folder.parentId }
+                .inDisplayOrder()
+                .indexOfFirst { it.id == folder.id }
+            if (currentIndex == placement.index) return Result.success(Unit)
+        }
+        val positions = planFolderPositions(siblings, folder.id, placement.index)
+        return runCatching { repo.placeFolder(folder.id, placement.parentId, positions) }
     }
 }
 

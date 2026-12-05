@@ -353,3 +353,23 @@ describe('users/{uid}/tags appearance', () => {
     );
   });
 });
+
+describe('users/{uid}/folders', () => {
+  test('owner writes a folder with a position and a fractional one', async () => {
+    const ref = doc(db(OWNER), 'users', OWNER, 'folders', 'f2');
+    const base = { id: 'f2', name: 'Home', parentId: 'f1', createdAt: 1, updatedAt: 2, deletedAt: null, color: null, icon: null };
+    await assertSucceeds(setDoc(ref, { ...base, position: 3 }));
+    await assertSucceeds(setDoc(ref, { ...base, position: -0.5 }));
+    await assertSucceeds(setDoc(ref, { ...base, position: null }));
+    const saved = await assertSucceeds(getDoc(ref));
+    assert.equal(saved.data().position, null);
+  });
+
+  test('a stranger cannot write a folder position', async () => {
+    await assertFails(
+      setDoc(doc(db(STRANGER), 'users', OWNER, 'folders', 'f1'), {
+        id: 'f1', name: 'Work', parentId: null, createdAt: 1, updatedAt: 2, deletedAt: null, position: 1.5,
+      }),
+    );
+  });
+});

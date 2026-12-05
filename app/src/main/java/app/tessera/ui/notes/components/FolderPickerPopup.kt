@@ -25,11 +25,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.tessera.R
 import app.tessera.core.ui.components.TesseraPopup
 import app.tessera.core.ui.tessera.TesseraDialog
 import app.tessera.core.ui.theme.LocalClassicMaterial
+import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.components.classicPopupBlock
 import app.tessera.domain.model.Folder
 import app.tessera.domain.model.FolderId
@@ -53,6 +55,7 @@ fun FolderPickerPopup(
     hazeState: HazeState,
     onDeleteFolder: (FolderId) -> Unit = {},
 ) {
+    val subfolderIndent = if (LocalClassicMaterial.current) TesseraSpacing.lg else TesseraSpacing.xl
     var pendingDelete by remember(visible) { mutableStateOf<Folder?>(null) }
 
     TesseraPopup(
@@ -77,6 +80,7 @@ fun FolderPickerPopup(
                 label = folder.name,
                 onClick = { onPick(folder.id); onDismiss() },
                 onDelete = { pendingDelete = folder },
+                indent = if (folder.parentId != null) subfolderIndent else 0.dp,
             )
         }
     }
@@ -103,6 +107,7 @@ private fun FolderPickerRow(
     label: String,
     onClick: () -> Unit,
     onDelete: (() -> Unit)? = null,
+    indent: Dp = 0.dp,
 ) {
     if (LocalClassicMaterial.current) {
         ListItem(
@@ -116,7 +121,7 @@ private fun FolderPickerRow(
                 }
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.clickable(onClick = onClick),
+            modifier = Modifier.clickable(onClick = onClick).padding(start = indent),
         )
         return
     }
@@ -129,7 +134,7 @@ private fun FolderPickerRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 10.dp + indent, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {

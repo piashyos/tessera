@@ -635,6 +635,98 @@ class SyncRepositoryImplTest {
         }
 
     @Test
+    fun `folder position is pulled`() =
+        runTest {
+            val folderDao = SyncFakeFolderDao()
+            val remoteFolders = SyncFakeRemoteFoldersDataSource()
+            val repo = create(folderDao = folderDao, remoteFolders = remoteFolders)
+            remoteFolders.store(
+                app.tessera.data.remote.RemoteFolder(id = "f1", name = "Work", createdAt = 1L, updatedAt = 10L, position = 2.5),
+            )
+
+            repo.syncNow(uid)
+
+            assertEquals(2.5, folderDao.getById("f1")?.position)
+        }
+
+    @Test
+    fun `folder position is pushed`() =
+        runTest {
+            val folderDao = SyncFakeFolderDao()
+            val remoteFolders = SyncFakeRemoteFoldersDataSource()
+            val repo = create(folderDao = folderDao, remoteFolders = remoteFolders)
+            folderDao.upsert(
+                app.tessera.data.local.entity.FolderEntity(id = "f1", name = "Work", createdAt = 1L, updatedAt = 10L, position = -1.5),
+            )
+
+            repo.syncNow(uid)
+
+            assertEquals(-1.5, remoteFolders.uploaded["f1"]?.position)
+        }
+
+    @Test
+    fun `local folder position is kept when the newer remote document has none`() =
+        runTest {
+            val folderDao = SyncFakeFolderDao()
+            val remoteFolders = SyncFakeRemoteFoldersDataSource()
+            val repo = create(folderDao = folderDao, remoteFolders = remoteFolders)
+            folderDao.upsert(
+                app.tessera.data.local.entity.FolderEntity(
+                    id = "f1", name = "Work", createdAt = 1L, updatedAt = 10L, syncedAt = 10L, position = 3.0,
+                ),
+            )
+            remoteFolders.store(
+                app.tessera.data.remote.RemoteFolder(id = "f1", name = "Renamed", createdAt = 1L, updatedAt = 20L),
+            )
+
+            repo.syncNow(uid)
+
+            assertEquals("Renamed", folderDao.getById("f1")?.name)
+            assertEquals(3.0, folderDao.getById("f1")?.position)
+        }
+
+    @Test
+    fun `local folder position is dropped when the remote document moved the folder to another parent`() =
+        runTest {
+            val folderDao = SyncFakeFolderDao()
+            val remoteFolders = SyncFakeRemoteFoldersDataSource()
+            val repo = create(folderDao = folderDao, remoteFolders = remoteFolders)
+            folderDao.upsert(
+                app.tessera.data.local.entity.FolderEntity(
+                    id = "f1", name = "Work", parentId = "p1", createdAt = 1L, updatedAt = 10L, syncedAt = 10L, position = 3.0,
+                ),
+            )
+            remoteFolders.store(
+                app.tessera.data.remote.RemoteFolder(id = "f1", name = "Work", parentId = "p2", createdAt = 1L, updatedAt = 20L),
+            )
+
+            repo.syncNow(uid)
+
+            assertEquals("p2", folderDao.getById("f1")?.parentId)
+            assertNull(folderDao.getById("f1")?.position)
+        }
+
+    @Test
+    fun `remote folder position wins over the local one when present`() =
+        runTest {
+            val folderDao = SyncFakeFolderDao()
+            val remoteFolders = SyncFakeRemoteFoldersDataSource()
+            val repo = create(folderDao = folderDao, remoteFolders = remoteFolders)
+            folderDao.upsert(
+                app.tessera.data.local.entity.FolderEntity(
+                    id = "f1", name = "Work", createdAt = 1L, updatedAt = 10L, syncedAt = 10L, position = 3.0,
+                ),
+            )
+            remoteFolders.store(
+                app.tessera.data.remote.RemoteFolder(id = "f1", name = "Work", createdAt = 1L, updatedAt = 20L, position = 7.0),
+            )
+
+            repo.syncNow(uid)
+
+            assertEquals(7.0, folderDao.getById("f1")?.position)
+        }
+
+    @Test
     fun `pushLocalChanges pushes pending tags`() =
         runTest {
             val tagDao = SyncFakeTagDao()
@@ -1318,8 +1410,16 @@ private class SyncFakeFolderDao : app.tessera.data.local.dao.FolderDao {
             app.tessera.data.local.entity.NoteFolderCrossRef(noteId, folderId)
         })
 
-    override suspend fun updateParent(id: String, parentId: String?, ts: Long) {
-        folders[id]?.let { folders[id] = it.copy(parentId = parentId, updatedAt = ts, syncedAt = null) }
+    override suspend fun liftSubfolders(parentId: String, ts: Long) {
+        folders.values.filter { it.parentId == parentId && it.deletedAt == null }.forEach {
+            folders[it.id] = it.copy(parentId = null, position = null, updatedAt = ts, syncedAt = null)
+        }
+    }
+
+    override suspend fun updatePlacement(id: String, parentId: String?, position: Double, ts: Long) {
+        folders[id]?.let {
+            folders[id] = it.copy(parentId = parentId, position = position, updatedAt = ts, syncedAt = null)
+        }
     }
 
     override suspend fun getPendingSync() = folders.values.filter { it.syncedAt == null }

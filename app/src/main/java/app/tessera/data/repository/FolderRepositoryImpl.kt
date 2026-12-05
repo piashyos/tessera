@@ -13,6 +13,7 @@ import app.tessera.domain.model.FolderSaveResult
 import app.tessera.domain.model.FolderTreeNode
 import app.tessera.domain.model.Note
 import app.tessera.domain.model.NoteId
+import app.tessera.domain.model.inDisplayOrder
 import app.tessera.domain.repository.FolderRepository
 import app.tessera.domain.repository.SyncScheduler
 import java.util.UUID
@@ -37,13 +38,22 @@ class FolderRepositoryImpl @Inject constructor(
     private val nameMutex = Mutex()
 
     override fun observeFolders(): Flow<List<Folder>> =
-        folderDao.observeAll().map { entities -> entities.map(::toDomain) }
+        folderDao.observeAll().map { entities ->
+            val liveIds = entities.mapTo(HashSet()) { it.id }
+            entities.map { entity ->
+                if (entity.parentId == null || entity.parentId in liveIds) {
+                    toDomain(entity)
+                } else {
+                    toDomain(entity.copy(parentId = null, position = null))
+                }
+            }
+        }
 
     override fun observeFolderTree(): Flow<List<FolderTreeNode>> =
         observeFolders().map { flat ->
-            val roots = flat.filter { it.parentId == null }
+            val roots = flat.filter { it.parentId == null }.inDisplayOrder()
             val byParent = flat.filter { it.parentId != null }.groupBy { it.parentId!! }
-            roots.map { root -> FolderTreeNode(root, byParent[root.id].orEmpty()) }
+            roots.map { root -> FolderTreeNode(root, byParent[root.id].orEmpty().inDisplayOrder()) }
         }
 
     override fun observeFolderForNote(noteId: NoteId): Flow<FolderId?> =
@@ -122,8 +132,9 @@ class FolderRepositoryImpl @Inject constructor(
         FolderSaveResult.Saved(toDomain(folderDao.getById(id.value) ?: cur))
     }
 
-    override suspend fun moveFolder(id: FolderId, newParentId: FolderId?) {
-        folderDao.updateParent(id.value, newParentId?.value, clock.nowMs())
+    override suspend fun placeFolder(id: FolderId, parentId: FolderId?, positions: Map<FolderId, Double>) {
+        require(id in positions) { "positions must contain the placed folder" }
+        folderDao.place(id.value, parentId?.value, positions.mapKeys { it.key.value }, clock.nowMs())
         syncScheduler.requestSync()
     }
 
@@ -131,7 +142,7 @@ class FolderRepositoryImpl @Inject constructor(
         val now = clock.nowMs()
         val notesInFolder = folderDao.observeNotesInFolder(id.value).first()
         notesInFolder.forEach { entity -> noteDao.softDelete(entity.id, now) }
-        folderDao.softDelete(id.value, now)
+        folderDao.softDeleteWithSubfolders(id.value, now)
         syncScheduler.requestSync()
     }
 
@@ -153,5 +164,6 @@ class FolderRepositoryImpl @Inject constructor(
             createdAt = e.createdAt,
             color = e.color,
             icon = e.icon,
+            position = e.position,
         )
 }

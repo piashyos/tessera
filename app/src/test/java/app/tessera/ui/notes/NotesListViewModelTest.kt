@@ -3,6 +3,7 @@ package app.tessera.ui.notes
 import app.cash.turbine.test
 import app.tessera.domain.model.Folder
 import app.tessera.domain.model.FolderId
+import app.tessera.domain.model.FolderPlacement
 import app.tessera.domain.model.FolderSaveResult
 import app.tessera.domain.model.FolderTreeNode
 import app.tessera.domain.model.Note
@@ -10,6 +11,7 @@ import app.tessera.domain.model.NoteId
 import app.tessera.domain.model.Tag
 import app.tessera.domain.model.TagAppearance
 import app.tessera.domain.model.UserId
+import app.tessera.domain.model.inDisplayOrder
 import app.tessera.domain.repository.FolderRepository
 import app.tessera.domain.repository.NotesRepository
 import app.tessera.domain.repository.TagRepository
@@ -21,14 +23,21 @@ import app.tessera.domain.usecase.SearchNotesUseCase
 import app.tessera.domain.usecase.SetTagAppearanceUseCase
 import app.tessera.domain.usecase.TogglePinUseCase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -227,7 +236,7 @@ class NotesListViewModelTest {
             viewModel.events.test {
                 viewModel.shareNote(NoteId("n1"))
                 val event = awaitItem() as NotesListEvent.ShowSnackbar
-                assertTrue(event.message.isNotBlank())
+                assertEquals(app.tessera.R.string.notes_share_done, event.messageRes)
             }
         }
 
@@ -244,7 +253,7 @@ class NotesListViewModelTest {
             viewModel.events.test {
                 viewModel.shareNote(NoteId("n1"))
                 val event = awaitItem() as NotesListEvent.ShowSnackbar
-                assertTrue(event.message.isNotBlank())
+                assertEquals(app.tessera.R.string.share_failed_title, event.messageRes)
             }
         }
 
@@ -320,6 +329,240 @@ class NotesListViewModelTest {
             assertEquals(FolderSaveResult.NameTaken, viewModel.createFolder("Work", "blue", null))
             assertEquals(FolderSaveResult.NameTaken, viewModel.createSubfolder(FolderId("p"), "Work", null, "lucide:star"))
             assertEquals(FolderSaveResult.NameTaken, viewModel.updateFolder(FolderId("f"), "Work", "red", null))
+        }
+
+    private fun rootFolder(id: String, position: Double) = Folder(FolderId(id), id, null, 0L, position = position)
+
+    private fun rootPlacement(id: String, index: Int) = FolderPlacement(FolderId(id), null, index)
+
+    private fun NotesListViewModel.treeIds() = state.value.folderTree.map { it.folder.id.value }
+
+    private fun TestScope.reorderViewModel(repo: ReorderFolderRepo): NotesListViewModel {
+        val viewModel = FakeNotesRepository(initialNotes = emptyList()).createViewModel(folderRepo = repo)
+        backgroundScope.launch { viewModel.state.collect {} }
+        return viewModel
+    }
+
+    private fun threeRoots() = ReorderFolderRepo(listOf(rootFolder("a", 0.0), rootFolder("b", 1.0), rootFolder("c", 2.0)))
+
+    @Test
+    fun `reorderFolder shows the new order at once and grows the tick`() =
+        runTest(dispatcher.scheduler) {
+            val repo = threeRoots().apply { gate = CompletableDeferred() }
+            val viewModel = reorderViewModel(repo)
+            advanceUntilIdle()
+            assertEquals(listOf("a", "b", "c"), viewModel.treeIds())
+            assertEquals(0, viewModel.state.value.reorderTick)
+
+            viewModel.reorderFolder(rootPlacement("c", 0))
+            advanceUntilIdle()
+
+            assertEquals(listOf("c", "a", "b"), viewModel.treeIds())
+            assertEquals(1, viewModel.state.value.reorderTick)
+            assertTrue(repo.placed.isEmpty())
+
+            repo.gate!!.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf(FolderId("c")), repo.placed)
+            assertEquals(listOf("c", "a", "b"), viewModel.treeIds())
+            assertEquals(1, viewModel.state.value.reorderTick)
+        }
+
+    @Test
+    fun `two throws in a row are written one by one and both leave the queue`() =
+        runTest(dispatcher.scheduler) {
+            val repo = threeRoots().apply { gate = CompletableDeferred() }
+            val viewModel = reorderViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.reorderFolder(rootPlacement("c", 0))
+            viewModel.reorderFolder(rootPlacement("b", 0))
+            advanceUntilIdle()
+
+            assertEquals(listOf("b", "c", "a"), viewModel.treeIds())
+            assertEquals(2, viewModel.state.value.reorderTick)
+
+            repo.gate!!.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf(FolderId("c"), FolderId("b")), repo.placed)
+            assertEquals(listOf("b", "c", "a"), viewModel.treeIds())
+
+            repo.db.update { list -> list.map { if (it.id.value == "a") it.copy(position = -10.0) else it } }
+            repo.invalidate()
+            advanceUntilIdle()
+
+            assertEquals(listOf("a", "b", "c"), viewModel.treeIds())
+            assertEquals(2, viewModel.state.value.reorderTick)
+        }
+
+    @Test
+    fun `a throw that changes nothing leaves the queue at once`() =
+        runTest(dispatcher.scheduler) {
+            val repo = threeRoots()
+            val viewModel = reorderViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.reorderFolder(rootPlacement("a", 0))
+            advanceUntilIdle()
+
+            assertTrue(repo.placed.isEmpty())
+            assertEquals(1, viewModel.state.value.reorderTick)
+            repo.db.update { list -> list.map { if (it.id.value == "a") it.copy(position = 10.0) else it } }
+            repo.invalidate()
+            advanceUntilIdle()
+
+            assertEquals(listOf("b", "c", "a"), viewModel.treeIds())
+        }
+
+    @Test
+    fun `a fresh tree without the placement after the write releases it at once`() =
+        runTest(dispatcher.scheduler) {
+            val repo = threeRoots().apply {
+                applyPlaced = false
+                publishOnPlace = false
+            }
+            val viewModel = reorderViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.reorderFolder(rootPlacement("c", 0))
+            advanceUntilIdle()
+
+            assertEquals(listOf(FolderId("c")), repo.placed)
+            assertEquals(listOf("a", "b", "c"), viewModel.treeIds())
+            assertEquals(1, viewModel.state.value.reorderTick)
+        }
+
+    @Test
+    fun `the placement stays until the base emits it, a stale emission does not release it`() =
+        runTest(dispatcher.scheduler) {
+            val repo = threeRoots().apply { publishOnPlace = false }
+            val before = repo.db.value
+            val viewModel = reorderViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.reorderFolder(rootPlacement("c", 0))
+            advanceUntilIdle()
+
+            assertEquals(listOf("c", "a", "b"), viewModel.treeIds())
+
+            repo.shown = before
+            repo.invalidate()
+            advanceUntilIdle()
+
+            assertEquals(listOf("c", "a", "b"), viewModel.treeIds())
+
+            repo.shown = null
+            repo.invalidate()
+            advanceUntilIdle()
+            repo.db.update { list -> list.map { if (it.id.value == "a") it.copy(position = 10.0) else it } }
+            repo.invalidate()
+            advanceUntilIdle()
+
+            assertEquals(listOf("c", "b", "a"), viewModel.treeIds())
+        }
+
+    @Test
+    fun `an emission with a changed structure releases the placement even when it is not applied`() =
+        runTest(dispatcher.scheduler) {
+            val repo = threeRoots().apply { publishOnPlace = false }
+            val viewModel = reorderViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.reorderFolder(rootPlacement("c", 0))
+            advanceUntilIdle()
+            assertEquals(listOf("c", "a", "b"), viewModel.treeIds())
+
+            repo.db.value = listOf(rootFolder("a", -5.0), rootFolder("b", 1.0), rootFolder("c", -1.0))
+            repo.invalidate()
+            advanceUntilIdle()
+
+            assertEquals(listOf("a", "c", "b"), viewModel.treeIds())
+        }
+
+    @Test
+    fun `dropping the current throw keeps the written ones that still wait for the base`() =
+        runTest(dispatcher.scheduler) {
+            val repo = threeRoots().apply {
+                publishOnPlace = false
+                applyOnCall = setOf(1)
+            }
+            val viewModel = reorderViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.reorderFolder(rootPlacement("c", 0))
+            viewModel.reorderFolder(rootPlacement("b", 0))
+            advanceUntilIdle()
+
+            assertEquals(listOf(FolderId("c"), FolderId("b")), repo.placed)
+            assertEquals(listOf("c", "a", "b"), viewModel.treeIds())
+        }
+
+    @Test
+    fun `a base emitted before the placement was queued still releases it`() =
+        runTest(dispatcher.scheduler) {
+            val repo = threeRoots().apply { delayReads = true }
+            val original = repo.db.value
+            val viewModel = reorderViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.reorderFolder(rootPlacement("c", 0))
+            advanceUntilIdle()
+            assertEquals(listOf("c", "a", "b"), viewModel.treeIds())
+
+            repo.db.value = original
+            repo.invalidate()
+            advanceUntilIdle()
+
+            assertEquals(listOf("a", "b", "c"), viewModel.treeIds())
+        }
+
+    @Test
+    fun `a failed write rolls the row back`() =
+        runTest(dispatcher.scheduler) {
+            val repo = threeRoots().apply { failOnCall = 1 }
+            val viewModel = reorderViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.reorderFolder(rootPlacement("c", 0))
+            advanceUntilIdle()
+
+            assertEquals(listOf("a", "b", "c"), viewModel.treeIds())
+            assertEquals(1, viewModel.state.value.reorderTick)
+        }
+
+    @Test
+    fun `a failed write drops itself and everything after, keeps the earlier writes and the unexecuted throws never run`() =
+        runTest(dispatcher.scheduler) {
+            val repo = ReorderFolderRepo(
+                listOf(rootFolder("a", 0.0), rootFolder("b", 1.0), rootFolder("c", 2.0), rootFolder("d", 3.0)),
+            ).apply {
+                publishOnPlace = false
+                failOnCall = 2
+            }
+            val viewModel = reorderViewModel(repo)
+            advanceUntilIdle()
+
+            viewModel.reorderFolder(rootPlacement("d", 0))
+            viewModel.reorderFolder(rootPlacement("c", 0))
+            viewModel.reorderFolder(rootPlacement("b", 0))
+
+            advanceUntilIdle()
+
+            assertEquals(listOf(FolderId("d")), repo.placed)
+            assertEquals(2, repo.calls)
+            assertEquals(listOf("d", "a", "b", "c"), viewModel.treeIds())
+            assertEquals(3, viewModel.state.value.reorderTick)
+
+            repo.invalidate()
+            advanceUntilIdle()
+
+            assertEquals(listOf("d", "a", "b", "c"), viewModel.treeIds())
+            repo.db.update { list -> list.map { if (it.id.value == "d") it.copy(position = 10.0) else it } }
+            repo.invalidate()
+            advanceUntilIdle()
+            assertEquals(listOf("a", "b", "c", "d"), viewModel.treeIds())
         }
 
     @Test
@@ -461,7 +704,7 @@ private class FakeNotesRepository(
             createSubfolderUseCase = app.tessera.domain.usecase.CreateSubfolderUseCase(folderRepo),
             updateFolderUseCase = app.tessera.domain.usecase.UpdateFolderUseCase(folderRepo),
             setTagAppearanceUseCase = SetTagAppearanceUseCase(NoOpTagRepository),
-            moveFolderUseCase = app.tessera.domain.usecase.MoveFolderUseCase(folderRepo),
+            reorderFolderUseCase = app.tessera.domain.usecase.ReorderFolderUseCase(folderRepo),
             deleteFolderUseCase = app.tessera.domain.usecase.DeleteFolderUseCase(folderRepo),
             moveNoteToFolderUseCase = app.tessera.domain.usecase.MoveNoteToFolderUseCase(folderRepo),
             shareNoteUseCase = app.tessera.domain.usecase.ShareNoteUseCase(this, authRepository),
@@ -490,9 +733,68 @@ private class FolderRepoStub(
         saveResult ?: FolderSaveResult.Saved(Folder(FolderId("new"), name, parentId, 0L, color, icon))
     override suspend fun updateFolder(id: FolderId, name: String, color: String?, icon: String?): FolderSaveResult =
         saveResult ?: FolderSaveResult.Saved(Folder(id, name, null, 0L, color, icon))
-    override suspend fun moveFolder(id: FolderId, newParentId: FolderId?) = Unit
     override suspend fun deleteFolder(id: FolderId) = Unit
     override suspend fun assignNote(noteId: NoteId, folderId: FolderId?) = Unit
+    override suspend fun placeFolder(id: FolderId, parentId: FolderId?, positions: Map<FolderId, Double>) = Unit
+}
+
+private class ReorderFolderRepo(initial: List<Folder>) : FolderRepository {
+    val db = MutableStateFlow(initial)
+    val placed = mutableListOf<FolderId>()
+    var gate: CompletableDeferred<Unit>? = null
+    var failOnCall: Int? = null
+    var applyPlaced = true
+    var applyOnCall: Set<Int>? = null
+    var delayReads = false
+    var publishOnPlace = true
+    var shown: List<Folder>? = null
+    var calls = 0
+        private set
+    private val invalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
+
+    fun invalidate() {
+        invalidations.tryEmit(Unit)
+    }
+
+    private fun List<Folder>.toTree(): List<FolderTreeNode> {
+        val ordered = inDisplayOrder()
+        return ordered.filter { it.parentId == null }.map { root -> FolderTreeNode(root, ordered.filter { it.parentId == root.id }) }
+    }
+
+    override fun observeFolders(): Flow<List<Folder>> = db
+    override fun observeFolderTree(): Flow<List<FolderTreeNode>> = flow {
+        if (delayReads) delay(1)
+        emit(db.value.toTree())
+        invalidations.collect { emit((shown ?: db.value).toTree()) }
+    }
+    override fun observeFolderForNote(noteId: NoteId): Flow<FolderId?> = flowOf(null)
+    override fun observeNotesInFolder(folderId: FolderId): Flow<List<Note>> = flowOf(emptyList())
+    override fun observeFolderAssignments(): Flow<Map<NoteId, FolderId>> = flowOf(emptyMap())
+    override suspend fun createFolder(name: String, color: String?, icon: String?): FolderSaveResult = error("not stubbed")
+    override suspend fun createSubfolder(parentId: FolderId, name: String, color: String?, icon: String?): FolderSaveResult =
+        error("not stubbed")
+    override suspend fun updateFolder(id: FolderId, name: String, color: String?, icon: String?): FolderSaveResult =
+        error("not stubbed")
+    override suspend fun deleteFolder(id: FolderId) = Unit
+    override suspend fun assignNote(noteId: NoteId, folderId: FolderId?) = Unit
+    override suspend fun placeFolder(id: FolderId, parentId: FolderId?, positions: Map<FolderId, Double>) {
+        calls += 1
+        gate?.await()
+        if (calls == failOnCall) error("write failed")
+        placed += id
+        if (applyPlaced && applyOnCall?.contains(calls) != false) {
+            db.update { list ->
+                list.map { folder ->
+                    when {
+                        folder.id == id -> folder.copy(parentId = parentId, position = positions[id])
+                        positions[folder.id] != null -> folder.copy(position = positions[folder.id])
+                        else -> folder
+                    }
+                }
+            }
+        }
+        if (publishOnPlace) invalidate()
+    }
 }
 
 private object NoOpTagRepository : TagRepository {

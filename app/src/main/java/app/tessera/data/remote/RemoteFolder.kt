@@ -16,4 +16,5 @@ data class RemoteFolder(
     val deletedAt: Long? = null,
     val color: String? = null,
     val icon: String? = null,
+    val position: Double? = null,
 )
