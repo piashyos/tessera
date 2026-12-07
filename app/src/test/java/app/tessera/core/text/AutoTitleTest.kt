@@ -51,6 +51,11 @@ class AutoTitleTest {
         assertEquals("Task Owner", deriveTitleFromContent(md))
     }
 
+    @Test fun `formatted table cells and the align key give a plain title`() {
+        assertEquals("a", deriveTitleFromContent("| **a** |\n| --- |"))
+        assertEquals("Task Owner", deriveTitleFromContent("<!-- tessera:align=cr,ll -->\n| **Task** | <u>Owner</u> |\n| --- | --- |\n| a | b |"))
+    }
+
     @Test fun `angle brackets that are not tags of the note stay in the title`() {
         assertEquals("if a < b and c > d", deriveTitleFromContent("if a < b and c > d"))
         assertEquals("List<String> vs Map<K, V>", deriveTitleFromContent("List<String> vs Map<K, V>"))

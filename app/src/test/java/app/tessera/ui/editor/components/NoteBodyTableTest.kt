@@ -134,6 +134,48 @@ class NoteBodyTableTest {
         assertEquals("the span reserves it", overlay.height, editor().tableZones().single().rect.height())
     }
 
+    private fun reservedHeights(): List<Int> {
+        val t = editor().text!!
+        return t.getSpans(0, t.length, app.tessera.ui.editor.engine.spans.ObjectSpan::class.java)
+            .filter { it.block is app.tessera.core.text.notedoc.NoteBlock.Table }
+            .sortedBy { t.getSpanStart(it) }
+            .map { it.tableHeightPx }
+    }
+
+    @Test fun each_span_reserves_the_height_of_its_own_table_when_new_overlays_come_in_one_pass() {
+        setContent()
+        rule.waitForIdle()
+        val disagreements = mutableListOf<String>()
+        val probe = android.view.ViewTreeObserver.OnPreDrawListener {
+            val reserved = reservedHeights()
+            for (i in reserved.indices) {
+                val o = host().getChildAt(i + 1) ?: continue
+                if (o.height > 0 && o.height != reserved[i]) disagreements += "table $i: overlay ${o.height}, span ${reserved[i]}"
+            }
+            true
+        }
+        rule.runOnUiThread { host().viewTreeObserver.addOnPreDrawListener(probe) }
+        markdown = "$md\nmid\n| c | d |\n| --- | --- |\n| 3 | 4 |\n| 5 | 6 |\n| 7 | 8 |\nlast\n| e |\n| --- |\n| 9 |\nbottom"
+        drawn()
+        pass(1000)
+        rule.runOnUiThread { host().viewTreeObserver.removeOnPreDrawListener(probe) }
+        assertEquals(3, editor().tableZones().size)
+        assertEquals("three overlays and the editor", 4, host().childCount)
+        assertEquals("no frame shows a span of another height than its overlay: $disagreements", emptyList<String>(), disagreements)
+        assertEquals((1..3).map { host().getChildAt(it).height }, reservedHeights())
+    }
+
+    @Test fun a_table_that_arrives_from_outside_gets_its_overlay_without_a_touch_or_a_manual_pass() {
+        markdown = "plain"
+        setContent()
+        rule.waitForIdle()
+        assertEquals("only the editor", 1, host().childCount)
+        markdown = md
+        rule.waitForIdle()
+        pass(1500)
+        assertEquals("the editor and the overlay of the table that came", 2, host().childCount)
+    }
+
     @Test fun the_insert_action_adds_a_table() {
         markdown = "one"
         setContent()

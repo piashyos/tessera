@@ -68,6 +68,16 @@ class TableBlockEditorTest {
         assertEquals("A\n", grid.headers[0])
     }
 
+    @Test fun `a one-line row of a table is 32dp high`() {
+        var grid by mutableStateOf(TableGrid(listOf("A", "B"), listOf(listOf("1", "2"))))
+        composeRule.setContent { TableBlockEditor(grid = grid, onGridChange = { grid = it }) }
+        val before = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.height
+        grid = grid.addRow()
+        composeRule.waitForIdle()
+        val after = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.height
+        assertEquals(32f, with(composeRule.density) { (after - before).toDp().value }, 0.5f)
+    }
+
     @Test fun `a read-only table has disabled cells`() {
         composeRule.setContent { TableBlockEditor(grid = TableGrid(listOf("A", "B"), listOf(listOf("1", "2"))), onGridChange = {}, readOnly = true) }
         composeRule.onNodeWithText("A").assertIsNotEnabled()

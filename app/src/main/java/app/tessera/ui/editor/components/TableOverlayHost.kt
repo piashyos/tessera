@@ -2,10 +2,13 @@ package app.tessera.ui.editor.components
 
 import android.content.Context
 import android.graphics.Rect
+import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ColorScheme
@@ -21,7 +24,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import app.tessera.core.text.markdownblocks.CellAlign
 import app.tessera.core.text.markdownblocks.TableGrid
+import app.tessera.core.text.notedoc.FormatTarget
+import app.tessera.core.text.notedoc.Inline
+import app.tessera.core.text.notedoc.activeMarks
+import app.tessera.core.text.notedoc.clearMarks
+import app.tessera.core.text.notedoc.hasFormattableText
+import app.tessera.core.text.notedoc.parseInline
+import app.tessera.core.text.notedoc.serializeInline
+import app.tessera.core.text.notedoc.toggleMark
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.ui.editor.engine.TableZone
 import app.tessera.ui.editor.engine.TesseraEditText
@@ -41,6 +53,9 @@ class TableBarState(
     val onMoveUp: () -> Unit,
     val onMoveDown: () -> Unit,
     val onDeleteTable: () -> Unit,
+    val format: TableFormatBar? = null,
+    val selecting: Boolean = false,
+    val onExitSelection: () -> Unit = {},
 )
 
 /** The theme the overlays are drawn in: they are separate compositions and know nothing of the screen's. */
@@ -72,8 +87,19 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
     private var dragging = false
     private var lastReveal: Pair<View, Rect>? = null
 
+    private val placeAfterTextChange = Runnable { if (isAttachedToWindow) place() }
+
     init {
         addView(editor, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        editor.onEditInSelectionMode = { overlays.firstOrNull { it.selecting }?.exitSelection() }
+        editor.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                removeCallbacks(placeAfterTextChange)
+                postOnAnimation(placeAfterTextChange)
+            }
+        })
     }
 
     private val placeBeforeDraw = android.view.ViewTreeObserver.OnPreDrawListener { place(); true }
@@ -84,6 +110,8 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
     }
 
     override fun onDetachedFromWindow() {
+        cancelPress()
+        selectGesture = false
         viewTreeObserver.removeOnPreDrawListener(placeBeforeDraw)
         super.onDetachedFromWindow()
     }
@@ -113,16 +141,17 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
         }
         for (o in free) { o.commit(); o.release(); removeView(o) }
         overlays = ArrayList(claimed.map { it!! })
-        zones.forEachIndexed { i, z -> overlays[i].place(i, z) }
-        // the screen's bar follows the overlay that has the focus, whatever order the focus callbacks came in
-        val active = overlays.firstOrNull { it.cellFocused }
-        if (active !== focusedOverlay) { focusedOverlay = active; editor.handlesHidden = active != null; publish() }
+        overlays.forEachIndexed { i, o -> o.index = i }
         // an overlay that was just added is measured now, so its height is the span's in this pass and not only after the next frame
         for (o in overlays) if (o.height == 0 && o.isAttachedToWindow) {
             val w = o.layoutParams.width.coerceAtLeast(1)
             o.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             if (o.measuredHeight > 0) o.layout(0, 0, w, o.measuredHeight)
         }
+        zones.forEachIndexed { i, z -> overlays[i].place(i, z) }
+        // the screen's bar follows the overlay that has the focus, whatever order the focus callbacks came in
+        val active = overlays.firstOrNull { it.selecting } ?: overlays.firstOrNull { it.cellFocused }
+        if (active !== focusedOverlay) { focusedOverlay = active; editor.handlesHidden = active != null; publish() }
     }
 
     /** An overlay is as high as its table: it is measured without a limit (the room of the host is not the table's), the note scrolls with it. */
@@ -140,19 +169,110 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
 
     /** The handles of the editor's own caret are not for a cell that has the focus. */
     private fun cellFocusChanged(o: Overlay, focused: Boolean) {
-        if (focused) focusedOverlay = o else if (focusedOverlay === o) focusedOverlay = null
+        if (focused) for (other in overlays) if (other !== o) other.exitSelection()
+        if (focused) focusedOverlay = o else if (focusedOverlay === o && !o.selecting) focusedOverlay = null
         editor.handlesHidden = focusedOverlay != null
         publish()
     }
 
     // ------------------------------------------------------------------ touch
 
+    private var pressOverlay: Overlay? = null
+    private var pressCell: Pair<Int, Int>? = null
+    private var pressDownTime = 0L
+    private var lastX = 0f
+    private var lastY = 0f
+    private var selectGesture = false
+
+    private var moved = false
+    private var multiTouch = false
+
+    private val longPress = Runnable {
+        val o = pressOverlay ?: return@Runnable
+        val cell = pressCell ?: return@Runnable
+        if (!o.isAttachedToWindow || o !in overlays) { cancelPress(); return@Runnable }
+        selectGesture = true
+        val cancel = MotionEvent.obtain(pressDownTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, lastX - o.translationX, lastY - o.translationY, 0)
+        o.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        parent?.requestDisallowInterceptTouchEvent(true)
+        enterSelection(o, cell)
+    }
+
+    private fun cancelPress() {
+        removeCallbacks(longPress)
+        pressOverlay = null
+        pressCell = null
+    }
+
+    private fun enterSelection(o: Overlay, cell: Pair<Int, Int>) {
+        for (other in overlays) if (other !== o) {
+            other.exitSelection()
+            if (other.cellFocused) other.dropCellFocus()
+        }
+        o.beginSelection(cell)
+    }
+
+    private fun armLongPress(ev: MotionEvent) {
+        cancelPress()
+        selectGesture = false
+        val o = overlays.firstOrNull { it.contains(ev.x, ev.y) } ?: return
+        val cell = o.selectableCellAt(ev.x - o.translationX, ev.y - o.translationY) ?: return
+        pressOverlay = o
+        pressCell = cell
+        pressDownTime = ev.downTime
+        postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+    }
+
+    private fun trackSelection(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_MOVE -> pressOverlay?.let { it.extendSelection(ev.x - it.translationX, ev.y - it.translationY) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { selectGesture = false; pressOverlay = null }
+        }
+        return true
+    }
+
+    private fun tapInSelectionMode(ev: MotionEvent): Boolean {
+        val sel = overlays.firstOrNull { it.selecting } ?: return false
+        val cell = sel.cellAtHost(ev.x, ev.y)
+        if (cell == null) {
+            sel.exitSelection()
+            return false
+        }
+        sel.toggleCell(cell)
+        return true
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && actsOnText(event)) overlays.firstOrNull { it.selecting }?.exitSelection()
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun actsOnText(event: KeyEvent): Boolean {
+        val key = event.keyCode
+        if (event.isCtrlPressed || event.isMetaPressed) return key in TEXT_SHORTCUT_KEYS
+        return event.isPrintingKey || key in TEXT_KEYS
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        lastX = ev.x; lastY = ev.y
+        if (selectGesture) return trackSelection(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = ev.x; downY = ev.y; dragging = false
+                downX = ev.x; downY = ev.y; dragging = false; moved = false; multiTouch = false
                 overlayGesture = overlays.any { it.contains(ev.x, ev.y) }
+                armLongPress(ev)
             }
+            MotionEvent.ACTION_POINTER_DOWN -> { multiTouch = true; cancelPress() }
+            MotionEvent.ACTION_MOVE ->
+                if (!moved && (abs(ev.y - downY) > slop || abs(ev.x - downX) > slop)) { moved = true; cancelPress() }
+        }
+        if (ev.actionMasked == MotionEvent.ACTION_UP) {
+            cancelPress()
+            if (!moved && !multiTouch && !dragging && tapInSelectionMode(ev)) { overlayGesture = false; return true }
+        }
+        if (ev.actionMasked == MotionEvent.ACTION_CANCEL) cancelPress()
+        when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE ->
                 if (overlayGesture && !dragging && abs(ev.y - downY) > slop && abs(ev.y - downY) > abs(ev.x - downX)) {
                     dragging = true
@@ -168,6 +288,7 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (selectGesture) return trackSelection(ev)
         if (!dragging) return super.onTouchEvent(ev)
         editor.dispatchTouchEvent(ev)
         if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) { dragging = false; overlayGesture = false }
@@ -221,6 +342,28 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
             private set
         private var readOnly by mutableStateOf(false)
         private val commitRunnable = Runnable { commit() }
+        val geometry = TableCellGeometry()
+        private var selection by mutableStateOf<Set<Pair<Int, Int>>>(emptySet())
+        private var anchor: Pair<Int, Int>? = null
+        var selecting by mutableStateOf(false)
+            private set
+        private var formatCell: TableCellState? = null
+        private var formatRow = 0
+        private var formatCol = 0
+
+        private val cellRegistry: (Int, Int, TableCellState, Boolean) -> Unit = { row, col, state, focused ->
+            if (focused) {
+                formatCell?.onViewChange = null
+                formatCell = state
+                formatRow = row
+                formatCol = col
+                state.onViewChange = { if (focusedOverlay === this) publish() }
+            } else if (formatCell === state) {
+                state.onViewChange = null
+                formatCell = null
+                post { if (focusedOverlay === this) publish() }
+            }
+        }
 
         init {
             addView(compose, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -231,7 +374,7 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
                 if (th != null && grid != null) {
                     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                     val motion = if (th.classic) MotionScheme.standard() else MaterialTheme.motionScheme
-                    CompositionLocalProvider(LocalClassicMaterial provides th.classic) {
+                    CompositionLocalProvider(LocalClassicMaterial provides th.classic, LocalTableCellRegistry provides cellRegistry, LocalTableCellGeometry provides geometry, LocalTableSelection provides selection) {
                         MaterialTheme(colorScheme = th.colors, motionScheme = motion, typography = th.typography, shapes = th.shapes) {
                             TableBlockEditor(
                                 grid = grid,
@@ -250,9 +393,69 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
         }
 
         fun release() {
+            if (pressOverlay === this) cancelPress()
+            exitSelection()
             removeCallbacks(commitRunnable)
             if (focusedOverlay === this) cellFocusChanged(this, false)
             compose.disposeComposition()
+        }
+
+        fun selectableCellAt(x: Float, y: Float): Pair<Int, Int>? {
+            if (readOnly) return null
+            val cell = geometry.cellAt(x, y) ?: return null
+            return if (formatCell != null && cell == formatRow to formatCol) null else cell
+        }
+
+        fun dropCellFocus() = compose.clearFocus()
+
+        fun cellAtHost(x: Float, y: Float): Pair<Int, Int>? = geometry.cellAt(x - translationX, y - translationY)
+
+        fun toggleCell(cell: Pair<Int, Int>) {
+            val next = if (cell in selection) selection - cell else selection + cell
+            if (next.isEmpty()) { exitSelection(); return }
+            selection = next
+            if (focusedOverlay === this) publish()
+        }
+
+        private fun clampSelection() {
+            if (!selecting) return
+            val g = shown ?: return
+            val kept = selection.filterTo(HashSet()) { (r, c) -> r in 0..g.rowCount && c in 0 until g.columnCount }
+            if (kept.isEmpty()) { exitSelection(); return }
+            if (kept != selection) selection = kept
+            anchor = anchor?.let { (r, c) -> minOf(r, g.rowCount) to minOf(c, g.columnCount - 1) }
+            if (focusedOverlay === this) publish()
+        }
+
+        fun beginSelection(cell: Pair<Int, Int>) {
+            selecting = true
+            anchor = cell
+            selection = setOf(cell)
+            if (cellFocused) compose.clearFocus()
+            editor.holdScrollInMode()
+            context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
+            cellFocusChanged(this, true)
+        }
+
+        fun extendSelection(x: Float, y: Float) {
+            val from = anchor ?: return
+            val to = geometry.cellAt(x, y) ?: return
+            val next = rectangleOf(from, to)
+            if (next != selection) {
+                selection = next
+                if (focusedOverlay === this) publish()
+            }
+        }
+
+        fun exitSelection() {
+            if (!selecting) return
+            selecting = false
+            editor.scrollModeEnded()
+            anchor = null
+            selection = emptySet()
+            if (focusedOverlay === this && !cellFocused) focusedOverlay = null
+            editor.handlesHidden = focusedOverlay != null
+            publish()
         }
 
         fun contains(x: Float, y: Float): Boolean =
@@ -264,12 +467,14 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
             val moved = ps != z.ps
             ps = z.ps
             readOnly = !editor.editable
+            if (readOnly && selecting) exitSelection()
             var fromDocument = moved
             if (z.grid != committed) { // the document's table is not the one last seen
                 if (dirty) commit() // an edit that waits is the user's and wins (spec §6.9); the host has committed it before any update from outside
                 else {
                     committed = z.grid
                     shown = z.grid
+                    clampSelection()
                     fromDocument = true
                     if (cellFocused) compose.clearFocus() // the table under the focus is another one now
                     announceContentChange() // the accessibility tree learns the new text of the cells (an undo or a redo of an edit)
@@ -309,6 +514,7 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
         fun edit(g: TableGrid) {
             if (g == shown) return
             shown = g
+            clampSelection()
             dirty = true
             removeCallbacks(commitRunnable)
             postDelayed(commitRunnable, COMMIT_PAUSE_MS)
@@ -334,8 +540,10 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
                 cellFocused = true
                 // TextView pulls its selection into view whenever the layout changes, focus or not: with the caret on the table's own paragraph that
                 // keeps the table in view while the keyboard comes and a cell grows (without it the document jumps to the caret, wherever it was)
+                editor.releaseScrollHold()
                 if (editor.selectionStart != ps || editor.selectionEnd != ps) editor.setSelection(ps)
                 cellFocusChanged(this, true)
+                exitSelection()
                 return
             }
             post { // the focus may only be on its way to the next cell
@@ -347,6 +555,68 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
             val g = shown ?: return
             edit(f(g))
             commit()
+        }
+
+        private fun formatAction(act: (TableCellState) -> String?) {
+            val cell = formatCell ?: return
+            commit()
+            val written = act(cell) ?: return
+            val row = formatRow
+            val col = formatCol
+            structure { g -> if (row == 0) g.setHeader(col, written) else g.setCell(row - 1, col, written) }
+        }
+
+        private fun alignCell(align: CellAlign) {
+            if (formatCell == null) return
+            val row = formatRow
+            val col = formatCol
+            commit()
+            structure { it.withAlign(listOf(row to col), align) }
+        }
+
+        private fun cellText(g: TableGrid, row: Int, col: Int): String = if (row == 0) g.headers[col] else g.rows[row - 1][col]
+
+        private fun selectedCells(g: TableGrid): List<Pair<Int, Int>> =
+            selection.filter { (r, c) -> r in 0..g.rowCount && c in 0 until g.columnCount }.sortedWith(compareBy({ it.first }, { it.second }))
+
+        private fun targetsOf(g: TableGrid, cells: List<Pair<Int, Int>>): List<FormatTarget> =
+            cells.map { (r, c) -> FormatTarget(parseInline(cellText(g, r, c))) }
+
+        private fun selectionFormat(g: TableGrid): TableFormatBar {
+            val cells = selectedCells(g)
+            val targets = targetsOf(g, cells)
+            return TableFormatBar(
+                active = activeMarks(targets),
+                canFormat = hasFormattableText(targets),
+                align = cells.map { (r, c) -> g.alignOf(r, c) }.distinct().singleOrNull(),
+                onToggleMark = { mark -> selectionAction { toggleMark(it, mark) } },
+                onPlain = { selectionAction { clearMarks(it) } },
+                onAlign = ::alignSelection,
+            )
+        }
+
+        private fun selectionAction(f: (List<FormatTarget>) -> List<Inline>) {
+            commit()
+            val g = shown ?: return
+            val cells = selectedCells(g)
+            val targets = targetsOf(g, cells)
+            val results = f(targets)
+            structure { grid ->
+                var out = grid
+                cells.forEachIndexed { i, (r, c) ->
+                    if (!targets[i].hasText || results[i] == targets[i].inline) return@forEachIndexed
+                    val written = serializeInline(results[i])
+                    out = if (r == 0) out.setHeader(c, written) else out.setCell(r - 1, c, written)
+                }
+                out
+            }
+        }
+
+        private fun alignSelection(align: CellAlign) {
+            commit()
+            val g = shown ?: return
+            val cells = selectedCells(g)
+            structure { it.withAlign(cells, align) }
         }
 
         /** What the screen's table bar shows and does for this table. */
@@ -364,11 +634,29 @@ internal class TableOverlayHost(context: Context, val editor: TesseraEditText) :
                 onMoveUp = { commit(); clearFocus(); editor.moveTable(ps, -1) },
                 onMoveDown = { commit(); clearFocus(); editor.moveTable(ps, +1) },
                 onDeleteTable = { dirty = false; removeCallbacks(commitRunnable); clearFocus(); editor.deleteObjectAt(ps) },
+                selecting = selecting,
+                onExitSelection = ::exitSelection,
+                format = if (selecting) selectionFormat(g) else formatCell?.let { cell ->
+                    TableFormatBar(
+                        active = cell.active,
+                        canFormat = cell.canFormat,
+                        align = g.alignOf(formatRow, formatCol),
+                        onToggleMark = { mark -> formatAction { it.toggle(mark) } },
+                        onPlain = { formatAction { it.plain() } },
+                        onAlign = ::alignCell,
+                    )
+                },
             )
         }
     }
 
     private companion object {
         const val COMMIT_PAUSE_MS = 500L
+        val TEXT_SHORTCUT_KEYS = setOf(KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_U)
+        val TEXT_KEYS = setOf(
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_TAB,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
+        )
     }
 }

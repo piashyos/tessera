@@ -444,4 +444,10 @@
     <string name="icon_shirt">Clothes</string>
     <string name="icon_gem">Gem</string>
     <string name="icon_sparkles">Sparkles</string>
+    <string name="table_plain">Plain text</string>
+    <string name="table_align_left">Align left</string>
+    <string name="table_align_center">Align center</string>
+    <string name="table_align_right">Align right</string>
+    <string name="table_selection_close">Done selecting</string>
+    <string name="table_cell_selected">Selected</string>
 </resources>

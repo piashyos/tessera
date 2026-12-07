@@ -1,6 +1,20 @@
 package app.tessera.ui.editor.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.semantics.selected as semanticsSelected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import app.tessera.core.ui.theme.TesseraMotion
 import androidx.compose.foundation.border
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -58,13 +73,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.tessera.R
+import app.tessera.core.text.markdownblocks.CellAlign
 import app.tessera.core.text.markdownblocks.TableGrid
+import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FormatAlignCenter
+import androidx.compose.material.icons.rounded.FormatAlignLeft
+import androidx.compose.material.icons.rounded.FormatAlignRight
+import androidx.compose.material.icons.rounded.FormatBold
+import androidx.compose.material.icons.rounded.FormatClear
+import androidx.compose.material.icons.rounded.FormatItalic
+import androidx.compose.material.icons.rounded.FormatStrikethrough
+import androidx.compose.material.icons.rounded.FormatUnderlined
 import androidx.compose.material.icons.rounded.Remove
 
 /**
@@ -116,6 +141,8 @@ fun TableBlockEditor(
             cells = grid.headers,
             widths = widths,
             isHeader = true,
+            visualRow = 0,
+            aligns = grid.aligns?.getOrNull(0).orEmpty(),
             onCellChange = { c, v -> onGridChange(grid.setHeader(c, v)) },
             onColResize = { c, dxPx ->
                 onGridChange(grid.withColWidth(c, widths[c] + with(density) { dxPx.toDp().value }))
@@ -129,6 +156,8 @@ fun TableBlockEditor(
                 cells = row,
                 widths = widths,
                 isHeader = false,
+                visualRow = rowIdx + 1,
+                aligns = grid.aligns?.getOrNull(rowIdx + 1).orEmpty(),
                 onCellChange = { c, v -> onGridChange(grid.setCell(rowIdx, c, v)) },
                 onColResize = { c, dxPx ->
                     onGridChange(grid.withColWidth(c, widths[c] + with(density) { dxPx.toDp().value }))
@@ -140,6 +169,15 @@ fun TableBlockEditor(
         }
     }
 }
+
+class TableFormatBar(
+    val active: Set<Mark>,
+    val canFormat: Boolean,
+    val align: CellAlign?,
+    val onToggleMark: (Mark) -> Unit,
+    val onPlain: () -> Unit,
+    val onAlign: (CellAlign) -> Unit,
+)
 
 /**
  * Contextual table toolbar rendered in the editor's bottom pill while a table cell is focused:
@@ -160,6 +198,9 @@ fun TableActionsBar(
     onMoveDown: () -> Unit,
     onDeleteTable: () -> Unit,
     modifier: Modifier = Modifier,
+    format: TableFormatBar? = null,
+    selecting: Boolean = false,
+    onExitSelection: () -> Unit = {},
 ) {
     val classic = LocalClassicMaterial.current
     Row(
@@ -170,6 +211,25 @@ fun TableActionsBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        AnimatedVisibility(
+            visible = selecting,
+            enter = fadeIn(TesseraMotion.smoothSpring()) + expandHorizontally(TesseraMotion.smoothSpring(), expandFrom = Alignment.Start),
+            exit = fadeOut(TesseraMotion.smoothSpring()) + shrinkHorizontally(TesseraMotion.smoothSpring(), shrinkTowards = Alignment.Start),
+        ) {
+            TableActionButton(Icons.Rounded.Close, R.string.table_selection_close, onClick = onExitSelection)
+        }
+        if (format != null) {
+            FormatToggle(Icons.Rounded.FormatBold, R.string.toolbar_bold, active = Mark.Bold in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Bold) }
+            FormatToggle(Icons.Rounded.FormatItalic, R.string.toolbar_italic, active = Mark.Italic in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Italic) }
+            FormatToggle(Icons.Rounded.FormatUnderlined, R.string.toolbar_underline, active = Mark.Underline in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Underline) }
+            FormatToggle(Icons.Rounded.FormatStrikethrough, R.string.toolbar_strikethrough, active = Mark.Strike in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Strike) }
+            TableActionButton(Icons.Rounded.FormatClear, R.string.table_plain, enabled = format.canFormat, onClick = format.onPlain)
+            TableGroupSeparator()
+            FormatToggle(Icons.Rounded.FormatAlignLeft, R.string.table_align_left, active = format.align == CellAlign.Left) { format.onAlign(CellAlign.Left) }
+            FormatToggle(Icons.Rounded.FormatAlignCenter, R.string.table_align_center, active = format.align == CellAlign.Center) { format.onAlign(CellAlign.Center) }
+            FormatToggle(Icons.Rounded.FormatAlignRight, R.string.table_align_right, active = format.align == CellAlign.Right) { format.onAlign(CellAlign.Right) }
+            TableGroupSeparator()
+        }
         Text(
             text = stringResource(R.string.table_row),
             style = MaterialTheme.typography.labelMedium,
@@ -254,6 +314,8 @@ private fun TableRow(
     cells: List<String>,
     widths: List<Float>,
     isHeader: Boolean,
+    visualRow: Int,
+    aligns: List<CellAlign>,
     onCellChange: (Int, String) -> Unit,
     onColResize: (Int, Float) -> Unit,
     onCellFocusChanged: (Boolean) -> Unit,
@@ -266,35 +328,53 @@ private fun TableRow(
     Row(
         modifier = Modifier
             .height(IntrinsicSize.Min)
-            .heightIn(min = 40.dp),
+            .heightIn(min = 32.dp),
     ) {
         cells.forEachIndexed { idx, value ->
+            val geometry = LocalTableCellGeometry.current
+            val coordsHolder = remember { arrayOfNulls<LayoutCoordinates>(1) }
+            val cellKey by rememberUpdatedState(visualRow to idx)
+            DisposableEffect(Unit) {
+                onDispose { if (geometry?.cells?.get(cellKey) === coordsHolder[0]) geometry?.cells?.remove(cellKey) }
+            }
+            val selected = (visualRow to idx) in LocalTableSelection.current
+            val selectedColor by selectedCellColor(selected)
+            val selectedLabel = stringResource(R.string.table_cell_selected)
             Box(
                 modifier = Modifier
                     .width(widths.getOrElse(idx) { TableGrid.DEFAULT_COL_WIDTH }.dp)
                     .fillMaxHeight()
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 32.dp)
+                    .onGloballyPositioned { coordsHolder[0] = it; geometry?.cells?.put(cellKey, it) }
+                    .background(selectedColor)
                     .border(0.5.dp, outline),
             ) {
                 // The field keeps its own selection and composition (a `TextFieldValue`), the text is the grid's. A keyboard commits its composing word and the
                 // line break of Enter in one edit, so Enter is read from where the caret stands, not from the text being the old one plus a break.
-                var field by remember { mutableStateOf(TextFieldValue(value)) }
+                val cell = remember { TableCellState(value) }
+                if (value != cell.emitted) cell.adopt(value)
+                val registry by rememberUpdatedState(LocalTableCellRegistry.current)
+                val position by rememberUpdatedState(visualRow to idx)
+                var registered by remember { mutableStateOf(false) }
+                DisposableEffect(cell) {
+                    onDispose { if (registered) registry?.invoke(position.first, position.second, cell, false) }
+                }
                 var hadFocus by remember { mutableStateOf(false) }
-                val shown = if (field.text == value) field else field.copy(text = value, selection = TextRange(value.length.coerceAtMost(field.selection.end)))
+                val markColors = CellMarkColors(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surfaceContainerHigh)
+                val transformation = remember(cell.inline, markColors) { cellTransformation(cell.inline, markColors) }
                 BasicTextField(
-                    value = shown,
+                    value = cell.field,
+                    visualTransformation = transformation,
                     onValueChange = { v ->
                         if (onEnter == null || '\n' !in v.text) {
-                            field = v
-                            if (v.text != value) onCellChange(idx, v.text)
+                            cell.edit(v)?.let { onCellChange(idx, it) }
                         } else {
                             val caret = v.selection.start
                             val atBreak = v.selection.collapsed && caret > 0 && v.text[caret - 1] == '\n'
                             // the break typed at the caret is Enter, any other line break is a paste: flattened (a cell is one line of GFM)
                             val kept = if (atBreak) v.text.removeRange(caret - 1, caret) else v.text
                             val flat = kept.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ')
-                            field = TextFieldValue(flat, TextRange((if (atBreak) caret - 1 else v.selection.end).coerceIn(0, flat.length)))
-                            if (flat != value) onCellChange(idx, flat)
+                            cell.edit(TextFieldValue(flat, TextRange((if (atBreak) caret - 1 else v.selection.end).coerceIn(0, flat.length))))?.let { onCellChange(idx, it) }
                             if (atBreak) onEnter(idx)
                         }
                     },
@@ -306,18 +386,25 @@ private fun TableRow(
                         MaterialTheme.typography.bodyMedium.copy(
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = if (isHeader) FontWeight.SemiBold else FontWeight.Normal,
+                            textAlign = aligns.getOrElse(idx) { CellAlign.Left }.toTextAlign(),
                         ),
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .semantics { if (selected) { stateDescription = selectedLabel; semanticsSelected = true } }
                         .onPreviewKeyEvent { e -> // a hardware Enter never reaches the text
                             if (onEnter != null && e.key == Key.Enter && e.type == KeyEventType.KeyDown) { onEnter(idx); true } else false
                         }
                         .onFocusChanged {
                             // a cell taken by a tap that the field did not place the caret for starts with it at the end of the text (never at 0)
-                            if (it.isFocused && field.selection == TextRange.Zero && field.text.isNotEmpty()) field = field.copy(selection = TextRange(field.text.length))
+                            if (it.isFocused && cell.field.selection == TextRange.Zero && cell.field.text.isNotEmpty()) cell.field = cell.field.copy(selection = TextRange(cell.field.text.length))
+                            if (it.isFocused != registered) {
+                                registered = it.isFocused
+                                registry?.invoke(position.first, position.second, cell, it.isFocused)
+                            }
+                            if (!it.isFocused) cell.pending = emptySet()
                             // a field reports its state when it is first composed: a "lost" from a cell that never had the focus is nothing (a new
                             // row or column would take the table bar from the cell that does have it). Only a change of this cell's own focus counts.
                             if (it.isFocused != hadFocus) { hadFocus = it.isFocused; onCellFocusChanged(it.isFocused) }

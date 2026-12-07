@@ -181,6 +181,9 @@ class NativeTableGestureTest : NativeAppTest() {
     fun aLongPressInACellSelectsAWord() {
         val e = open("qa-table-longpress", longNote)
         t.scrollTableTo(e, dp(200))
+        t.tapCell("watermelon")
+        t.awaitIme(e)
+        assertEquals("the cell has the focus before the press", "watermelon", t.focused()?.first)
         val cell = t.cell("watermelon")
         val (x, y) = (cell.left + dp(8) + dp(12)).toFloat() to cell.centerY().toFloat()
         val down = android.os.SystemClock.uptimeMillis()

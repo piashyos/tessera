@@ -159,6 +159,14 @@ class MarkdownPreviewTest {
     }
 
     @Test
+    fun `formatted table cells and the align key show plain text`() {
+        val md = "<!-- tessera:cols=115,264;align=lc,rl -->\n| **Task** | <u>Owner</u> |\n| --- | --- |\n| *Design* | ~~Ann~~ |"
+        assertEquals("Task Owner", markdownToPreviewPlainText(md))
+        assertEquals("Design Ann", markdownBodyPreviewPlainText(md))
+        assertEquals("a", markdownToPreviewPlainText("| **a** |\n| --- |"))
+    }
+
+    @Test
     fun `image-only note falls back to camera emoji`() {
         assertEquals("📷", markdownToPreviewPlainText("![](tessera-img://abc-123)"))
     }

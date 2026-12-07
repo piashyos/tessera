@@ -455,4 +455,10 @@
     <string name="icon_shirt">Одежда</string>
     <string name="icon_gem">Самоцвет</string>
     <string name="icon_sparkles">Блёстки</string>
+    <string name="table_plain">Обычный текст</string>
+    <string name="table_align_left">По левому краю</string>
+    <string name="table_align_center">По центру</string>
+    <string name="table_align_right">По правому краю</string>
+    <string name="table_selection_close">Закончить выбор</string>
+    <string name="table_cell_selected">Выбрана</string>
 </resources>

@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
@@ -49,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -160,6 +163,8 @@ fun NoteEditorScreen(
     BackHandler(enabled = backEnabled) { handOverEdit(); onBack() }
     // The table the cursor is in: the bar of its cell replaces the format bar (the engine does the edits).
     var nativeTableBar by remember { mutableStateOf<TableBarState?>(null) }
+    val tableSelecting = nativeTableBar?.selecting == true
+    BackHandler(enabled = tableSelecting) { nativeTableBar?.onExitSelection?.invoke() }
 
     // The closures captured into `actions` (set once when the editor reports ready) must not see stale state.
     val currentContent by rememberUpdatedState(state.content)
@@ -229,6 +234,9 @@ fun NoteEditorScreen(
     val imeVisible = WindowInsets.isImeVisible
     val density = androidx.compose.ui.platform.LocalDensity.current
     var barExtentPx by remember { androidx.compose.runtime.mutableIntStateOf(0) } // the floating format bar with its margins
+    val barVisible = (imeVisible || tableSelecting) && !state.isReadOnly
+    val leavingTableBar = remember { arrayOfNulls<TableBarState>(1) }
+    SideEffect { if (barVisible) leavingTableBar[0] = nativeTableBar }
 
     val tableBarShown = nativeTableBar != null
     LaunchedEffect(imeVisible, tableBarShown, state.isReadOnly, formatMenuExpanded) {
@@ -449,7 +457,8 @@ fun NoteEditorScreen(
             ) { padding ->
                 // The note runs under the glass format bar (blurred through it): the bar is not in the Scaffold, so the Column keeps clear of the
                 // keyboard only. Without the keyboard it reaches the screen edge, under the gesture strip.
-                val barInsetPx = if (imeVisible && !state.isReadOnly) barExtentPx else 0
+                val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
+                val barInsetPx = if (barVisible) barExtentPx + (if (imeVisible || classic) 0 else navBarBottomPx) else 0
                 Column(
                     modifier = Modifier
                         .padding(
@@ -518,7 +527,7 @@ fun NoteEditorScreen(
         }
 
         AnimatedVisibility(
-            visible = imeVisible && !state.isReadOnly,
+            visible = barVisible,
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically(
                 animationSpec = tween(TesseraMotion.DurShort4Ms, easing = TesseraMotion.EaseDecelerate),
@@ -536,6 +545,7 @@ fun NoteEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding()
+                    .then(if (classic) Modifier else Modifier.navigationBarsPadding())
                     // the margins around the pill are part of the bar: a tap there must not reach the note under it (a checkbox, an image,
                     // the caret). Handled in the FINAL pass, after the children are done with the event: the pill's own buttons
                     // and its horizontally scrolling row (whose drag would otherwise arrive consumed) work as usual.
@@ -549,11 +559,11 @@ fun NoteEditorScreen(
                 // The size of the bar with its margins: the ⋯ sheet stands over it, the note keeps clear of it.
                 Box(modifier = Modifier.onSizeChanged { barExtentPx = it.height + if (classic) 0 else with(density) { 16.dp.roundToPx() } }) {
                 if (classic) {
+                    val tableBar = if (barVisible) nativeTableBar else leavingTableBar[0]
                     BottomAppBar(
-                        windowInsets = WindowInsets(0),
+                        windowInsets = if (tableBar?.selecting == true) WindowInsets.navigationBars else WindowInsets(0),
                         modifier = Modifier.testTag(UiTestTags.EditorBottomBar),
                     ) {
-                        val tableBar = nativeTableBar
                         if (tableBar != null) {
                             TableActionsBar(
                                 canRemoveRow = tableBar.canRemoveRow,
@@ -568,6 +578,9 @@ fun NoteEditorScreen(
                                 onMoveDown = tableBar.onMoveDown,
                                 onDeleteTable = tableBar.onDeleteTable,
                                 modifier = Modifier.weight(1f),
+                                format = tableBar.format,
+                                selecting = tableBar.selecting,
+                                onExitSelection = tableBar.onExitSelection,
                             )
                         } else {
                             EditorFormatBar(
@@ -591,7 +604,7 @@ fun NoteEditorScreen(
                 ) {
                     // inside the Surface, which clips to the pill
                     Box(Modifier.tesseraGlass(hazeState, pillColor)) {
-                    val tableBar = nativeTableBar
+                    val tableBar = if (barVisible) nativeTableBar else leavingTableBar[0]
                     if (tableBar != null) {
                         TableActionsBar(
                             canRemoveRow = tableBar.canRemoveRow,
@@ -605,6 +618,9 @@ fun NoteEditorScreen(
                             onMoveUp = tableBar.onMoveUp,
                             onMoveDown = tableBar.onMoveDown,
                             onDeleteTable = tableBar.onDeleteTable,
+                            format = tableBar.format,
+                            selecting = tableBar.selecting,
+                            onExitSelection = tableBar.onExitSelection,
                         )
                     } else {
                         EditorFormatBar(

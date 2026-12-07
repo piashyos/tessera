@@ -2,6 +2,7 @@ package app.tessera.ui.editor.screen
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
@@ -12,6 +13,10 @@ import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
@@ -136,6 +141,29 @@ internal class Tables(private val app: AppDriver) {
         app.settle(500)
     }
 
+    fun longPressDrag(compose: ComposeTestRule, from: Rect, to: Rect? = null, started: () -> Boolean = { true }, whileHeld: () -> Unit = {}) {
+        val x0 = from.centerX().toFloat()
+        val y0 = from.centerY().toFloat()
+        val down = SystemClock.uptimeMillis()
+        inject(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x0, y0, 0))
+        Thread.sleep(700)
+        repeat(5) { compose.mainClock.advanceTimeBy(100); Thread.sleep(100) }
+        val until = SystemClock.uptimeMillis() + 5_000
+        while (!started() && SystemClock.uptimeMillis() < until) { compose.mainClock.advanceTimeBy(100); Thread.sleep(100) }
+        whileHeld()
+        var x = x0
+        var y = y0
+        if (to != null) for (i in 1..20) {
+            x = x0 + (to.centerX() - x0) * i / 20
+            y = y0 + (to.centerY() - y0) * i / 20
+            inject(MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, x, y, 0))
+            Thread.sleep(16)
+        }
+        inject(MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0))
+        compose.waitForIdle()
+        app.settle(600)
+    }
+
     fun shell(cmd: String) = ParcelFileDescriptor.AutoCloseInputStream(ua.executeShellCommand(cmd)).use { it.readBytes() }.also {
         app.instrumentation.waitForIdleSync()
     }
@@ -195,11 +223,51 @@ internal class Tables(private val app: AppDriver) {
 
     fun focusedSelection(): Pair<Int, Int>? = cellNodes().firstOrNull { it.isFocused }?.let { it.textSelectionStart to it.textSelectionEnd }
 
+    fun selected(label: String): List<String> = cellNodes().filter { it.stateDescription?.toString() == label }.map { it.text?.toString() ?: "" }
+
+    fun selectedCells(compose: ComposeTestRule, label: String): List<String> {
+        fun text(n: SemanticsNode): String? = n.config.getOrNull(SemanticsProperties.EditableText)?.text
+            ?: n.children.firstNotNullOfOrNull { text(it) }
+        compose.waitForIdle()
+        return compose.onAllNodes(hasStateDescription(label), useUnmergedTree = true).fetchSemanticsNodes()
+            .sortedWith(compareBy({ it.boundsInWindow.top }, { it.boundsInWindow.left }))
+            .map { text(it) ?: "" }
+    }
+
+    fun checkStates(): Map<String, Pair<Boolean, Boolean>> = cellNodes().associate { (it.text?.toString() ?: "") to (it.isCheckable to it.isChecked) }
+
+    fun stateNodes(): List<String> {
+        ua.clearCache()
+        return appNodes().filter { it.stateDescription != null }.map { "${it.className} '${it.text}' ${it.stateDescription} ${bounds(it)}" }
+    }
+
+    fun selectInFocused(start: Int, end: Int) {
+        val args = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
+        }
+        cellNodes().first { it.isFocused }.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
+        app.settle(300)
+    }
+
     /** The keyboard window's top on the screen; `null` when it is not there. */
     fun imeTop(): Int? = ua.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
         ?.let { w -> Rect().also { w.getBoundsInScreen(it) } }?.takeIf { !it.isEmpty }?.top
 
     fun imeShown(e: TesseraEditText) = app.ui { e.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true }
+
+    fun awaitImeStill(e: TesseraEditText) {
+        val until = SystemClock.uptimeMillis() + 10_000
+        var stable = 0
+        var last: Pair<Boolean, Int?>? = null
+        while (stable < 6 && SystemClock.uptimeMillis() < until) {
+            val now = imeShown(e) to imeTop()
+            if (now == last) stable++ else stable = 0
+            last = now
+            Thread.sleep(250)
+        }
+        app.settle(300)
+    }
 
     fun awaitIme(e: TesseraEditText, shown: Boolean = true) {
         val until = SystemClock.uptimeMillis() + 10_000

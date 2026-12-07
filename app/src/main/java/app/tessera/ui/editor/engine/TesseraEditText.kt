@@ -234,6 +234,10 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         private set
 
     private var ready = false
+    private enum class ScrollHold { None, InMode, AfterMode }
+
+    private var scrollHold = ScrollHold.None
+    internal var onEditInSelectionMode: (() -> Unit)? = null
     private var guarded = false
     private var inCommand = false // the history step of what the watcher sees is taken by the caller
     private var pasting = false
@@ -309,6 +313,10 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         }
 
         override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+            if (!guarded) {
+                if (scrollHold == ScrollHold.InMode) onEditInSelectionMode?.invoke()
+                userActed()
+            }
             stopFling() // typing scrolls to the caret: the fling must not fight it
             menu?.finish()
             markdownCache = null // the version of the editable changes when the replace is over; a step taken in afterTextChanged needs the text as it is now
@@ -661,7 +669,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
 
     /** What a table takes before its overlay has measured it: the height this grid had, else 40dp for each line and the overlay's padding. */
     private fun plannedTableHeight(grid: TableGrid): Int =
-        tableHeights.get(grid) ?: (((grid.rowCount + 1) * 40 + 8) * resources.displayMetrics.density).toInt()
+        tableHeights.get(grid) ?: (((grid.rowCount + 1) * 32 + 8) * resources.displayMetrics.density).toInt()
 
     /** The image `tessera-img://<imageId>` at the caret, once the host has stored it. */
     fun insertImage(imageId: String) = insertObject(NoteBlock.Image("tessera-img://$imageId"))
@@ -860,6 +868,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
     // ------------------------------------------------------------------ keys
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_BACK) userActed()
         if (ready && editable) {
             val plain = !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
             when (keyCode) {
@@ -1009,6 +1018,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         checkboxZones().filter { it.rect.contains(x.toInt(), y.toInt()) }.minByOrNull { abs(it.rect.centerY() - y) }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        userActed()
         val tracker = velocityTracker ?: VelocityTracker.obtain().also { velocityTracker = it }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             tracker.clear()
@@ -1587,6 +1597,16 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         caretPaint.color = editorStyle.accentColor
         invalidate()
     }
+
+    internal fun holdScrollInMode() { scrollHold = ScrollHold.InMode }
+
+    internal fun scrollModeEnded() { if (scrollHold == ScrollHold.InMode) scrollHold = ScrollHold.AfterMode }
+
+    internal fun releaseScrollHold() { scrollHold = ScrollHold.None }
+
+    private fun userActed() { if (scrollHold == ScrollHold.AfterMode) scrollHold = ScrollHold.None }
+
+    override fun bringPointIntoView(offset: Int): Boolean = scrollHold == ScrollHold.None && super.bringPointIntoView(offset)
 
     private inline fun guard(block: () -> Unit) {
         if (guarded) return block()

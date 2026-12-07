@@ -170,7 +170,7 @@ private fun RowScope.GroupSeparator() {
 }
 
 @Composable
-private fun FormatToggle(
+internal fun FormatToggle(
   icon: ImageVector,
   contentDescriptionRes: Int,
   active: Boolean,
