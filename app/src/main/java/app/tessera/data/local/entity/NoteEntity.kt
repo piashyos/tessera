@@ -27,6 +27,11 @@ data class NoteEntity(
     val shareState: String = SHARE_STATE_PRIVATE,
     /** Current user's role (OWNER/MANAGER/EDITOR/VIEWER) when shared; null while private. */
     val myRole: String? = null,
+    val coverPhotoId: String? = null,
+    val coverImageUrl: String? = null,
+    val coverColor: String? = null,
+    val coverAuthorName: String? = null,
+    val coverAuthorUrl: String? = null,
 ) {
     companion object {
         const val SHARE_STATE_PRIVATE = "PRIVATE"

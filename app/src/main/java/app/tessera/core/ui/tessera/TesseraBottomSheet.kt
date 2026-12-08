@@ -18,6 +18,9 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,9 +35,20 @@ fun TesseraBottomSheet(
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
   header: (@Composable () -> Unit)? = null,
+  hideRequested: Boolean = false,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+  LaunchedEffect(hideRequested) {
+    if (hideRequested) {
+      try {
+        sheetState.hide()
+      } finally {
+        currentOnDismissRequest()
+      }
+    }
+  }
   val classic = LocalClassicMaterial.current
   val sheetContent: @Composable ColumnScope.() -> Unit = {
     Column(modifier = Modifier.fillMaxWidth()) {

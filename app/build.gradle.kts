@@ -19,6 +19,13 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+val localPropertiesFile = rootProject.file("local.properties")
+val localProperties = Properties().apply {
+    if (localPropertiesFile.exists()) {
+        load(FileInputStream(localPropertiesFile))
+    }
+}
+
 android {
     namespace = "app.tessera"
     compileSdk = 36
@@ -29,6 +36,7 @@ android {
         versionCode = 26
         versionName = "0.13.0"
         testInstrumentationRunner = "app.tessera.HiltTestRunner"
+        buildConfigField("String", "UNSPLASH_ACCESS_KEY", "\"${localProperties.getProperty("UNSPLASH_ACCESS_KEY", "")}\"")
     }
     signingConfigs {
         create("release") {
@@ -51,7 +59,10 @@ android {
                 }
         }
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     sourceSets {
         // Exported Room schemas must sit in the merged debug assets so Robolectric-backed
         // MigrationTestHelper can load them (it reads `mergeDebugAssets`, not the test source set).

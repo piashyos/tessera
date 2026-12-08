@@ -60,7 +60,7 @@ service cloud.firestore {
       }
       // Поля контента, которые вправе менять editor/manager/owner.
       function contentKeys() {
-        return ['title', 'content', 'tags', 'isPinned', 'isArchived', 'updatedAt', 'deletedAt'];
+        return ['title', 'content', 'tags', 'isPinned', 'isArchived', 'updatedAt', 'deletedAt', 'cover'];
       }
       function onlyContentChanged() {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(contentKeys());

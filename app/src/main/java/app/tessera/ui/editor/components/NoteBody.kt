@@ -1,7 +1,14 @@
 package app.tessera.ui.editor.components
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.graphics.Typeface
 import android.view.ContextThemeWrapper
 import android.view.ViewGroup
@@ -55,7 +62,11 @@ import app.tessera.ui.editor.engine.ClassicTypeScale
 import app.tessera.ui.editor.engine.EditorStyle
 import app.tessera.ui.editor.engine.FormatState
 import app.tessera.ui.editor.engine.TesseraEditText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 
 /**
  * Compose host of the native editor ([TesseraEditText], spec §7). It always fills the area it is given and scrolls itself;
@@ -87,6 +98,8 @@ fun NoteBody(
     onTableBarChanged: (TableBarState?) -> Unit = {},
     /** Pixels at the bottom that a floating panel covers: the text runs under it (and shows blurred through it) but scrolls clear of it. */
     bottomInsetPx: Int = 0,
+    topInsetPx: Int = 0,
+    onScrollChanged: (Int) -> Unit = {},
     /** A tap on a link, a bare address or a card, TalkBack's click on a link: the address to open; `null` opens it in the browser (a toast if there is none). */
     onOpenLink: ((String) -> Unit)? = null,
 ) {
@@ -110,6 +123,7 @@ fun NoteBody(
     val currentOnImageCommitted by rememberUpdatedState(onImageCommitted)
     val currentOnTableBarChanged by rememberUpdatedState(onTableBarChanged)
     val currentOnOpenLink by rememberUpdatedState(onOpenLink)
+    val currentOnScrollChanged by rememberUpdatedState(onScrollChanged)
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val shapes = MaterialTheme.shapes
@@ -166,6 +180,7 @@ fun NoteBody(
             hostRef.value = host
             editor.isVerticalScrollBarEnabled = true
             editor.isVerticalFadingEdgeEnabled = false
+            editor.setOnScrollChangeListener { _, _, scrollY, _, _ -> currentOnScrollChanged(scrollY) }
             // The host's explicit padding (the editTextStyle one stays after `background = null`); the screen pads the sides.
             editor.setPadding(0, padTop, 0, padBottom)
             editor.includeFontPadding = false
@@ -233,6 +248,7 @@ fun NoteBody(
             if (editor.linkCardSource !== linkCardSource) editor.linkCardSource = linkCardSource
             editor.setMarkdown(markdown)
             editor.bottomInset = bottomInsetPx
+            editor.topInset = topInsetPx
         },
     )
     imageSelection.value?.let { sel ->
@@ -318,6 +334,36 @@ internal class NoteBodyActions(private val editor: TesseraEditText, private val 
         editor.setSelection(editor.length())
         val imm = editor.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    override suspend fun scrollToTop() = withContext(Dispatchers.Main.immediate) {
+        val from = editor.scrollY
+        if (from == 0) return@withContext
+        suspendCancellableCoroutine { cont ->
+            val animator = ValueAnimator.ofInt(from, 0)
+            val detach = object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) = animator.cancel()
+            }
+            animator.apply {
+                duration = SCROLL_TO_TOP_MS
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { editor.scrollTo(editor.scrollX, it.animatedValue as Int) }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        editor.removeOnAttachStateChangeListener(detach)
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+                })
+            }
+            editor.addOnAttachStateChangeListener(detach)
+            cont.invokeOnCancellation { Handler(Looper.getMainLooper()).post { animator.cancel() } }
+            animator.start()
+        }
+    }
+
+    private companion object {
+        const val SCROLL_TO_TOP_MS = 300L
     }
 
     override fun formatState(): FormatState = editor.formatState()
@@ -406,7 +452,7 @@ internal fun rememberEditorStyle(): EditorStyle {
             checkboxTickColor = colors.onPrimary.toArgb(),
             bulletRadiusPx = 5.dp.toPx(),
             checkboxSizePx = 18.dp.toPx(), // mockup .cb
-            checkboxCornerPx = (if (classic) 2.dp else 4.dp).toPx(), // mockup .cb radius, as EditorCheckboxTheming
+            checkboxCornerPx = (18.dp / 2).toPx(), // mockup .cb radius, as EditorCheckboxTheming
             checkboxStrokePx = 2.dp.toPx(), // mockup .cb border
             listMarkerAreaPx = (18.dp + 10.dp).toPx(), // mockup: .cb 18 + gap 10
             listLevelStepPx = TesseraSpacing.xxl.toPx(), // not in the mockup
@@ -426,6 +472,7 @@ internal fun rememberEditorStyle(): EditorStyle {
             placeholderBorderColor = colors.outlineVariant.toArgb(), // D9
             placeholderTextColor = colors.onSurfaceVariant.toArgb(),
             placeholderCornerPx = corner,
+            imageCornerPx = corner,
             placeholderPaddingPx = TesseraSpacing.lg.toPx(),
             imageLabel = imageLabel,
             tableLabel = tableLabel,

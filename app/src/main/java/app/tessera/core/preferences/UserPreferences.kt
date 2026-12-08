@@ -46,6 +46,10 @@ interface UserPreferences {
 
     val cachedClassicMaterial: Boolean
 
+    val coverGradient: Flow<Boolean> get() = flowOf(true)
+
+    val cachedCoverGradient: Boolean get() = true
+
     /** Whether the app-wide film-grain overlay is painted over every background/surface. */
     val grainEnabled: Flow<Boolean>
 
@@ -102,6 +106,7 @@ interface UserPreferences {
     suspend fun setGradientEnabled(enabled: Boolean)
     suspend fun setBackgroundMotionEnabled(enabled: Boolean)
     suspend fun setSerif(place: SerifPlace, enabled: Boolean) {}
+    suspend fun setCoverGradient(enabled: Boolean) {}
     suspend fun setLanguageTag(tag: String)
     suspend fun setNotesViewMode(mode: NotesViewMode)
 

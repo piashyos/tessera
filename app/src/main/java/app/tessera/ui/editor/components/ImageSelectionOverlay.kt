@@ -1,7 +1,6 @@
 package app.tessera.ui.editor.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Rotate90DegreesCw
 import androidx.compose.material3.Icon
@@ -23,6 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,7 +38,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-private val HandleSize = 22.dp
+private val HandleSize = 12.dp
+private val HandleHitSize = 22.dp
 private val RotateButtonSize = 36.dp
 
 /**
@@ -58,45 +63,18 @@ fun ImageSelectionOverlay(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val handlePx = with(density) { HandleSize.toPx() }
+    val handlePx = with(density) { HandleHitSize.toPx() }
     val rotatePx = with(density) { RotateButtonSize.toPx() }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     // a gesture block lives through recompositions: it must call the callbacks of the latest one (the image, its src and its size change under it)
     val currentOnRotate by rememberUpdatedState(onRotate)
 
-    Box(modifier.fillMaxSize()) {
-        // Outline
-        Box(
-            Modifier
-                .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
-                .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
-                .border(2.dp, primary, RoundedCornerShape(2.dp)),
-        )
-
-        // Corner handles: (x, y, outward-sign for the raw dx). Left corners grow when dragged left.
-        val corners = listOf(
-            Triple(rect.left, rect.top, -1f),
-            Triple(rect.right, rect.top, 1f),
-            Triple(rect.left, rect.bottom, -1f),
-            Triple(rect.right, rect.bottom, 1f),
-        )
-        corners.forEach { (cx, cy, sign) ->
-            ResizeHandle(
-                centerX = cx,
-                centerY = cy,
-                sizePx = handlePx,
-                sign = sign,
-                color = primary,
-                handleDescription = resizeContentDescription,
-                onResizeDelta = onResizeDelta,
-                onResizeCommit = onResizeCommit,
-            )
-        }
-
-        // Rotate button centered above the top edge.
-        val rotX = (rect.left + rect.right) / 2f - rotatePx / 2f
-        val rotY = rect.top - rotatePx - handlePx / 2f
+    val corner = MaterialTheme.shapes.medium.topStart
+    val rotX = (rect.left + rect.right) / 2f - rotatePx / 2f
+    val pinned = rect.top < 0f
+    val rotY = if (pinned) minOf(0f, rect.bottom - rotatePx) else rect.top - rotatePx - handlePx / 2f
+    val rotateButton: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .offset { IntOffset(rotX.roundToInt(), rotY.roundToInt()) }
@@ -117,6 +95,50 @@ fun ImageSelectionOverlay(
                 modifier = Modifier.size(20.dp),
             )
         }
+    }
+    Box(modifier.fillMaxSize()) {
+        // Outline
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clipToBounds()
+                .drawBehind {
+                    val stroke = 2.dp.toPx()
+                    val radius = corner.toPx(Size(rect.width, rect.height), this)
+                    drawRoundRect(
+                        color = primary,
+                        topLeft = Offset(rect.left + stroke / 2f, rect.top + stroke / 2f),
+                        size = Size(rect.width - stroke, rect.height - stroke),
+                        cornerRadius = CornerRadius(radius - stroke / 2f),
+                        style = Stroke(stroke),
+                    )
+                },
+        ) {
+
+            // Corner handles: (x, y, outward-sign for the raw dx). Left corners grow when dragged left.
+            val corners = listOf(
+                Triple(rect.left, rect.top, -1f),
+                Triple(rect.right, rect.top, 1f),
+                Triple(rect.left, rect.bottom, -1f),
+                Triple(rect.right, rect.bottom, 1f),
+            )
+            corners.forEach { (cx, cy, sign) ->
+                ResizeHandle(
+                    centerX = cx,
+                    centerY = cy,
+                    sizePx = handlePx,
+                    sign = sign,
+                    color = primary,
+                    handleDescription = resizeContentDescription,
+                    onResizeDelta = onResizeDelta,
+                    onResizeCommit = onResizeCommit,
+                )
+            }
+            if (pinned) rotateButton()
+        }
+
+        // Rotate button centered above the top edge.
+        if (!pinned) rotateButton()
     }
 }
 
@@ -144,8 +166,6 @@ private fun ResizeHandle(
                 )
             }
             .size(with(density) { sizePx.toDp() })
-            .clip(CircleShape)
-            .background(color)
             .semantics { contentDescription = handleDescription }
             .pointerInput(sign) {
                 detectDragGestures(
@@ -158,5 +178,8 @@ private fun ResizeHandle(
                     currentOnResizeDelta(accum)
                 }
             },
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(HandleSize).clip(CircleShape).background(color))
+    }
 }

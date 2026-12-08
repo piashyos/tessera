@@ -3,10 +3,14 @@ package app.tessera.ui.editor.components
 import android.view.ContextThemeWrapper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.activity.ComponentActivity
+import androidx.core.view.drawToBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
@@ -40,11 +44,12 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi")
 class ImageHandlesTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val source = FakeImageSource()
     private lateinit var editor: TesseraEditText
     private val selection = mutableStateOf<ImageSelection?>(null)
+    private var primary = 0
 
     /** A frame: the editor tells the handles where the image is after a draw, and Compose does not draw a View of a Robolectric host by itself. */
     private fun settle() {
@@ -57,6 +62,7 @@ class ImageHandlesTest {
     private fun open(md: String = "a\n![](tessera-img://x)\nb") {
         rule.setContent {
             TesseraTheme(darkTheme = false, dynamicColor = false) {
+                primary = MaterialTheme.colorScheme.primary.toArgb()
                 Box(Modifier.fillMaxSize()) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
@@ -99,6 +105,48 @@ class ImageHandlesTest {
 
     private fun src() = Regex("tessera-img://[^)]*").find(editor.markdown())!!.value
     private fun ref() = parseImageRef(src())!!
+
+    private fun isPrimary(pixel: Int): Boolean =
+        ((pixel ushr 24) and 0xFF) > 200 &&
+            kotlin.math.abs(((pixel shr 16) and 0xFF) - ((primary shr 16) and 0xFF)) < 24 &&
+            kotlin.math.abs(((pixel shr 8) and 0xFF) - ((primary shr 8) and 0xFF)) < 24 &&
+            kotlin.math.abs((pixel and 0xFF) - (primary and 0xFF)) < 24
+
+    @Test
+    fun theCornerHandlesAreTwelveDpDotsOnA22DpHitArea() {
+        open()
+        val density = rule.density.density
+        val handle = rule.onAllNodesWithContentDescription("Resize image")[1].fetchSemanticsNode().boundsInRoot
+        assertTrue("the hit area is not smaller than before: ${handle.width / density}dp", handle.width >= 22f * density - 1f)
+        val bitmap = rule.activity.window.decorView.drawToBitmap()
+        val cx = handle.center.x.toInt()
+        val cy = handle.center.y.toInt()
+        var steps = 0
+        while (isPrimary(bitmap.getPixel(cx + steps + 1, cy - steps - 1))) steps++
+        val radiusDp = steps * 1.414f / density
+        assertTrue("the dot is 12dp across (radius 6dp), its radius is $radiusDp dp", radiusDp in 4.5f..7.5f)
+    }
+
+    @Test
+    fun theOutlineOfASelectedImageFollowsTheRoundingOfThePicture() {
+        open()
+        val rect = selection.value!!.rect
+        val bitmap = rule.activity.window.decorView.drawToBitmap()
+        val x = (rect.left + 20).toInt()
+        val y = (rect.top + 1).toInt()
+        assertTrue("the outline leaves the straight edge on the corner: ${Integer.toHexString(bitmap.getPixel(x, y))}", !isPrimary(bitmap.getPixel(x, y)))
+        val middle = ((rect.left + rect.right) / 2f).toInt()
+        assertTrue("and runs along the top edge", isPrimary(bitmap.getPixel(middle, (rect.top + 1).toInt())))
+    }
+
+    @Test
+    fun theRotateButtonStaysWhereItWas() {
+        open()
+        val density = rule.density.density
+        val button = rule.onNodeWithContentDescription("Rotate image 90 degrees").fetchSemanticsNode().boundsInRoot
+        val top = selection.value!!.rect.top
+        assertEquals("the bottom of the button is 11dp above the picture", top - 11f * density, button.bottom, 1.5f)
+    }
 
     @Test
     fun rotatingTwiceTurnsTheImageByHalfACircle() {

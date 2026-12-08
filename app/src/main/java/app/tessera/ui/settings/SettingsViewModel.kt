@@ -63,6 +63,7 @@ class SettingsViewModel @Inject constructor(
         val backgroundMotionEnabled: Boolean,
         val classicMaterial: Boolean,
         val serifOff: Set<SerifPlace> = emptySet(),
+        val coverGradient: Boolean = true,
     )
 
     // The 5-arg color prefs + grain, intensity, size, gradient and its motion = 10 flows; nest a 5-way combine
@@ -91,13 +92,15 @@ class SettingsViewModel @Inject constructor(
                 userPreferences.backgroundMotionEnabled,
                 userPreferences.classicMaterial,
                 userPreferences.serifOff,
-            ) { gradient, motion, classic, serifOff ->
+                userPreferences.coverGradient,
+            ) { gradient, motion, classic, serifOff, coverGradient ->
                 { prefs: ThemePrefs ->
                     prefs.copy(
                         gradientEnabled = gradient,
                         backgroundMotionEnabled = motion,
                         classicMaterial = classic,
                         serifOff = serifOff,
+                        coverGradient = coverGradient,
                     )
                 }
             },
@@ -146,6 +149,7 @@ class SettingsViewModel @Inject constructor(
                 backgroundMotionEnabled = theme.backgroundMotionEnabled,
                 classicMaterial = theme.classicMaterial,
                 serifOff = theme.serifOff,
+                coverGradient = theme.coverGradient,
                 languageTag = langTrash.first,
                 trashCount = langTrash.second,
                 syncStatus = sync,
@@ -194,6 +198,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setClassicMaterial(enabled: Boolean) {
         viewModelScope.launch { userPreferences.setClassicMaterial(enabled) }
+    }
+
+    fun setCoverGradient(enabled: Boolean) {
+        viewModelScope.launch { userPreferences.setCoverGradient(enabled) }
     }
 
     fun setSerif(place: SerifPlace, enabled: Boolean) {

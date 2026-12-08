@@ -21,11 +21,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import app.tessera.core.ui.theme.TesseraMotion
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,8 +58,12 @@ fun TagChipsExpandable(
     modifier: Modifier = Modifier,
     /** False for a note the user may only read: the chips without ✕, and no +. */
     editable: Boolean = true,
+    overCover: Boolean = false,
+    coverAnimated: Boolean = true,
 ) {
     val haptics = rememberHaptics()
+    val backdrop = coverBackdropColor(overCover, coverAnimated)
+    val addBackdrop = coverBackdropColor(overCover, coverAnimated, CoverAddBackdropAlpha)
     val classic = LocalClassicMaterial.current
     val springExpand = spring<IntSize>(
         dampingRatio = 0.7f,
@@ -91,6 +99,7 @@ fun TagChipsExpandable(
                 val tagIcon = rememberTagIcon(tag)
                 if (classic) {
                     InputChip(
+                        colors = InputChipDefaults.inputChipColors(containerColor = backdrop),
                         selected = false,
                         onClick = { if (editable) { haptics.tick(); onRemoveTag(tag) } },
                         label = { Text(if (tagIcon != null) tag else "#$tag") },
@@ -117,7 +126,7 @@ fun TagChipsExpandable(
                     shape = CircleShape,
                     color = tagColors.container,
                     contentColor = tagColors.content,
-                    modifier = Modifier.clip(CircleShape),
+                    modifier = Modifier.background(backdrop, CircleShape).clip(CircleShape),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -148,7 +157,10 @@ fun TagChipsExpandable(
             }
 
             if (editable && classic) {
-                IconButton(onClick = { haptics.tick(); onAddTagClick() }) {
+                IconButton(
+                    onClick = { haptics.tick(); onAddTagClick() },
+                    colors = IconButtonDefaults.iconButtonColors(containerColor = addBackdrop),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = stringResource(R.string.editor_add_tag),
@@ -159,7 +171,7 @@ fun TagChipsExpandable(
                     onClick = { haptics.tick(); onAddTagClick() },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.background(addBackdrop, CircleShape).size(26.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -173,4 +185,14 @@ fun TagChipsExpandable(
             }
         }
     }
+}
+
+@Composable
+internal fun coverBackdropColor(overCover: Boolean, animated: Boolean = true, alpha: Float = CoverBackdropAlpha): Color {
+    val surface = MaterialTheme.colorScheme.surface
+    return animateColorAsState(
+        targetValue = surface.copy(alpha = if (overCover) alpha else 0f),
+        animationSpec = if (animated) TesseraMotion.smoothSpring() else snap(),
+        label = "coverBackdrop",
+    ).value
 }

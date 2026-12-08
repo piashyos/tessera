@@ -312,7 +312,13 @@ class ObjectSpan internal constructor(val block: NoteBlock, val style: EditorSty
         val d = st.drawable
         if (d != null && !st.failed) {
             d.setBounds(x.toInt(), top, x.toInt() + box.width, top + box.height)
+            rect.set(x, top.toFloat(), x + box.width, (top + box.height).toFloat())
+            c.save()
+            thumbPath.reset()
+            thumbPath.addRoundRect(rect, style.imageCornerPx, style.imageCornerPx, Path.Direction.CW)
+            c.clipPath(thumbPath)
             d.draw(c)
+            c.restore()
             return
         }
         paint.style = Paint.Style.FILL

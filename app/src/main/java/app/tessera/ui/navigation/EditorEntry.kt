@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.hilt.navigation.compose.hiltViewModel
 import app.tessera.ui.editor.NoteEditorScreen
 import app.tessera.ui.editor.NoteEditorViewModel
+import app.tessera.ui.editor.cover.CoverPickerViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -45,6 +46,7 @@ internal fun EditorEntry(
     backEnabled: Boolean = true,
 ) {
     val viewModel: NoteEditorViewModel = hiltViewModel()
+    val coverPicker: CoverPickerViewModel = hiltViewModel()
     val state by viewModel.state.collectAsState()
     val view = LocalView.current
     val currentOnClose by rememberUpdatedState(onClose)
@@ -129,6 +131,9 @@ internal fun EditorEntry(
         onInviteInputChanged = viewModel::onInviteInputChanged,
         onDismissMembers = viewModel::dismissMembersSheet,
         onClearShareError = viewModel::clearShareError,
+        coverPicker = coverPicker,
+        onSetCover = viewModel::onSetCover,
+        onRemoveCover = viewModel::onRemoveCover,
         imageSource = viewModel.imageSource,
         linkCardSource = viewModel.linkCardSource,
         onInsertImageUri = viewModel::insertImage,

@@ -144,6 +144,7 @@ class InMemorySharedBackend {
                     archived = note.archived,
                     updatedAt = note.updatedAt,
                     deletedAt = note.deletedAt,
+                    cover = note.cover,
                 )
             emitShared()
         }

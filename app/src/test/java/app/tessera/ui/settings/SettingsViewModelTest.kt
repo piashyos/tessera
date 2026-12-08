@@ -316,6 +316,31 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun `the cover gradient follows its preference and the setter writes it`() =
+        runTest(dispatcher.scheduler) {
+            val prefs = FakeUserPreferences()
+            val viewModel = createViewModel(
+                FakeAuthRepository(signInResult = Result.success(UserId("uid-new"))),
+                FakeAccountRepository(owner = null),
+                userPreferences = prefs,
+            )
+
+            viewModel.state.test {
+                awaitItem()
+                advanceUntilIdle()
+                assertTrue(viewModel.state.value.coverGradient)
+
+                viewModel.setCoverGradient(false)
+                advanceUntilIdle()
+                val off = expectMostRecentItem()
+                assertFalse(off.coverGradient)
+                assertFalse(prefs.cachedCoverGradient)
+                assertTrue(off.gradientEnabled)
+                assertFalse(off.classicMaterial)
+            }
+        }
+
+    @Test
     fun `toggling classic material leaves the other appearance prefs untouched`() =
         runTest(dispatcher.scheduler) {
             val viewModel = createViewModel(
@@ -426,6 +451,12 @@ private class FakeUserPreferences : UserPreferences {
     override val backgroundMotionEnabled: Flow<Boolean> get() = backgroundMotionEnabledFlow
     override val cachedBackgroundMotionEnabled: Boolean get() = backgroundMotionEnabledFlow.value
     private val serifOffFlow = MutableStateFlow(emptySet<SerifPlace>())
+    private val coverGradientFlow = MutableStateFlow(true)
+    override val coverGradient: Flow<Boolean> get() = coverGradientFlow
+    override val cachedCoverGradient: Boolean get() = coverGradientFlow.value
+    override suspend fun setCoverGradient(enabled: Boolean) {
+        coverGradientFlow.value = enabled
+    }
     override val serifOff: Flow<Set<SerifPlace>> get() = serifOffFlow
     override val cachedSerifOff: Set<SerifPlace> get() = serifOffFlow.value
     override suspend fun setSerif(place: SerifPlace, enabled: Boolean) {

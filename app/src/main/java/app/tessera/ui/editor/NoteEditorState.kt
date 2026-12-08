@@ -1,5 +1,6 @@
 package app.tessera.ui.editor
 
+import app.tessera.domain.model.NoteCover
 import app.tessera.domain.model.ShareMember
 import app.tessera.domain.model.ShareRole
 import app.tessera.domain.model.canDeleteForAll
@@ -12,6 +13,7 @@ data class NoteEditorState(
     val content: String = "",
     val tags: List<String> = emptyList(),
     val isPinned: Boolean = false,
+    val cover: NoteCover? = null,
     val availableTags: List<String> = emptyList(),
     /** Folder path (root → leaf) of the note, shown as a breadcrumb. Empty = no folder. */
     val folderBreadcrumb: List<String> = emptyList(),

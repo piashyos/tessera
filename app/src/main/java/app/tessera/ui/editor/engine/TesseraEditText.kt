@@ -3,6 +3,7 @@ package app.tessera.ui.editor.engine
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Bundle
@@ -11,6 +12,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
+import android.text.Layout
 import android.text.Spanned
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
@@ -1481,6 +1483,40 @@ class TesseraEditText(context: Context, style: EditorStyle) :
             invalidate()
         }
 
+    var topInset = 0
+        set(value) {
+            if (value == field) return
+            field = value
+            requestLayout()
+            invalidate()
+        }
+
+    override fun getCompoundPaddingTop(): Int = super.getCompoundPaddingTop() + topInset
+
+    private val topStripPath = Path()
+    private val topStripPaint = Paint()
+
+    private fun drawUnderTopInset(canvas: Canvas) {
+        val l = layout ?: return
+        if (topInset == 0 || scrollY == 0 || text.isNullOrEmpty()) return
+        canvas.save()
+        canvas.clipRect(scrollX.toFloat(), scrollY.toFloat(), (scrollX + width).toFloat(), (scrollY + totalPaddingTop).toFloat())
+        canvas.translate(compoundPaddingLeft.toFloat(), totalPaddingTop.toFloat())
+        if (selectionStart != selectionEnd && (isFocused || isPressed)) {
+            topStripPath.rewind()
+            l.getSelectionPath(minOf(selectionStart, selectionEnd), maxOf(selectionStart, selectionEnd), topStripPath)
+            topStripPaint.color = highlightColor
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                l.draw(canvas, emptyList(), emptyList(), topStripPath, topStripPaint, 0)
+            } else {
+                l.draw(canvas, topStripPath, topStripPaint, 0)
+            }
+        } else {
+            l.draw(canvas)
+        }
+        canvas.restore()
+    }
+
     private var drawingUnderInset = false
 
     // Everything TextView reads for scrolling (bringPointIntoView, Touch.scrollTo, line hit-tests, the scroll range) goes through the compound /
@@ -1494,6 +1530,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         } finally {
             drawingUnderInset = false
         }
+        drawUnderTopInset(canvas)
         if (caretOn) caretRect()?.let { canvas.drawRect(it, caretPaint) }
         pushImageSelection()
     }
@@ -1606,7 +1643,59 @@ class TesseraEditText(context: Context, style: EditorStyle) :
 
     private fun userActed() { if (scrollHold == ScrollHold.AfterMode) scrollHold = ScrollHold.None }
 
-    override fun bringPointIntoView(offset: Int): Boolean = scrollHold == ScrollHold.None && super.bringPointIntoView(offset)
+    override fun bringPointIntoView(offset: Int): Boolean {
+        if (scrollHold != ScrollHold.None) return false
+        val l = layout
+        if (topInset == 0 || l == null || text.isNullOrEmpty() || isLayoutRequested) return super.bringPointIntoView(offset)
+        return bringLineIntoViewUnderTopInset(l, offset)
+    }
+
+    private fun lineAtY(y: Float): Int {
+        val l = layout ?: return 0
+        val last = height - totalPaddingBottom - 1f
+        val inText = if (topInset == 0) minOf(last, maxOf(0f, y - totalPaddingTop)) else minOf(last, maxOf(0f, y)) - totalPaddingTop
+        return l.getLineForVertical((inText + scrollY).toInt())
+    }
+
+    fun getLineAtCoordinate(y: Float): Int = lineAtY(y)
+
+    override fun getOffsetForPosition(x: Float, y: Float): Int {
+        val l = layout
+        if (topInset == 0 || l == null) return super.getOffsetForPosition(x, y)
+        val lineX = minOf(width - totalPaddingRight - 1f, maxOf(0f, x - totalPaddingLeft)) + scrollX
+        return l.getOffsetForHorizontal(lineAtY(y), lineX)
+    }
+
+    private val caretRequestRect = Rect()
+
+    private fun bringLineIntoViewUnderTopInset(l: Layout, offset: Int): Boolean {
+        val line = l.getLineForOffset(offset.coerceIn(0, l.text.length))
+        val top = l.getLineTop(line)
+        val bottom = l.getLineTop(line + 1)
+        val vspace = height - extendedPaddingTop - extendedPaddingBottom
+        val slack = minOf((bottom - top) / 2, vspace / 4)
+        var vs = scrollY
+        if (top + extendedPaddingTop - vs < 0) vs = top + extendedPaddingTop
+        if (bottom - vs > vspace - slack) vs = bottom - (vspace - slack)
+        if (l.height - vs < vspace) vs = l.height - vspace
+        if (vs < 0) vs = 0
+        var changed = false
+        if (vs != scrollY) {
+            scrollTo(scrollX, vs)
+            changed = true
+        }
+        if (isFocused) {
+            val x = l.getPrimaryHorizontal(offset.coerceIn(0, l.text.length)).toInt()
+            caretRequestRect.set(
+                x - 2 + compoundPaddingLeft,
+                top + if (line == 0) 0 else extendedPaddingTop,
+                x + 2 + compoundPaddingLeft,
+                bottom + extendedPaddingTop + if (line == l.lineCount - 1) extendedPaddingBottom else 0,
+            )
+            if (requestRectangleOnScreen(caretRequestRect)) changed = true
+        }
+        return changed
+    }
 
     private inline fun guard(block: () -> Unit) {
         if (guarded) return block()

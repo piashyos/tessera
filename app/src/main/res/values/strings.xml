@@ -149,6 +149,8 @@
     <string name="settings_classic_material_subtitle">Standard Google Material 3 style</string>
     <string name="settings_gradient_title">Background gradient</string>
     <string name="settings_gradient_subtitle">Soft colors behind the content</string>
+    <string name="settings_cover_gradient_title">Cover gradient</string>
+    <string name="settings_cover_gradient_subtitle">The photo fades into the page and runs under the top bar</string>
     <string name="settings_background_motion_title">Background animation</string>
     <string name="settings_background_motion_subtitle">The background responds to touches</string>
     <string name="settings_serif_section">Serif font</string>
@@ -450,4 +452,27 @@
     <string name="table_align_right">Align right</string>
     <string name="table_selection_close">Done selecting</string>
     <string name="table_cell_selected">Selected</string>
+    <string name="editor_cover_add">Add cover</string>
+    <string name="editor_cover_change">Change cover</string>
+    <string name="editor_cover_remove">Remove cover</string>
+    <string name="editor_cover_description">Note cover</string>
+    <string name="cover_attribution">Photo: %1$s · Unsplash</string>
+    <string name="cover_picker_title">Cover</string>
+    <string name="cover_picker_search_hint">Search Unsplash</string>
+    <string name="cover_picker_clear">Clear</string>
+    <string name="cover_picker_empty">Nothing found</string>
+    <string name="cover_picker_error">Couldn\'t load photos</string>
+    <string name="cover_picker_retry">Retry</string>
+    <string name="cover_picker_rate_limited">Unsplash request limit reached. Try again later</string>
+    <string name="cover_picker_not_configured">Unsplash isn\'t set up</string>
+    <string name="cover_picker_footer">Photos from Unsplash</string>
+    <string name="cover_photo_description">Photo: %1$s</string>
+    <string name="cover_preset_nature">Nature</string>
+    <string name="cover_preset_mountains">Mountains</string>
+    <string name="cover_preset_ocean">Ocean</string>
+    <string name="cover_preset_abstract">Abstract</string>
+    <string name="cover_preset_texture">Textures</string>
+    <string name="cover_preset_minimal">Minimal</string>
+    <string name="cover_preset_city">City</string>
+    <string name="cover_preset_space">Space</string>
 </resources>

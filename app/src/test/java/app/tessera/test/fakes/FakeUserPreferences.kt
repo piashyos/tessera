@@ -22,6 +22,7 @@ class FakeUserPreferences : UserPreferences {
     private val gradientEnabledFlow = MutableStateFlow(true)
     private val backgroundMotionEnabledFlow = MutableStateFlow(true)
     private val serifOffFlow = MutableStateFlow(emptySet<SerifPlace>())
+    private val coverGradientFlow = MutableStateFlow(true)
     private val lang = MutableStateFlow("")
     private val viewMode = MutableStateFlow(NotesViewMode.List)
     private val recent = MutableStateFlow<List<String>>(emptyList())
@@ -48,9 +49,15 @@ class FakeUserPreferences : UserPreferences {
     override val cachedGradientEnabled: Boolean get() = gradientEnabledFlow.value
     override val backgroundMotionEnabled: Flow<Boolean> get() = backgroundMotionEnabledFlow
     override val cachedBackgroundMotionEnabled: Boolean get() = backgroundMotionEnabledFlow.value
+    override val coverGradient: Flow<Boolean> get() = coverGradientFlow
+    override val cachedCoverGradient: Boolean get() = coverGradientFlow.value
     override val languageTag: Flow<String> get() = lang
     override val notesViewMode: Flow<NotesViewMode> get() = viewMode
     override val recentSearches: Flow<List<String>> get() = recent
+
+    override suspend fun setCoverGradient(enabled: Boolean) {
+        coverGradientFlow.value = enabled
+    }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         theme.value = mode

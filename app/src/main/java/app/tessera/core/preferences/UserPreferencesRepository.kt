@@ -28,6 +28,9 @@ private val KEY_AMOLED = booleanPreferencesKey("theme_amoled")
 private val KEY_CLASSIC_MATERIAL = booleanPreferencesKey("classic_material")
 private const val BOOT_PREFS_NAME = "tessera_boot"
 private const val BOOT_KEY_CLASSIC_MATERIAL = "classic_material"
+private const val BOOT_KEY_COVER_GRADIENT = "cover_gradient"
+private val KEY_COVER_GRADIENT = booleanPreferencesKey("cover_gradient")
+private const val DEFAULT_COVER_GRADIENT = true
 private val KEY_GRAIN_ENABLED = booleanPreferencesKey("grain_enabled")
 private val KEY_GRAIN_INTENSITY = floatPreferencesKey("grain_intensity")
 private val KEY_GRAIN_SIZE = intPreferencesKey("grain_size")
@@ -112,6 +115,19 @@ class UserPreferencesRepository @Inject constructor(
         lastClassicMaterial = it
         if (bootPrefs.getBoolean(BOOT_KEY_CLASSIC_MATERIAL, false) != it) {
             bootPrefs.edit().putBoolean(BOOT_KEY_CLASSIC_MATERIAL, it).apply()
+        }
+    }
+
+    @Volatile
+    private var lastCoverGradient: Boolean = bootPrefs.getBoolean(BOOT_KEY_COVER_GRADIENT, DEFAULT_COVER_GRADIENT)
+    override val cachedCoverGradient: Boolean get() = lastCoverGradient
+
+    override val coverGradient: Flow<Boolean> = store.data.map { p ->
+        p[KEY_COVER_GRADIENT] ?: DEFAULT_COVER_GRADIENT
+    }.onEach {
+        lastCoverGradient = it
+        if (bootPrefs.getBoolean(BOOT_KEY_COVER_GRADIENT, DEFAULT_COVER_GRADIENT) != it) {
+            bootPrefs.edit().putBoolean(BOOT_KEY_COVER_GRADIENT, it).apply()
         }
     }
 
@@ -201,6 +217,12 @@ class UserPreferencesRepository @Inject constructor(
         bootPrefs.edit().putBoolean(BOOT_KEY_CLASSIC_MATERIAL, enabled).apply()
         lastClassicMaterial = enabled
         store.edit { it[KEY_CLASSIC_MATERIAL] = enabled }
+    }
+
+    override suspend fun setCoverGradient(enabled: Boolean) {
+        bootPrefs.edit().putBoolean(BOOT_KEY_COVER_GRADIENT, enabled).apply()
+        lastCoverGradient = enabled
+        store.edit { it[KEY_COVER_GRADIENT] = enabled }
     }
 
     override suspend fun setGrainEnabled(enabled: Boolean) {

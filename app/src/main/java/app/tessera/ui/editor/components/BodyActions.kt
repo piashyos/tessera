@@ -94,6 +94,8 @@ interface RichBodyActions {
     /** Take down the editor's own floating menu (Paste / Select all): it is a window above the screen's modal layers. */
     fun dismissTextMenu() {}
 
+    suspend fun scrollToTop() {}
+
     /** What the format bar shows at the caret. */
     fun formatState(): FormatState = FormatState.Empty
 }

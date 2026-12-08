@@ -76,17 +76,7 @@ class FirestoreSharedNotesClient @Inject constructor(
         // Content fields only — membership is mutated through the dedicated operations and must
         // never be overwritten by an editing device's stale local mirror.
         sharedNotes.document(note.id)
-            .update(
-                mapOf(
-                    FIELD_TITLE to note.title,
-                    FIELD_CONTENT to note.content,
-                    FIELD_TAGS to note.tags,
-                    FIELD_IS_PINNED to note.pinned,
-                    FIELD_IS_ARCHIVED to note.archived,
-                    FIELD_UPDATED_AT to note.updatedAt,
-                    FIELD_DELETED_AT to note.deletedAt,
-                ),
-            )
+            .update(contentUpdate(note))
             .await()
     }
 
@@ -123,7 +113,7 @@ class FirestoreSharedNotesClient @Inject constructor(
             .await()
     }
 
-    private companion object {
+    internal companion object {
         const val SHARED_NOTES = "sharedNotes"
         const val FIELD_IMAGES = "images"
         const val USERS = "users"
@@ -141,5 +131,18 @@ class FirestoreSharedNotesClient @Inject constructor(
         const val FIELD_IS_ARCHIVED = "archived"
         const val FIELD_UPDATED_AT = "updatedAt"
         const val FIELD_DELETED_AT = "deletedAt"
+        const val FIELD_COVER = "cover"
+
+        fun contentUpdate(note: RemoteSharedNote): Map<String, Any?> =
+            mapOf(
+                FIELD_TITLE to note.title,
+                FIELD_CONTENT to note.content,
+                FIELD_TAGS to note.tags,
+                FIELD_IS_PINNED to note.pinned,
+                FIELD_IS_ARCHIVED to note.archived,
+                FIELD_UPDATED_AT to note.updatedAt,
+                FIELD_DELETED_AT to note.deletedAt,
+                FIELD_COVER to (note.cover?.toFields() ?: FieldValue.delete()),
+            )
     }
 }

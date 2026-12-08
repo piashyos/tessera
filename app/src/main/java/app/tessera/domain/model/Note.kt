@@ -13,6 +13,7 @@ data class Note(
     val ownerId: UserId?,
     val isArchived: Boolean = false,
     val shareState: ShareState = ShareState.Private,
+    val cover: NoteCover? = null,
 ) {
     fun isBlankDraft(): Boolean = content.isBlank()
 }

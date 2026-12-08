@@ -65,6 +65,7 @@ import app.tessera.ui.settings.components.ThemePickerSheet
 import com.composables.icons.lucide.Blend
 import com.composables.icons.lucide.Grip
 import com.composables.icons.lucide.Heading
+import com.composables.icons.lucide.Image
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.PanelLeft
 import com.composables.icons.lucide.PenLine
@@ -92,6 +93,7 @@ fun AppearanceScreen(
     onSetGrainIntensity: (Float) -> Unit = {},
     onSetGrainSize: (Int) -> Unit = {},
     onSetSerif: (SerifPlace, Boolean) -> Unit = { _, _ -> },
+    onSetCoverGradient: (Boolean) -> Unit = {},
 ) {
     var showThemeSheet by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -246,6 +248,25 @@ fun AppearanceScreen(
                     }
                 }
             }
+            item {
+                SettingsGroup(modifier = Modifier.padding(top = TesseraSpacing.xxl)) {
+                    SettingsRow(
+                        modifier = Modifier.testTag(AppearanceCoverGradientRowTag),
+                        leadingIcon = Lucide.Image,
+                        title = stringResource(R.string.settings_cover_gradient_title),
+                        subtitle = stringResource(R.string.settings_cover_gradient_subtitle),
+                        checked = state.coverGradient,
+                        onCheckedChange = onSetCoverGradient,
+                        trailing = {
+                            Switch(
+                                checked = state.coverGradient,
+                                onCheckedChange = onSetCoverGradient,
+                                modifier = Modifier.labeled(R.string.settings_cover_gradient_title),
+                            )
+                        },
+                    )
+                }
+            }
         }
     }
 
@@ -266,6 +287,8 @@ fun AppearanceScreen(
         )
     }
 }
+
+internal const val AppearanceCoverGradientRowTag = "appearance-cover-gradient-row"
 
 @Composable
 private fun RevealVisibility(visible: Boolean, content: @Composable () -> Unit) {

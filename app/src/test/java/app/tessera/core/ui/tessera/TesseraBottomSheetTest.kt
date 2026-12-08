@@ -1,13 +1,25 @@
 package app.tessera.core.ui.tessera
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import app.tessera.core.ui.theme.TesseraTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,5 +63,71 @@ class TesseraBottomSheetTest {
       }
     }
     rule.onNodeWithText("Archive").assertIsDisplayed()
+  }
+
+  private var hideRequested by mutableStateOf(false)
+  private var dismissCalls = 0
+
+  private fun showSheet(passFlag: Boolean) {
+    rule.setContent {
+      TesseraTheme(darkTheme = false, dynamicColor = false) {
+        val dismiss: () -> Unit = { dismissCalls++ }
+        if (passFlag) {
+          TesseraBottomSheet(onDismissRequest = dismiss, hideRequested = hideRequested) { SheetBody() }
+        } else {
+          TesseraBottomSheet(onDismissRequest = dismiss) { SheetBody() }
+        }
+      }
+    }
+    rule.waitForIdle()
+    rule.mainClock.autoAdvance = false
+  }
+
+  @androidx.compose.runtime.Composable
+  private fun SheetBody() {
+    Text("body", Modifier.testTag("body").height(200.dp))
+  }
+
+  private fun bodyTop() = rule.onNodeWithTag("body").getBoundsInRoot().top.value
+
+  @Test fun a_requested_hide_slides_the_sheet_down_and_dismisses_exactly_once() {
+    showSheet(passFlag = true)
+    val shownTop = bodyTop()
+    assertEquals(0, dismissCalls)
+
+    hideRequested = true
+    rule.waitForIdle()
+    repeat(4) { rule.mainClock.advanceTimeBy(16) }
+    val midTop = bodyTop()
+    rule.mainClock.advanceTimeBy(16)
+
+    assertTrue("the sheet is on its way down: $midTop > $shownTop", midTop > shownTop)
+    assertTrue("and still moving: ${bodyTop()} > $midTop", bodyTop() > midTop)
+    assertEquals("not dismissed while it is still on the screen", 0, dismissCalls)
+
+    rule.mainClock.advanceTimeBy(5_000)
+    assertEquals(1, dismissCalls)
+    rule.mainClock.advanceTimeBy(5_000)
+    assertEquals(1, dismissCalls)
+  }
+
+  @Test fun without_the_flag_the_sheet_stays_and_nothing_is_dismissed() {
+    showSheet(passFlag = false)
+    val shownTop = bodyTop()
+
+    rule.mainClock.advanceTimeBy(5_000)
+
+    assertEquals(shownTop, bodyTop(), 0.01f)
+    assertEquals(0, dismissCalls)
+  }
+
+  @Test fun a_flag_that_stays_false_changes_nothing() {
+    showSheet(passFlag = true)
+    val shownTop = bodyTop()
+
+    rule.mainClock.advanceTimeBy(5_000)
+
+    assertEquals(shownTop, bodyTop(), 0.01f)
+    assertEquals(0, dismissCalls)
   }
 }

@@ -39,6 +39,7 @@ class NoteMapper @Inject constructor() {
             ownerId = entity.ownerId?.let(::UserId),
             isArchived = entity.isArchived,
             shareState = shareState(entity, members),
+            cover = entity.cover(),
         )
 
     fun toEntity(note: Note): NoteEntity =
@@ -60,7 +61,7 @@ class NoteMapper @Inject constructor() {
                     NoteEntity.SHARE_STATE_PRIVATE
                 },
             myRole = (note.shareState as? ShareState.Shared)?.myRole?.name,
-        )
+        ).withCover(note.cover)
 
     fun toRemote(
         entity: NoteEntity,
@@ -78,6 +79,7 @@ class NoteMapper @Inject constructor() {
             deletedAt = entity.deletedAt,
             folderId = folderId,
             archived = entity.isArchived,
+            cover = entity.remoteCover(),
         )
 
     fun toEntity(
@@ -96,7 +98,7 @@ class NoteMapper @Inject constructor() {
             syncedAt = syncedAt,
             ownerId = ownerId,
             isArchived = remote.archived,
-        )
+        ).withCover(remote.cover.trusted())
 
     private fun shareState(
         entity: NoteEntity,

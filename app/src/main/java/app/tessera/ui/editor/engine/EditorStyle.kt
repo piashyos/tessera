@@ -74,6 +74,7 @@ data class EditorStyle(
     val imageFillColor: Int,
     val imageUnavailableLabel: String,
     val imagePlaceholderHeightPx: Float,
+    val imageCornerPx: Float = placeholderCornerPx,
     // links (link spec §4.1) and the link card (§4.5); the defaults keep a style that does not care (tests) valid
     /** Text of a link, `primary`. */
     val linkColor: Int = accentColor,

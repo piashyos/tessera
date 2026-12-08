@@ -112,4 +112,14 @@ internal fun RemoteNote.contentFields(): Map<String, Any?> =
         "deletedAt" to deletedAt,
         "folderId" to folderId,
         "archived" to archived,
+        "cover" to cover?.toFields(),
+    )
+
+internal fun RemoteNoteCover.toFields(): Map<String, Any?> =
+    mapOf(
+        "photoId" to photoId,
+        "imageUrl" to imageUrl,
+        "color" to color,
+        "authorName" to authorName,
+        "authorUrl" to authorUrl,
     )

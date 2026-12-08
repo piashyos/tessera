@@ -31,7 +31,7 @@ import app.tessera.data.local.entity.TagEntity
         NoteImageEntity::class,
         LinkPreviewEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 @TypeConverters(ImageStatusConverter::class)

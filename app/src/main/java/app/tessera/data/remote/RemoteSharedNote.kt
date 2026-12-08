@@ -29,6 +29,7 @@ data class RemoteSharedNote(
     val memberIds: List<String> = emptyList(),
     /** Manifest of Drive-backed images attached to this note, keyed by app-level `imageId`. */
     val images: Map<String, RemoteImageRef> = emptyMap(),
+    val cover: RemoteNoteCover? = null,
 )
 
 /** One entry of [RemoteSharedNote.members]. No-arg defaults for Firestore deserialization. */

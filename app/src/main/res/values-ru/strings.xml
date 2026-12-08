@@ -150,6 +150,8 @@
     <string name="settings_classic_material_subtitle">Стандартный стиль Google Material 3</string>
     <string name="settings_gradient_title">Градиент фона</string>
     <string name="settings_gradient_subtitle">Мягкие цвета за содержимым</string>
+    <string name="settings_cover_gradient_title">Градиент обложки</string>
+    <string name="settings_cover_gradient_subtitle">Фото растворяется в фоне и заходит под шапку</string>
     <string name="settings_background_motion_title">Анимация фона</string>
     <string name="settings_background_motion_subtitle">Фон отзывается на касания</string>
     <string name="settings_serif_section">Шрифт с засечками</string>
@@ -461,4 +463,27 @@
     <string name="table_align_right">По правому краю</string>
     <string name="table_selection_close">Закончить выбор</string>
     <string name="table_cell_selected">Выбрана</string>
+    <string name="editor_cover_add">Добавить обложку</string>
+    <string name="editor_cover_change">Сменить обложку</string>
+    <string name="editor_cover_remove">Убрать обложку</string>
+    <string name="editor_cover_description">Обложка заметки</string>
+    <string name="cover_attribution">Фото: %1$s · Unsplash</string>
+    <string name="cover_picker_title">Обложка</string>
+    <string name="cover_picker_search_hint">Поиск в Unsplash</string>
+    <string name="cover_picker_clear">Очистить</string>
+    <string name="cover_picker_empty">Ничего не нашлось</string>
+    <string name="cover_picker_error">Не удалось загрузить фото</string>
+    <string name="cover_picker_retry">Повторить</string>
+    <string name="cover_picker_rate_limited">Лимит запросов к Unsplash исчерпан. Попробуйте позже</string>
+    <string name="cover_picker_not_configured">Unsplash не настроен</string>
+    <string name="cover_picker_footer">Фото с Unsplash</string>
+    <string name="cover_photo_description">Фото: %1$s</string>
+    <string name="cover_preset_nature">Природа</string>
+    <string name="cover_preset_mountains">Горы</string>
+    <string name="cover_preset_ocean">Океан</string>
+    <string name="cover_preset_abstract">Абстракция</string>
+    <string name="cover_preset_texture">Текстуры</string>
+    <string name="cover_preset_minimal">Минимализм</string>
+    <string name="cover_preset_city">Город</string>
+    <string name="cover_preset_space">Космос</string>
 </resources>

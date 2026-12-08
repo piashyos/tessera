@@ -33,7 +33,7 @@ class SharedNoteMapper @Inject constructor() {
             isArchived = remote.archived,
             shareState = NoteEntity.SHARE_STATE_SHARED,
             myRole = myRole(remote, myUid).name,
-        )
+        ).withCover(remote.cover.trusted())
 
     /** Flattens the remote `members` map into local mirror rows for [RemoteSharedNote.id]. */
     fun toMemberEntities(remote: RemoteSharedNote): List<SharedMemberEntity> =
@@ -66,6 +66,7 @@ class SharedNoteMapper @Inject constructor() {
             createdAt = entity.createdAt,
             updatedAt = entity.updatedAt,
             deletedAt = entity.deletedAt,
+            cover = entity.remoteCover(),
         )
 
     /** Projects a locally-mirrored member row into the domain model. */

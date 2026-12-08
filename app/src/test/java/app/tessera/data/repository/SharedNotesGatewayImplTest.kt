@@ -10,6 +10,7 @@ import app.tessera.data.mapper.NoteMapper
 import app.tessera.data.mapper.SharedNoteMapper
 import app.tessera.data.remote.DirectoryUser
 import app.tessera.data.remote.RemoteNote
+import app.tessera.data.remote.RemoteNoteCover
 import app.tessera.data.remote.RemoteShareMember
 import app.tessera.data.remote.RemoteSharedNote
 import app.tessera.data.remote.RemoteSharedNotesDataSource
@@ -174,12 +175,52 @@ class SharedNotesGatewayImplTest {
             assertTrue(remote.unshared)
         }
 
-    private suspend fun seedShared(myRole: ShareRole, owner: String = "owner") {
+    @Test
+    fun `shareNote carries the cover into the shared document`() =
+        runTest {
+            database.noteDao().upsert(privateEntity(owner = "me").withTestCover())
+
+            gateway.shareNote(noteId)
+
+            assertEquals(testRemoteCover, remote.sharedDocument?.cover)
+        }
+
+    @Test
+    fun `shareNote of a note without cover sends no cover`() =
+        runTest {
+            database.noteDao().upsert(privateEntity(owner = "me"))
+
+            gateway.shareNote(noteId)
+
+            assertNull(remote.sharedDocument?.cover)
+        }
+
+    @Test
+    fun `unshareNote carries the cover back into the private document`() =
+        runTest {
+            seedShared(myRole = ShareRole.OWNER, owner = "me", cover = true)
+
+            gateway.unshareNote(noteId)
+
+            assertEquals(testRemoteCover, remote.unsharedDocument?.cover)
+        }
+
+    @Test
+    fun `unshareNote of a note without cover sends no cover`() =
+        runTest {
+            seedShared(myRole = ShareRole.OWNER, owner = "me")
+
+            gateway.unshareNote(noteId)
+
+            assertNull(remote.unsharedDocument?.cover)
+        }
+
+    private suspend fun seedShared(myRole: ShareRole, owner: String = "owner", cover: Boolean = false) {
         database.noteDao().upsert(
             privateEntity(owner = owner).copy(
                 shareState = NoteEntity.SHARE_STATE_SHARED,
                 myRole = myRole.name,
-            ),
+            ).let { if (cover) it.withTestCover() else it },
         )
         database.sharedMemberDao().upsertAll(
             listOf(
@@ -187,6 +228,18 @@ class SharedNotesGatewayImplTest {
             ),
         )
     }
+
+    private val testRemoteCover =
+        RemoteNoteCover("p1", "https://images.unsplash.com/p1", "#112233", "Ann", "https://unsplash.com/@ann")
+
+    private fun NoteEntity.withTestCover() =
+        copy(
+            coverPhotoId = "p1",
+            coverImageUrl = "https://images.unsplash.com/p1",
+            coverColor = "#112233",
+            coverAuthorName = "Ann",
+            coverAuthorUrl = "https://unsplash.com/@ann",
+        )
 
     private fun privateEntity(owner: String) =
         NoteEntity(
@@ -226,6 +279,7 @@ private class FakeRemoteShared : RemoteSharedNotesDataSource {
     var addedUid: String? = null
     var leftUid: String? = null
     var unshared = false
+    var unsharedDocument: RemoteNote? = null
 
     override suspend fun shareNote(ownerUid: String, note: RemoteSharedNote) {
         sharedDocument = note
@@ -233,6 +287,7 @@ private class FakeRemoteShared : RemoteSharedNotesDataSource {
 
     override suspend fun unshareNote(ownerUid: String, privateNote: RemoteNote) {
         unshared = true
+        unsharedDocument = privateNote
     }
 
     override suspend fun addMember(noteId: String, uid: String, member: RemoteShareMember) {

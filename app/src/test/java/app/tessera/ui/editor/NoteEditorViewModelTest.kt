@@ -4,12 +4,14 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.delay
+import app.tessera.domain.model.CoverPhoto
 import app.tessera.domain.model.Folder
 import app.tessera.domain.model.FolderId
 import app.tessera.domain.model.FolderSaveResult
 import app.tessera.domain.model.FolderTreeNode
 import app.tessera.domain.model.InviteResult
 import app.tessera.domain.model.Note
+import app.tessera.domain.model.NoteCover
 import app.tessera.domain.model.NoteId
 import app.tessera.domain.model.ShareMember
 import app.tessera.domain.model.ShareRole
@@ -17,7 +19,9 @@ import app.tessera.domain.model.ShareState
 import app.tessera.domain.model.Tag
 import app.tessera.domain.model.UserId
 import app.tessera.domain.model.UserProfile
+import app.tessera.domain.model.toNoteCover
 import app.tessera.domain.repository.AuthRepository
+import app.tessera.domain.repository.CoverPhotoRepository
 import app.tessera.domain.repository.FolderRepository
 import app.tessera.domain.repository.NoteImagesRepository
 import app.tessera.domain.repository.NotesRepository
@@ -40,6 +44,7 @@ import app.tessera.data.images.NoteImageDecoder
 import app.tessera.data.local.dao.NoteImageDao
 import app.tessera.data.local.entity.ImageStatus
 import app.tessera.data.local.entity.NoteImageEntity
+import app.tessera.test.fakes.FakeCoverPhotoRepository
 import app.tessera.ui.editor.components.NoteObjectImageSourceFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -423,6 +428,202 @@ class NoteEditorViewModelTest {
 
         assertEquals(listOf("work"), vm.state.value.tags)
         assertFalse(vm.state.value.isPinned)
+        assertTrue(repo.updateCalls.isEmpty())
+    }
+
+    @Test
+    fun `the note's cover is loaded into the state`() = runTest(dispatcher.scheduler) {
+        val cover = samplePhoto().toNoteCover()
+        val vm = FakeEditorRepository(notes = listOf(sampleNote("c", cover = cover))).createViewModel("c")
+        runCurrent()
+
+        assertEquals(cover, vm.state.value.cover)
+    }
+
+    @Test
+    fun `a cover set and then text typed are both stored`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc")))
+        val vm = repo.createViewModel("c")
+        runCurrent()
+
+        vm.onSetCover(samplePhoto())
+        vm.onContentChange("abcd")
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(1, repo.updateCalls.size)
+        assertEquals("abcd", repo.updateCalls.single().content)
+        assertEquals(samplePhoto().toNoteCover(), repo.updateCalls.single().cover)
+    }
+
+    @Test
+    fun `text typed and then a cover set are both stored`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc")))
+        val vm = repo.createViewModel("c")
+        runCurrent()
+
+        vm.onContentChange("abcd")
+        vm.onSetCover(samplePhoto())
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(1, repo.updateCalls.size)
+        assertEquals("abcd", repo.updateCalls.single().content)
+        assertEquals(samplePhoto().toNoteCover(), repo.updateCalls.single().cover)
+    }
+
+    @Test
+    fun `a changed cover alone is written`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc")))
+        val vm = repo.createViewModel("c")
+        runCurrent()
+
+        vm.onSetCover(samplePhoto())
+        assertEquals(samplePhoto().toNoteCover(), vm.state.value.cover)
+        advanceTimeBy(499)
+        assertTrue(repo.updateCalls.isEmpty())
+        advanceTimeBy(1)
+        runCurrent()
+
+        assertEquals(1, repo.updateCalls.size)
+        assertEquals("abc", repo.updateCalls.single().content)
+        assertEquals(samplePhoto().toNoteCover(), repo.updateCalls.single().cover)
+    }
+
+    @Test
+    fun `the same cover set again writes nothing`() = runTest(dispatcher.scheduler) {
+        val cover = samplePhoto().toNoteCover()
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc", cover = cover)))
+        val vm = repo.createViewModel("c")
+        runCurrent()
+
+        vm.onSetCover(samplePhoto())
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertTrue(repo.updateCalls.isEmpty())
+    }
+
+    @Test
+    fun `removing the cover stores a note without one`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc", cover = samplePhoto().toNoteCover())))
+        val vm = repo.createViewModel("c")
+        runCurrent()
+
+        vm.onRemoveCover()
+        assertEquals(null, vm.state.value.cover)
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(1, repo.updateCalls.size)
+        assertEquals(null, repo.updateCalls.single().cover)
+    }
+
+    @Test
+    fun `setting a cover reports the download, and it outlives the screen`() = runTest(dispatcher.scheduler) {
+        val covers = FakeCoverPhotoRepository()
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc")))
+        val created = repo.createViewModel("c", coverPhotoRepository = covers)
+        val store = androidx.lifecycle.ViewModelStore()
+        val vm = androidx.lifecycle.ViewModelProvider(store, object : androidx.lifecycle.ViewModelProvider.Factory {
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T = modelClass.cast(created)!!
+        })[NoteEditorViewModel::class.java]
+        runCurrent()
+
+        vm.onSetCover(samplePhoto())
+        store.clear()
+        runCurrent()
+
+        assertEquals(listOf(samplePhoto()), covers.downloads)
+    }
+
+    @Test
+    fun `removing the cover reports no download`() = runTest(dispatcher.scheduler) {
+        val covers = FakeCoverPhotoRepository()
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc", cover = samplePhoto().toNoteCover())))
+        val vm = repo.createViewModel("c", coverPhotoRepository = covers)
+        runCurrent()
+
+        vm.onRemoveCover()
+        runCurrent()
+
+        assertTrue(covers.downloads.isEmpty())
+    }
+
+    @Test
+    fun `a cover from the sync reaches an idle editor`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc")))
+        val vm = repo.createViewModel("c")
+        runCurrent()
+
+        val theirs = samplePhoto("theirs").toNoteCover()
+        repo.pushRemote(sampleNote("c", content = "abc", cover = theirs).copy(updatedAt = 5L))
+        runCurrent()
+
+        assertEquals(theirs, vm.state.value.cover)
+    }
+
+    @Test
+    fun `a cover removed by the sync reaches an idle editor`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc", cover = samplePhoto().toNoteCover())))
+        val vm = repo.createViewModel("c")
+        runCurrent()
+
+        repo.pushRemote(sampleNote("c", content = "abc").copy(updatedAt = 5L))
+        runCurrent()
+
+        assertEquals(null, vm.state.value.cover)
+    }
+
+    @Test
+    fun `a local unsaved cover is not overwritten by a snapshot from the sync`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc")))
+        val vm = repo.createViewModel("c")
+        runCurrent()
+
+        vm.onSetCover(samplePhoto("mine"))
+        repo.pushRemote(sampleNote("c", content = "abc", cover = samplePhoto("theirs").toNoteCover()).copy(updatedAt = 5L))
+        runCurrent()
+
+        assertEquals(samplePhoto("mine").toNoteCover(), vm.state.value.cover)
+    }
+
+    @Test
+    fun `a viewer cannot set or remove the cover`() = runTest(dispatcher.scheduler) {
+        val cover = samplePhoto("old").toNoteCover()
+        val note = sharedNote("v", ShareRole.VIEWER, owner = "alice").copy(cover = cover)
+        val repo = FakeEditorRepository(notes = listOf(note))
+        repo.membersFlow.value = listOf(member("alice", ShareRole.OWNER), member("me", ShareRole.VIEWER))
+        val covers = FakeCoverPhotoRepository()
+        val vm = repo.createViewModel("v", currentUser = "me", coverPhotoRepository = covers)
+        runCurrent()
+
+        vm.onSetCover(samplePhoto("new"))
+        assertEquals(cover, vm.state.value.cover)
+        vm.onRemoveCover()
+        assertEquals(cover, vm.state.value.cover)
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertTrue(repo.updateCalls.isEmpty())
+        assertTrue(covers.downloads.isEmpty())
+    }
+
+    @Test
+    fun `a blank note with a cover is still deleted on the way out`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sampleNote("c", content = "abc")))
+        val vm = repo.createViewModel("c", currentUser = "me")
+        runCurrent()
+
+        vm.onContentChange("")
+        vm.onSetCover(samplePhoto())
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertTrue(repo.updateCalls.isEmpty(), "a blank text is not written on the way")
+        vm.flushAndLeave()
+        runCurrent()
+
+        assertEquals(listOf(NoteId("c")), repo.permanentDeleteEverywhereCalls)
         assertTrue(repo.updateCalls.isEmpty())
     }
 
@@ -1201,6 +1402,7 @@ internal class FakeEditorRepository(
         noteId: String,
         currentUser: String? = null,
         imageDao: NoteImageDao = RecordingImageDao(),
+        coverPhotoRepository: CoverPhotoRepository = FakeCoverPhotoRepository(),
     ): NoteEditorViewModel {
         val savedState = SavedStateHandle(mapOf("noteId" to noteId))
         val auth = FakeAuthRepository(currentUser?.let(::UserId))
@@ -1238,6 +1440,7 @@ internal class FakeEditorRepository(
             },
             authRepository = auth,
             folderRepository = FakeFolderRepository(),
+            coverPhotoRepository = coverPhotoRepository,
             savedStateHandle = savedState,
         )
     }
@@ -1304,6 +1507,7 @@ internal fun sampleNote(
     tags: List<String> = emptyList(),
     owner: String? = null,
     shareState: ShareState = ShareState.Private,
+    cover: NoteCover? = null,
 ): Note =
     Note(
         id = NoteId(id),
@@ -1317,6 +1521,18 @@ internal fun sampleNote(
         syncedAt = null,
         ownerId = owner?.let(::UserId),
         shareState = shareState,
+        cover = cover,
+    )
+
+internal fun samplePhoto(id: String = "p1", author: String = "Ann"): CoverPhoto =
+    CoverPhoto(
+        id = id,
+        thumbUrl = "https://images.unsplash.com/$id-small",
+        imageUrl = "https://images.unsplash.com/$id",
+        color = "#336699",
+        authorName = author,
+        authorUrl = "https://unsplash.com/@$author",
+        downloadLocation = "https://api.unsplash.com/photos/$id/download",
     )
 
 /** A shared note whose `shareState` carries the current user's role, mirroring what `getNote` returns. */

@@ -18,6 +18,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.getValue
@@ -59,6 +61,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +74,38 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.tessera.R
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.togetherWith
+import app.tessera.ui.editor.components.CoverVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntOffset
+import app.tessera.core.ui.theme.TesseraSpacing
+import app.tessera.ui.editor.components.CoverAttribution
+import app.tessera.ui.editor.components.CoverAttributionGap
+import app.tessera.ui.editor.components.CoverAttributionZoneExtra
+import app.tessera.ui.editor.components.CoverHeight
+import app.tessera.ui.editor.components.CoverMinTextInset
+import app.tessera.ui.editor.components.CoverScrimExtra
+import app.tessera.ui.editor.components.CoverBlockHeight
+import app.tessera.ui.editor.components.CoverTextGap
+import app.tessera.ui.editor.components.NoteCoverBlock
+import app.tessera.ui.editor.components.NoteCoverLayer
+import app.tessera.ui.editor.components.coverTextInsetPx
+import kotlin.math.roundToInt
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.rememberHaptics
 import app.tessera.core.ui.tessera.MembersSheet
@@ -82,6 +117,7 @@ import app.tessera.core.ui.theme.TesseraElevation
 import app.tessera.core.ui.theme.tesseraGlassShadow
 import app.tessera.core.ui.theme.TesseraMotion
 import app.tessera.core.ui.theme.TesseraTheme
+import app.tessera.domain.model.CoverPhoto
 import app.tessera.ui.editor.components.EditorFormatBar
 import app.tessera.ui.editor.components.LinkPopup
 import app.tessera.ui.editor.components.MarkdownFormatMenu
@@ -95,6 +131,8 @@ import app.tessera.ui.editor.components.TableActionsBar
 import app.tessera.ui.editor.components.TableBarState
 import app.tessera.ui.editor.components.TagChipsExpandable
 import app.tessera.ui.editor.components.TagPickerPopup
+import app.tessera.ui.editor.cover.CoverPickerSheet
+import app.tessera.ui.editor.cover.CoverPickerViewModel
 import app.tessera.ui.notes.noteDateLabel
 import com.composables.icons.lucide.ChevronLeft
 import com.composables.icons.lucide.Lucide
@@ -108,6 +146,8 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.HideImage
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PushPin
@@ -137,6 +177,10 @@ fun NoteEditorScreen(
     onInviteInputChanged: () -> Unit = {},
     onDismissMembers: () -> Unit = {},
     onClearShareError: () -> Unit = {},
+    coverPicker: CoverPickerViewModel? = null,
+    onSetCover: (CoverPhoto) -> Unit = {},
+    onRemoveCover: () -> Unit = {},
+    coverImageModel: (app.tessera.domain.model.NoteCover) -> Any = { it.imageUrl },
     imageSource: ObjectImageSource? = null,
     linkCardSource: app.tessera.ui.editor.engine.LinkCardSource? = null,
     onInsertImageUri: (Uri) -> Unit = {},
@@ -147,6 +191,7 @@ fun NoteEditorScreen(
 ) {
     val haptics = rememberHaptics()
     val classic = LocalClassicMaterial.current
+    val coverGradient = LocalCoverGradient.current
     val sideMargin = if (!classic) 20.dp else if (LocalConfiguration.current.screenWidthDp >= 600) 24.dp else 16.dp
     val deleteTextColor = if (classic) Color.Unspecified else MaterialTheme.colorScheme.error
     val deleteIconTint = if (classic) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
@@ -225,6 +270,9 @@ fun NoteEditorScreen(
     var linkPopupVisible by remember { mutableStateOf(false) }
     var linkPopupUrl by remember { mutableStateOf<String?>(null) } // the address of the link the caret was in when the dialog opened
     var overflowVisible by remember { mutableStateOf(false) }
+    var coverPickerVisible by remember { mutableStateOf(false) }
+    var menuHadCover by remember { mutableStateOf(false) }
+    var coverPickerHiding by remember { mutableStateOf(false) }
     var formatMenuExpanded by remember { mutableStateOf(false) } // the ⋯ sheet; the bar's ⋯ button toggles it
     var leaveConfirmVisible by remember { mutableStateOf(false) }
     var deleteForAllConfirmVisible by remember { mutableStateOf(false) }
@@ -269,15 +317,114 @@ fun NoteEditorScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().testTag(UiTestTags.EditorRoot)) {
+    var shownCover by remember { mutableStateOf(state.cover) }
+    var ownCoverChange by remember { mutableStateOf(false) }
+    var scrollY by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(state.cover) {
+        if (ownCoverChange && scrollY > 0) actions?.scrollToTop()
+        shownCover = state.cover
+        ownCoverChange = false
+    }
+    val coverVisibility = remember { CoverVisibility(state.cover) }
+    LaunchedEffect(shownCover) {
+        val current = shownCover
+        if (current == null) coverVisibility.onRemoved() else coverVisibility.onCover(current)
+    }
+    val coverActive = shownCover != null
+    var rootY by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var editorY by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    val coverProgress = remember { Animatable(0f) }
+    var coverLive by remember { mutableStateOf(false) }
+    val editorMeasured = editorY >= 0
+    LaunchedEffect(coverActive, state.isLoading, editorMeasured) {
+        if (state.isLoading || !editorMeasured || shownCover != state.cover) return@LaunchedEffect
+        val goal = if (shownCover != null) 1f else 0f
+        if (!coverLive) {
+            coverProgress.snapTo(goal)
+            withFrameNanos { }
+            coverLive = true
+        } else {
+            coverProgress.animateTo(goal, TesseraMotion.smoothSpring())
+        }
+    }
+    val coverHeightPx = with(density) { CoverHeight.roundToPx() }
+    val coverBlockHeightPx = with(density) { CoverBlockHeight.roundToPx() }
+    val editorTopInRoot = editorY - rootY
+    val textPadTopPx = with(density) { TesseraSpacing.sm.roundToPx() }
+    val coverTextInsetTarget = coverTextInsetPx(
+        coverBottomPx = if (coverGradient) coverHeightPx else editorTopInRoot + coverBlockHeightPx,
+        editorTopPx = editorTopInRoot,
+        gapPx = with(density) { CoverTextGap.roundToPx() },
+        padTopPx = textPadTopPx,
+        minPx = with(density) { CoverMinTextInset.roundToPx() },
+    )
+    val headerFade = {
+        val live = coverProgress.value * coverTextInsetTarget + textPadTopPx
+        if (!coverActive || !coverGradient || live <= 0f) 0f else (scrollY / live).coerceIn(0f, 1f)
+    }
+    val coverInsetPx = (coverProgress.value * coverTextInsetTarget).roundToInt()
+    val topBarHeight = if (classic) 64.dp else 56.dp
+    val scrimHeight = with(density) { WindowInsets.statusBars.getTop(density).toDp() } + topBarHeight + CoverScrimExtra
+    val ownCover = { ownCoverChange = true }
+    val surfaceForBar = MaterialTheme.colorScheme.surface
+    val hideBody = state.cover != null && !coverLive
+    val coverPainted = coverGradient && (coverActive || coverProgress.value > 0f)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(UiTestTags.EditorRoot)
+            .onGloballyPositioned { rootY = it.positionInRoot().y.roundToInt() },
+    ) {
         // The blur source is the whole screen (top bar included); the glass bar and the sheet's backdrop are its siblings.
-        Box(Modifier.fillMaxSize().then(if (classic) Modifier else Modifier.hazeSource(hazeState))) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(
+                    if (!classic) {
+                        Modifier.hazeSource(hazeState)
+                    } else if (coverPainted) {
+                        Modifier.background(MaterialTheme.colorScheme.background)
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            if (coverGradient) {
+                AnimatedVisibility(
+                    visible = coverActive,
+                    enter = if (coverLive) fadeIn(TesseraMotion.smoothSpring()) else EnterTransition.None,
+                    exit = fadeOut(TesseraMotion.smoothSpring()),
+                ) {
+                    NoteCoverLayer(
+                        visibility = coverVisibility,
+                        imageModel = coverImageModel,
+                        scrollY = { scrollY },
+                        scrimHeight = scrimHeight,
+                        editorTop = { editorY - rootY },
+                        headerFade = headerFade,
+                    )
+                }
+            }
             Scaffold(
                 // Transparent so the app-wide background + film grain shows through the editor.
-                containerColor = if (classic) MaterialTheme.colorScheme.background else Color.Transparent,
+                containerColor = if (classic && !coverPainted) MaterialTheme.colorScheme.background else Color.Transparent,
                 topBar = {
                     TesseraTopBar(
-                        modifier = Modifier.testTag(UiTestTags.EditorTopBar),
+                        modifier = Modifier
+                            .testTag(UiTestTags.EditorTopBar)
+                            .then(
+                                if (classic && coverGradient) {
+                                    Modifier.drawBehind { drawRect(surfaceForBar, alpha = headerFade()) }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        classicContainerColor = when {
+                            !classic || !coverPainted -> Color.Unspecified
+                            !coverLive -> Color.Transparent
+                            else -> MaterialTheme.colorScheme.surface.copy(alpha = 1f - coverProgress.value)
+                        },
                         centerTitle = !classic,
                         title = {
                             EditorMeta(
@@ -349,7 +496,7 @@ fun NoteEditorScreen(
                                 if (hasOverflow) {
                                     Box {
                                     TesseraTopBarIconButton(
-                                        onClick = { haptics.tick(); overflowVisible = true },
+                                        onClick = { haptics.tick(); menuHadCover = state.cover != null; overflowVisible = true },
                                         contentDescription = stringResource(R.string.editor_more),
                                         modifier = Modifier.testTag(UiTestTags.EditorOverflow),
                                     ) {
@@ -364,6 +511,32 @@ fun NoteEditorScreen(
                                         expanded = overflowVisible,
                                         onDismissRequest = { overflowVisible = false },
                                     ) {
+                                        if (state.canEditContent) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        stringResource(
+                                                            if (menuHadCover) R.string.editor_cover_change else R.string.editor_cover_add,
+                                                        ),
+                                                    )
+                                                },
+                                                leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                                onClick = {
+                                                    overflowVisible = false
+                                                    coverPicker?.reset()
+                                                    coverPickerHiding = false
+                                                    coverPickerVisible = true
+                                                },
+                                            )
+                                            if (menuHadCover) {
+                                                DropdownMenuItem(
+                                                    text = { Text(stringResource(R.string.editor_cover_remove)) },
+                                                    leadingIcon = { Icon(Icons.Rounded.HideImage, contentDescription = null) },
+                                                    onClick = { overflowVisible = false; ownCover(); onRemoveCover() },
+                                                )
+                                            }
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        }
                                         if (state.canMakeShared) {
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.editor_make_shared)) },
@@ -471,6 +644,8 @@ fun NoteEditorScreen(
                         expanded = true,
                         tags = state.tags,
                         editable = state.canEditContent, // tags are content, like the pin
+                        overCover = coverGradient && coverActive,
+                        coverAnimated = coverLive,
                         onRemoveTag = onRemoveTag,
                         onAddTagClick = { actions?.dismissTextMenu(); tagPickerVisible = true },
                         modifier = Modifier
@@ -483,31 +658,62 @@ fun NoteEditorScreen(
                         EditorDateLine(
                             relativeDate = noteDateLabel(state.updatedAt),
                             modifier = Modifier.padding(horizontal = sideMargin),
+                            overCover = coverGradient && coverActive,
+                            coverAnimated = coverLive,
                         )
                     }
 
                     // One editor for reading and editing: it fills the area and scrolls itself; tables and images are
                     // placeholders in it. Nothing is drawn before the note is loaded.
-                    if (state.isLoading) {
-                        Box(Modifier.weight(1f).fillMaxWidth())
-                    } else {
-                        NoteBody(
-                            markdown = state.content,
-                            onMarkdownChange = { markdown -> if (markdown != currentContent) currentOnContentChange(markdown) },
-                            onActionsReady = { actions = wrapActions(it) },
-                            onFormatStateChanged = { formatState = it },
-                            editable = !state.isReadOnly,
-                            onStopFlushed = onFlush,
-                            imageSource = imageSource,
-                            linkCardSource = linkCardSource,
-                            onImageCommitted = onImageCommitted,
-                            onTableBarChanged = { nativeTableBar = it },
-                            bottomInsetPx = barInsetPx,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .padding(horizontal = sideMargin),
-                        )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .onGloballyPositioned { editorY = it.positionInRoot().y.roundToInt() },
+                    ) {
+                        if (!coverGradient) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = coverActive,
+                                enter = if (coverLive) fadeIn(TesseraMotion.smoothSpring()) else EnterTransition.None,
+                                exit = fadeOut(TesseraMotion.smoothSpring()),
+                            ) {
+                                NoteCoverBlock(
+                                    visibility = coverVisibility,
+                                    imageModel = coverImageModel,
+                                    scrollY = { scrollY },
+                                )
+                            }
+                        }
+                        if (!state.isLoading) {
+                            NoteBody(
+                                markdown = state.content,
+                                onMarkdownChange = { markdown -> if (markdown != currentContent) currentOnContentChange(markdown) },
+                                onActionsReady = { actions = wrapActions(it) },
+                                onFormatStateChanged = { formatState = it },
+                                editable = !state.isReadOnly,
+                                onStopFlushed = onFlush,
+                                imageSource = imageSource,
+                                linkCardSource = linkCardSource,
+                                onImageCommitted = onImageCommitted,
+                                onTableBarChanged = { nativeTableBar = it },
+                                bottomInsetPx = barInsetPx,
+                                topInsetPx = coverInsetPx,
+                                onScrollChanged = { scrollY = it },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = sideMargin)
+                                    .graphicsLayer { alpha = if (hideBody) 0f else 1f },
+                            )
+                        }
+                        Box(Modifier.matchParentSize().clipToBounds()) {
+                            CoverAttributionHost(
+                                visible = coverActive,
+                                live = coverLive,
+                                cover = coverVisibility.visible,
+                                sideMargin = sideMargin,
+                                coverBottom = { (if (coverGradient) coverHeightPx - (editorY - rootY) else coverBlockHeightPx) - scrollY },
+                            )
+                        }
                     }
                 }
             }
@@ -656,6 +862,26 @@ fun NoteEditorScreen(
             onDismiss = { linkPopupVisible = false; actions?.endLink() },
             hazeState = hazeState,
         )
+
+        if (coverPickerVisible && coverPicker != null) {
+            val pickerState by coverPicker.state.collectAsState()
+            CoverPickerSheet(
+                state = pickerState,
+                onQueryChange = coverPicker::onQueryChange,
+                onSearch = coverPicker::onSearch,
+                onPresetClick = coverPicker::onPresetClick,
+                onRetry = coverPicker::onRetry,
+                onPhotoClick = { photo ->
+                    if (!coverPickerHiding) {
+                        if (photo.id != state.cover?.photoId) ownCover()
+                        onSetCover(photo)
+                        coverPickerHiding = true
+                    }
+                },
+                onDismissRequest = { coverPickerVisible = false; coverPickerHiding = false },
+                hideRequested = coverPickerHiding,
+            )
+        }
 
         // Members management sheet (shared notes).
         if (state.membersSheetVisible && state.myRole != null) {
@@ -834,5 +1060,42 @@ private fun NoteEditorScreenLightPreview() {
             onBack = {},
             onDelete = {},
         )
+    }
+}
+
+@Composable
+private fun BoxScope.CoverAttributionHost(
+    visible: Boolean,
+    live: Boolean,
+    cover: app.tessera.domain.model.NoteCover?,
+    sideMargin: androidx.compose.ui.unit.Dp,
+    coverBottom: () -> Int,
+) {
+    var zoneHeightPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { CoverAttributionGap.roundToPx() }
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (live) fadeIn(TesseraMotion.smoothSpring()) else EnterTransition.None,
+        exit = fadeOut(TesseraMotion.smoothSpring()),
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(horizontal = sideMargin - CoverAttributionZoneExtra)
+            .offset { IntOffset(0, coverBottom() - gapPx - zoneHeightPx) },
+    ) {
+        AnimatedContent(
+            targetState = cover,
+            contentKey = { it?.photoId },
+            transitionSpec = {
+                val swap = if (initialState == null || targetState == null) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    fadeIn(TesseraMotion.smoothSpring()) togetherWith fadeOut(TesseraMotion.smoothSpring())
+                }
+                swap.using(SizeTransform(clip = false) { _, _ -> snap() })
+            },
+            label = "coverAttribution",
+        ) { named ->
+            if (named != null) CoverAttribution(named, Modifier.onSizeChanged { zoneHeightPx = it.height })
+        }
     }
 }

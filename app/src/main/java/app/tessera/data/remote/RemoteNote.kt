@@ -20,4 +20,13 @@ data class RemoteNote(
     val archived: Boolean = false,
     /** Manifest of Drive-backed images attached to this note, keyed by app-level `imageId`. */
     val images: Map<String, RemoteImageRef> = emptyMap(),
+    val cover: RemoteNoteCover? = null,
+)
+
+data class RemoteNoteCover(
+    val photoId: String = "",
+    val imageUrl: String = "",
+    val color: String? = null,
+    val authorName: String = "",
+    val authorUrl: String = "",
 )

@@ -32,6 +32,7 @@ class UserPreferencesRepositoryTest {
         repo.setBackgroundMotionEnabled(true)
         repo.setGrainSize(1)
         repo.setClassicMaterial(false)
+        repo.setCoverGradient(true)
         SerifPlace.entries.forEach { repo.setSerif(it, true) }
     }
 
@@ -46,6 +47,22 @@ class UserPreferencesRepositoryTest {
         repo.setSerif(SerifPlace.EDITOR, true)
         assertEquals(setOf(SerifPlace.DRAWER), repo.serifOff.first())
         assertEquals(setOf(SerifPlace.DRAWER), repo.cachedSerifOff)
+    }
+
+    @Test
+    fun `the cover gradient is on by default, persists when switched off and is known synchronously to a new repository`() = runBlocking {
+        assertEquals(true, repo.coverGradient.first())
+        assertEquals(true, repo.cachedCoverGradient)
+
+        repo.setCoverGradient(false)
+        assertEquals(false, repo.coverGradient.first())
+        assertEquals(false, repo.cachedCoverGradient)
+
+        val reopened = UserPreferencesRepository(ApplicationProvider.getApplicationContext())
+        assertEquals(false, reopened.cachedCoverGradient)
+
+        repo.setCoverGradient(true)
+        assertEquals(true, UserPreferencesRepository(ApplicationProvider.getApplicationContext()).cachedCoverGradient)
     }
 
     @Test

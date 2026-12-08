@@ -1,8 +1,15 @@
 package app.tessera.ui.editor.components
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.runtime.getValue
+import app.tessera.core.ui.theme.TesseraMotion
+import app.tessera.core.ui.theme.TesseraSpacing
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,13 +84,20 @@ fun EditorMeta(
 }
 
 @Composable
-fun EditorDateLine(relativeDate: String, modifier: Modifier = Modifier) {
+fun EditorDateLine(relativeDate: String, modifier: Modifier = Modifier, overCover: Boolean = false, coverAnimated: Boolean = true) {
+  val backdrop = coverBackdropColor(overCover, coverAnimated)
+  val spec = if (coverAnimated) TesseraMotion.smoothSpring<androidx.compose.ui.unit.Dp>() else snap()
+  val padH by animateDpAsState(if (overCover) TesseraSpacing.sm else 0.dp, spec, label = "dateBackdropH")
+  val padV by animateDpAsState(if (overCover) 2.dp else 0.dp, spec, label = "dateBackdropV")
   Text(
     text = relativeDate,
     style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = 1,
-    modifier = modifier.testTag(UiTestTags.EditorDate),
+    modifier = modifier
+      .testTag(UiTestTags.EditorDate)
+      .background(backdrop, CircleShape)
+      .padding(horizontal = padH, vertical = padV),
   )
 }
 

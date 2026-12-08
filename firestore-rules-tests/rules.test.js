@@ -197,6 +197,46 @@ describe('sharedNotes content updates', () => {
   });
 });
 
+describe('sharedNotes cover', () => {
+  const cover = {
+    photoId: 'p1',
+    imageUrl: 'https://images.unsplash.com/photo-1?ixid=abc',
+    color: '#112233',
+    authorName: 'Ann',
+    authorUrl: 'https://unsplash.com/@ann',
+  };
+
+  test('editor can set the cover', async () => {
+    await seedNote();
+    await assertSucceeds(updateDoc(noteRef(EDITOR), { cover, updatedAt: 2 }));
+  });
+
+  test('editor can remove the cover', async () => {
+    await seedNote();
+    await assertSucceeds(updateDoc(noteRef(EDITOR), { cover, updatedAt: 2 }));
+    await assertSucceeds(updateDoc(noteRef(EDITOR), { cover: deleteField(), updatedAt: 3 }));
+  });
+
+  test('viewer cannot set the cover', async () => {
+    await seedNote();
+    await assertFails(updateDoc(noteRef(VIEWER), { cover, updatedAt: 2 }));
+  });
+
+  test('editor edits text of a note without cover and does not touch it', async () => {
+    await seedNote();
+    const snap = await assertSucceeds(getDoc(noteRef(EDITOR)));
+    assert.equal(snap.data().cover, undefined);
+    await assertSucceeds(updateDoc(noteRef(EDITOR), { content: 'edited', updatedAt: 2 }));
+  });
+
+  test('deleting an absent cover leaves the document valid for an editor', async () => {
+    await seedNote();
+    await assertSucceeds(
+      updateDoc(noteRef(EDITOR), { content: 'edited', cover: deleteField(), updatedAt: 2 }),
+    );
+  });
+});
+
 describe('sharedNotes membership updates', () => {
   test('owner can add a member', async () => {
     await seedNote();

@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.tessera.domain.model.Folder
+import app.tessera.domain.model.CoverPhoto
 import app.tessera.domain.model.FolderId
 import app.tessera.domain.model.InviteResult
 import app.tessera.domain.model.Note
@@ -12,8 +13,10 @@ import app.tessera.domain.model.NoteId
 import app.tessera.domain.model.ShareRole
 import app.tessera.domain.model.Tag
 import app.tessera.domain.model.UserId
+import app.tessera.domain.model.toNoteCover
 import app.tessera.domain.model.isShared
 import app.tessera.domain.repository.AuthRepository
+import app.tessera.domain.repository.CoverPhotoRepository
 import app.tessera.domain.repository.FolderRepository
 import app.tessera.domain.usecase.ChangeMemberRoleUseCase
 import app.tessera.domain.usecase.DeleteNoteUseCase
@@ -74,6 +77,7 @@ class NoteEditorViewModel @Inject constructor(
     private val driveAuthManager: app.tessera.data.drive.DriveAuthManager,
     private val authRepository: AuthRepository,
     private val folderRepository: FolderRepository,
+    private val coverPhotoRepository: CoverPhotoRepository,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -148,6 +152,7 @@ class NoteEditorViewModel @Inject constructor(
                         content = note.content,
                         tags = note.tags.map { it.name },
                         isPinned = note.isPinned,
+                        cover = note.cover,
                         updatedAt = note.updatedAt,
                         isOwner = me != null && (note.ownerId == null || note.ownerId == me),
                         isLoading = false,
@@ -252,6 +257,19 @@ class NoteEditorViewModel @Inject constructor(
     fun onTogglePin() {
         if (!_state.value.canEditContent) return
         _state.update { it.copy(isPinned = !it.isPinned) }
+        scheduleAutosave()
+    }
+
+    fun onSetCover(photo: CoverPhoto) {
+        if (!_state.value.canEditContent) return
+        _state.update { it.copy(cover = photo.toNoteCover()) }
+        scheduleAutosave()
+        lastSaveScope.launch { coverPhotoRepository.trackDownload(photo) }
+    }
+
+    fun onRemoveCover() {
+        if (!_state.value.canEditContent) return
+        _state.update { it.copy(cover = null) }
         scheduleAutosave()
     }
 
@@ -446,6 +464,7 @@ class NoteEditorViewModel @Inject constructor(
         val baselineTags = baseline.tags.map { it.name }
         val hasLocalEdits = current.content != baseline.content ||
             current.isPinned != baseline.isPinned ||
+            current.cover != baseline.cover ||
             current.tags != baselineTags
         if (hasLocalEdits) return
 
@@ -462,6 +481,7 @@ class NoteEditorViewModel @Inject constructor(
         val remoteTags = remote.tags.map { it.name }
         if (remote.content != current.content ||
             remote.isPinned != current.isPinned ||
+            remote.cover != current.cover ||
             remoteTags != current.tags ||
             remote.updatedAt != current.updatedAt
         ) {
@@ -470,6 +490,7 @@ class NoteEditorViewModel @Inject constructor(
                     content = remote.content,
                     tags = remoteTags,
                     isPinned = remote.isPinned,
+                    cover = remote.cover,
                     updatedAt = remote.updatedAt,
                 )
             }
@@ -532,7 +553,8 @@ class NoteEditorViewModel @Inject constructor(
         val pinUnchanged = current.isPinned == baseline.isPinned
         val baselineTags = baseline.tags.map { it.name }
         val tagsUnchanged = current.tags == baselineTags
-        if (contentUnchanged && pinUnchanged && tagsUnchanged) return@withLock
+        val coverUnchanged = current.cover == baseline.cover
+        if (contentUnchanged && pinUnchanged && tagsUnchanged && coverUnchanged) return@withLock
 
         // Blank on the way (autosave, ON_STOP): the user may be about to type again (select all, Delete, new text). Writing
         // or deleting now would lose the note under them; the baseline stays, and the next non-blank save goes over it.
@@ -561,6 +583,7 @@ class NoteEditorViewModel @Inject constructor(
             content = current.content,
             tags = current.tags.map { Tag(it) },
             isPinned = current.isPinned,
+            cover = current.cover,
         )
         val saved = updateNoteUseCase(updated)
         // What was written is the baseline of the next write (a delete that came meanwhile keeps its null).
