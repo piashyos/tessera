@@ -31,6 +31,9 @@ private const val BOOT_KEY_CLASSIC_MATERIAL = "classic_material"
 private const val BOOT_KEY_COVER_GRADIENT = "cover_gradient"
 private val KEY_COVER_GRADIENT = booleanPreferencesKey("cover_gradient")
 private const val DEFAULT_COVER_GRADIENT = true
+private const val BOOT_KEY_COVER_ATTRIBUTION_HIDDEN = "cover_attribution_hidden"
+private val KEY_COVER_ATTRIBUTION_HIDDEN = booleanPreferencesKey("cover_attribution_hidden")
+private const val DEFAULT_COVER_ATTRIBUTION_HIDDEN = false
 private val KEY_GRAIN_ENABLED = booleanPreferencesKey("grain_enabled")
 private val KEY_GRAIN_INTENSITY = floatPreferencesKey("grain_intensity")
 private val KEY_GRAIN_SIZE = intPreferencesKey("grain_size")
@@ -132,6 +135,20 @@ class UserPreferencesRepository @Inject constructor(
     }
 
     @Volatile
+    private var lastCoverAttributionHidden: Boolean =
+        bootPrefs.getBoolean(BOOT_KEY_COVER_ATTRIBUTION_HIDDEN, DEFAULT_COVER_ATTRIBUTION_HIDDEN)
+    override val cachedCoverAttributionHidden: Boolean get() = lastCoverAttributionHidden
+
+    override val coverAttributionHidden: Flow<Boolean> = store.data.map { p ->
+        p[KEY_COVER_ATTRIBUTION_HIDDEN] ?: DEFAULT_COVER_ATTRIBUTION_HIDDEN
+    }.onEach {
+        lastCoverAttributionHidden = it
+        if (bootPrefs.getBoolean(BOOT_KEY_COVER_ATTRIBUTION_HIDDEN, DEFAULT_COVER_ATTRIBUTION_HIDDEN) != it) {
+            bootPrefs.edit().putBoolean(BOOT_KEY_COVER_ATTRIBUTION_HIDDEN, it).apply()
+        }
+    }
+
+    @Volatile
     private var lastGrainEnabled: Boolean = DEFAULT_GRAIN_ENABLED
     override val cachedGrainEnabled: Boolean get() = lastGrainEnabled
 
@@ -223,6 +240,12 @@ class UserPreferencesRepository @Inject constructor(
         bootPrefs.edit().putBoolean(BOOT_KEY_COVER_GRADIENT, enabled).apply()
         lastCoverGradient = enabled
         store.edit { it[KEY_COVER_GRADIENT] = enabled }
+    }
+
+    override suspend fun setCoverAttributionHidden(hidden: Boolean) {
+        bootPrefs.edit().putBoolean(BOOT_KEY_COVER_ATTRIBUTION_HIDDEN, hidden).apply()
+        lastCoverAttributionHidden = hidden
+        store.edit { it[KEY_COVER_ATTRIBUTION_HIDDEN] = hidden }
     }
 
     override suspend fun setGrainEnabled(enabled: Boolean) {

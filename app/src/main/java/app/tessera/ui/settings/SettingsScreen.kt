@@ -39,6 +39,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -49,6 +50,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -67,6 +70,7 @@ import app.tessera.core.ui.theme.serifAt
 import app.tessera.sync.SyncIndicator
 import app.tessera.ui.settings.components.AccountSwitchDialog
 import app.tessera.ui.settings.components.EmptyTrashDialog
+import app.tessera.ui.settings.components.HiddenSettingsSheet
 import app.tessera.ui.settings.components.LanguagePickerSheet
 import app.tessera.ui.settings.components.SettingsChevron
 import app.tessera.ui.settings.components.SettingsGroup
@@ -88,6 +92,8 @@ import com.composables.icons.lucide.User
 import com.composables.icons.lucide.WandSparkles
 
 private const val FallbackAppVersion = "0.1.0"
+private const val HiddenMenuTaps = 10
+internal const val SettingsVersionRowTag = "settings-version-row"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,12 +109,15 @@ fun SettingsScreen(
     onOpenAppearance: () -> Unit = {},
     onOpenLicenses: () -> Unit = {},
     onSelectLanguage: (String) -> Unit = {},
+    onSetCoverAttributionHidden: (Boolean) -> Unit = {},
     onRetrySync: () -> Unit = {},
     onExport: (OutputStream) -> Unit = {},
     onEmptyTrash: () -> Unit = {},
     onMessageShown: () -> Unit = {},
 ) {
     var showLanguageSheet by remember { mutableStateOf(false) }
+    var showHiddenSheet by remember { mutableStateOf(false) }
+    var versionTaps by remember { mutableIntStateOf(0) }
     var showEmptyTrashDialog by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val classic = LocalClassicMaterial.current
@@ -232,9 +241,26 @@ fun SettingsScreen(
             }
 
             item {
-                AboutSection(onOpenLicenses = onOpenLicenses)
+                AboutSection(
+                    onOpenLicenses = onOpenLicenses,
+                    onVersionTap = {
+                        versionTaps++
+                        if (versionTaps >= HiddenMenuTaps) {
+                            versionTaps = 0
+                            showHiddenSheet = true
+                        }
+                    },
+                )
             }
         }
+    }
+
+    if (showHiddenSheet) {
+        HiddenSettingsSheet(
+            coverAttributionHidden = state.coverAttributionHidden,
+            onSetCoverAttributionHidden = onSetCoverAttributionHidden,
+            onDismiss = { showHiddenSheet = false },
+        )
     }
 
     if (showLanguageSheet) {
@@ -423,8 +449,9 @@ private fun RowSpinner() {
 }
 
 @Composable
-private fun AboutSection(onOpenLicenses: () -> Unit) {
+private fun AboutSection(onOpenLicenses: () -> Unit, onVersionTap: () -> Unit) {
     val context = LocalContext.current
+    val currentVersionTap by rememberUpdatedState(onVersionTap)
     val appVersion = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -433,6 +460,9 @@ private fun AboutSection(onOpenLicenses: () -> Unit) {
     SettingsGroup(label = stringResource(R.string.settings_section_about)) {
         SettingsRow(
             leadingIcon = Lucide.Info,
+            modifier = Modifier
+                .testTag(SettingsVersionRowTag)
+                .pointerInput(Unit) { detectTapGestures { currentVersionTap() } },
             title = stringResource(R.string.settings_about),
             subtitle = stringResource(R.string.settings_version, appVersion),
         )

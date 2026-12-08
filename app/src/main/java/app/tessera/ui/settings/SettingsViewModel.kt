@@ -64,6 +64,7 @@ class SettingsViewModel @Inject constructor(
         val classicMaterial: Boolean,
         val serifOff: Set<SerifPlace> = emptySet(),
         val coverGradient: Boolean = true,
+        val coverAttributionHidden: Boolean = false,
     )
 
     // The 5-arg color prefs + grain, intensity, size, gradient and its motion = 10 flows; nest a 5-way combine
@@ -92,15 +93,16 @@ class SettingsViewModel @Inject constructor(
                 userPreferences.backgroundMotionEnabled,
                 userPreferences.classicMaterial,
                 userPreferences.serifOff,
-                userPreferences.coverGradient,
-            ) { gradient, motion, classic, serifOff, coverGradient ->
+                combine(userPreferences.coverGradient, userPreferences.coverAttributionHidden) { gradient, hidden -> gradient to hidden },
+            ) { gradient, motion, classic, serifOff, cover ->
                 { prefs: ThemePrefs ->
                     prefs.copy(
                         gradientEnabled = gradient,
                         backgroundMotionEnabled = motion,
                         classicMaterial = classic,
                         serifOff = serifOff,
-                        coverGradient = coverGradient,
+                        coverGradient = cover.first,
+                        coverAttributionHidden = cover.second,
                     )
                 }
             },
@@ -150,6 +152,7 @@ class SettingsViewModel @Inject constructor(
                 classicMaterial = theme.classicMaterial,
                 serifOff = theme.serifOff,
                 coverGradient = theme.coverGradient,
+                coverAttributionHidden = theme.coverAttributionHidden,
                 languageTag = langTrash.first,
                 trashCount = langTrash.second,
                 syncStatus = sync,
@@ -202,6 +205,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setCoverGradient(enabled: Boolean) {
         viewModelScope.launch { userPreferences.setCoverGradient(enabled) }
+    }
+
+    fun setCoverAttributionHidden(hidden: Boolean) {
+        viewModelScope.launch { userPreferences.setCoverAttributionHidden(hidden) }
     }
 
     fun setSerif(place: SerifPlace, enabled: Boolean) {

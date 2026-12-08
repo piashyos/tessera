@@ -151,6 +151,9 @@
     <string name="settings_gradient_subtitle">Soft colors behind the content</string>
     <string name="settings_cover_gradient_title">Cover gradient</string>
     <string name="settings_cover_gradient_subtitle">The photo fades into the page and runs under the top bar</string>
+    <string name="settings_hidden_title">Hidden settings</string>
+    <string name="settings_hidden_cover_attribution_title">Hide Unsplash credit</string>
+    <string name="settings_hidden_cover_attribution_subtitle">Photo credit on the note cover</string>
     <string name="settings_background_motion_title">Background animation</string>
     <string name="settings_background_motion_subtitle">The background responds to touches</string>
     <string name="settings_serif_section">Serif font</string>

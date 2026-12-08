@@ -1073,8 +1073,9 @@ private fun BoxScope.CoverAttributionHost(
 ) {
     var zoneHeightPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { CoverAttributionGap.roundToPx() }
+    val hidden = LocalCoverAttributionHidden.current
     AnimatedVisibility(
-        visible = visible,
+        visible = visible && !hidden,
         enter = if (live) fadeIn(TesseraMotion.smoothSpring()) else EnterTransition.None,
         exit = fadeOut(TesseraMotion.smoothSpring()),
         modifier = Modifier

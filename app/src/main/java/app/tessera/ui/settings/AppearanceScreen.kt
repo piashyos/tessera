@@ -328,7 +328,7 @@ private fun SerifRow(
 
 /** Names a row's Switch for TalkBack (the Switch is its own node, apart from the row's text). */
 @Composable
-private fun Modifier.labeled(@StringRes title: Int): Modifier {
+internal fun Modifier.labeled(@StringRes title: Int): Modifier {
     val label = stringResource(title)
     return semantics { contentDescription = label }
 }
