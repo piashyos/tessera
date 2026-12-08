@@ -247,7 +247,43 @@ Chunk 2, Chunk 3, Chunk 4 и Chunk 5, `qa` — Chunk 6.
 
 - [x] feature: подпись «Photo by <автор> on Unsplash» / «Фото: <автор> на Unsplash». Две ссылки по частям строки: имя ведёт на `withUnsplashUtm(cover.authorUrl)`, при пустом `authorUrl` имя без ссылки; «Unsplash» всегда ведёт на `UnsplashHomeUrl`. Вид плашки после R27 не меняется: одна строка, многоточие только у имени. У каждой ссылки своя зона нажатия. Тесты на оба тапа, golden обложки. — Принято 2026-12-08 ~21:05 (`report-feature-10`). Плашка — `Row` из частей шаблона (`attributionParts` режет сырой шаблон по `%1$s`/`%2$s`), одна зона 48dp с попаданием по x в диапазон имени или бренда, у каждой части свой узел TalkBack `Role.Button` с подписью. Новые строки `cover_attribution_brand` (непереводимая), `cover_attribution_author_action`, `cover_attribution_unsplash_action`. `NoteEditorCoverLayerTest` +7 (41), 13 падали до правки. Оркестратор: `compileDebugKotlin` + `verifyRoborazziDebug --tests 'app.tessera.ui.editor.*'` — `>> gw тесты: всего 1254, упало 12, ошибок 0, пропущено 0; классов 108`, все 12 — `NoteCoverScreenshotTest` (меняется только текст подписи, compare просмотрены); golden записаны — 12, упало 0.
 - [x] qa: instrumented-тест с fake Unsplash — после тапа по фото уходит GET на `links.download_location` (Trigger downloads). — Принято 2026-12-08 ~21:45 (`report-qa-4`). `NoteCoverTriggerDownloadTest`: настоящий `CoverPhotoRepositoryImpl` за делегатом `FakeCovers.delegate`, ответы — перехватчик OkHttp без сети (cleartext на 127.0.0.1 запрещён политикой приложения). Лог: ровно один `GET /photos/qa-r33/download?ixid=qa-ixid-r33` с `Authorization: Client-ID test-key` и `Accept-Version: v1` через 50–58 мс после тапа; под временной мутацией (без `trackDownload`) тест падает, прод возвращён (`NoteEditorViewModel.kt` чистый). `NoteCoverAttributionTest` (R32, 4 варианта скина и темы): имя → профиль с UTM, «Unsplash» → главная с UTM, тапы на 6dp выше — свои ссылки, при пустом `authorUrl` имя без ссылки. На `emulator-5580`: R33 1/0, R32 4/0, `NoteCoverAppTest` 7/0, `NoteCoverShotsTest` 10/0, `NoteCoverViewerTest` 2/0. `CoverQa`, `NoteCoverAppTest`, `NoteCoverShotsTest`, `NoteCoverViewerTest` адаптированы под подпись из частей без ослабления. Оркестратор: `compileDebugAndroidTestKotlin` зелёный, тест и снимки `.claude/local/note-cover-ref/qa/c8/` просмотрены. Устарели строки 55–57 `docs/superpowers/qa/note-cover-design-diff.md` (поля и зона подписи) — открытый пункт.
-- [ ] Release на телефон — по команде пользователя; затем сообщение в чат «Unsplash Production Approval Setup».
+- [x] Release на телефон — по команде пользователя («Коммит + релиз на телефон», 2026-12-08). Коммиты `229490f`, `7fd5c4b`, `e3d2fa3` (0.15.2 (30)), сборка установлена на Honor LDY-AN00. Сообщение отправлено в чат «Unsplash Production Approval Setup», чат ответил «больше ничего не нужно».
+
+### Chunk 9 — ручки рамки (R34) и скрытое меню (R35)
+
+Роль `feature`, продолжение цепочки note-cover (`1365fabc` → копия). Зона расширена: `core/preferences/**`, оба `FakeUserPreferences` (`test/fakes`, `SettingsViewModelTest`), `MainActivity.kt` (провайдер, как у R29). Решил оркестратор 2026-12-08.
+
+Почему в note-cover, а не в menus-icons после Chunk 2. Так релиз 0.16.0 с правками не ждёт недоделанной замены иконок. У этого есть цена:
+- menus-icons не закоммичен. Он заберёт коммиты note-cover только после коммита своей работы, по команде пользователя.
+- Ожидаемые конфликты:
+  - `SettingsScreen.kt` (иконка `Lucide.Info` у строки версии);
+  - `ImageSelectionOverlay.kt` (иконка поворота);
+  - этот план.
+- Golden выделения картинки и настроек расходятся на обеих ветках. После слияния их перезаписывает оркестратор с фильтром, PNG не мержить.
+
+- [x] R34: точки на середине дуги скругления, не обрезаются у краёв колонки. Защита R31б сохранена. Тест по пикселям, а не по bounds: картинка во всю ширину колонки, пиксели точки за краем колонки цвета `primary`. Ещё один тест — при нестандартном радиусе формы центр точки по формуле R34. Golden выделения картинки.
+  Принято 2026-12-08 ~23:20 (`report-feature-11`, копия `8ef06605`).
+  - Как сделано. Центры точек сдвинуты внутрь на `R − (R − s/2)/√2`; R — из той же формы, что у обводки. `clipToBounds()` заменён на `clip(OpenSidesClip(handlePx))`: окно по вертикали, по бокам запас на зону касания. Клип режет и hit-test, поэтому R31б держится. Предки оверлея (`NoteBody` в `Box` редактора) не клипуют, оркестратор проверил.
+  - Тесты. `ImageHandlesTest` +3 (пиксели `primary` за обоими краями колонки; центр при радиусах 20dp и 5dp), все падали на старом коде. Ожидания двух тестов поправлены под новую геометрию без ослабления.
+  - Golden. Кадров с выделенной картинкой среди golden нет, корзина пуста.
+  - Устройство. На `emulator-5580` не проверено: system_server уходил в ANR под нагрузкой. Проверить на телефоне после сборки.
+- [ ] R35: 10 тапов по версии открывают шторку «Скрытые настройки», 9 тапов — нет. Строка без ripple, роли и действия TalkBack, в обоих скинах. Переключатель «Скрыть подпись Unsplash», по умолчанию выключен, локальный, значение есть на первом кадре. Включён → подписи на обложке нет в обоих режимах. Тесты:
+  - `SettingsScreen`: 9 и 10 тапов, тогл;
+  - VM;
+  - репозиторий: дефолт и запись;
+  - `NoteEditorCoverLayerTest`: подписи нет в обоих режимах и на первом кадре.
+
+  Скриншот-тест шторки, light и dark. Строки en и ru — 3 ключа.
+  Принято 2026-12-08 ~23:20.
+  - Как сделано. `coverAttributionHidden` повторяет `coverGradient`: DataStore, boot-кэш, `LocalCoverAttributionHidden`. Гейт стоит в `CoverAttributionHost`: `visible && !hidden`. Тапы по версии идут через `pointerInput` в `modifier`. Шторка — `HiddenSettingsSheet.kt`, иконка `Lucide.EyeOff`; при слиянии с menus-icons её нужно перевести на `TesseraIcons`.
+  - Вне зоны принята строка проводки в `NotesNavGraph.kt`. `labeled` в `AppearanceScreen.kt` стал `internal`.
+  - Тесты. `SettingsHiddenMenuTest` (8) и `NoteEditorCoverLayerTest` +4, проверены временными поломками кода; ещё тесты VM и репозитория. Сброс счётчика тестом не покрыт.
+- [x] Оркестратор: дифф, compile, verify классов среза, golden с фильтром, проверка на устройстве.
+  - Прогон: `verifyRoborazziDebug` по `ImageHandlesTest`, `NoteEditorImageSelectionTest`, `NoteEditorCoverLayerTest`, `SettingsHiddenMenuTest`, `HiddenSettingsSheetScreenshotTest`, `SettingsViewModelTest`, `UserPreferencesRepositoryTest`, `SettingsScreenshotTest`, `AppearanceScreenScreenshotTest`, `NoteCoverScreenshotTest`, `NoteBodyImageScreenshotTest` — `>> gw тесты: всего 139, упало 12, ошибок 0, пропущено 0; классов 12`. Это 2 новых golden шторки и 10 старого долга настроек, долг не перезаписан.
+  - Golden. `recordRoborazziDebug --tests 'app.tessera.ui.settings.HiddenSettingsSheetScreenshotTest'` — 2, упало 0; оба снимка просмотрены.
+  - Устройство, `emulator-5580`, debug-сборка. 9 тапов по версии — шторки нет; 10 — «Hidden settings». Тогл включён → обложка из Unsplash (Robert Lukeman) без подписи, узлов подписи в дереве нет.
+  - После проверки: `show_ime_with_hard_keyboard` возвращён в 0, приложение удалено, эмулятор погашен.
+- [ ] Телефон: release 0.16.0 (31) — только по команде пользователя. Там проверить R34 (точки на картинке во всю колонку) и R35.
 
 ### Финал (оркестратор)
 
