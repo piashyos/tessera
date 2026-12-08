@@ -3,6 +3,9 @@ package app.tessera.ui.editor.components
 import android.view.ContextThemeWrapper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.ComponentActivity
@@ -59,28 +62,37 @@ class ImageHandlesTest {
         }
     }
 
-    private fun open(md: String = "a\n![](tessera-img://x)\nb") {
+    private fun open(
+        md: String = "a\n![](tessera-img://x)\nb",
+        radius: androidx.compose.ui.unit.Dp? = null,
+        padding: androidx.compose.ui.unit.Dp = 0.dp,
+        image: Pair<Int, Int> = 300 to 100,
+        flush: Boolean = false,
+    ) {
         rule.setContent {
             TesseraTheme(darkTheme = false, dynamicColor = false) {
-                primary = MaterialTheme.colorScheme.primary.toArgb()
-                Box(Modifier.fillMaxSize()) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            TesseraEditText(ContextThemeWrapper(ctx, R.style.Theme_Tessera), EngineTestStyle.create()).also { e ->
-                                editor = e
-                                e.imageSource = source
-                                e.onImageSelectionChanged = { selection.value = it }
-                                e.setMarkdown(md)
-                            }
-                        },
-                    )
-                    selection.value?.let { ImageHandles(it, editor) }
+                MaterialTheme(shapes = if (radius == null) MaterialTheme.shapes else MaterialTheme.shapes.copy(medium = RoundedCornerShape(radius))) {
+                    primary = MaterialTheme.colorScheme.primary.toArgb()
+                    Box(Modifier.fillMaxSize().padding(horizontal = padding)) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                TesseraEditText(ContextThemeWrapper(ctx, R.style.Theme_Tessera), EngineTestStyle.create()).also { e ->
+                                    editor = e
+                                    if (flush) e.setPadding(0, e.paddingTop, 0, e.paddingBottom)
+                                    e.imageSource = source
+                                    e.onImageSelectionChanged = { selection.value = it }
+                                    e.setMarkdown(md)
+                                }
+                            },
+                        )
+                        selection.value?.let { ImageHandles(it, editor) }
+                    }
                 }
             }
         }
         rule.waitForIdle()
-        rule.runOnUiThread { source.deliver(source.requests.single(), ImageResult.Loaded(FakeImageSource.drawable(300, 100))) }
+        rule.runOnUiThread { source.deliver(source.requests.single(), ImageResult.Loaded(FakeImageSource.drawable(image.first, image.second))) }
         settle()
         rule.runOnUiThread {
             val ps = editor.text!!.indexOf('￼')
@@ -127,9 +139,61 @@ class ImageHandlesTest {
         assertTrue("the dot is 12dp across (radius 6dp), its radius is $radiusDp dp", radiusDp in 4.5f..7.5f)
     }
 
+    private fun handleInsetPx(radiusDp: Float): Float {
+        val density = rule.density.density
+        val radius = radiusDp * density
+        val stroke = 2f * density
+        return radius - (radius - stroke / 2f) / kotlin.math.sqrt(2f)
+    }
+
+    private fun handleCentersInOverlay(paddingDp: Float): List<Offset> {
+        val pad = paddingDp * rule.density.density
+        return rule.onAllNodesWithContentDescription("Resize image").fetchSemanticsNodes()
+            .map { it.positionInWindow + Offset(it.size.width / 2f - pad, it.size.height / 2f) }
+    }
+
+    private fun assertHandlesStandInsideTheCorners(radiusDp: Float) {
+        open(radius = radiusDp.dp, padding = 24.dp)
+        val rect = selection.value!!.rect
+        val inset = handleInsetPx(radiusDp)
+        val expected = listOf(
+            Offset(rect.left + inset, rect.top + inset),
+            Offset(rect.right - inset, rect.top + inset),
+            Offset(rect.left + inset, rect.bottom - inset),
+            Offset(rect.right - inset, rect.bottom - inset),
+        )
+        val actual = handleCentersInOverlay(24f)
+        expected.zip(actual).forEachIndexed { i, (want, got) ->
+            assertEquals("corner $i x for radius ${radiusDp}dp", want.x, got.x, 1f)
+            assertEquals("corner $i y for radius ${radiusDp}dp", want.y, got.y, 1f)
+        }
+    }
+
+    @Test
+    fun theHandleCentersStandOnTheMiddleOfTheCornerArcForTheShapeRadius() = assertHandlesStandInsideTheCorners(20f)
+
+    @Test
+    fun theHandleCentersFollowASmallRadiusToo() = assertHandlesStandInsideTheCorners(5f)
+
+    @Test
+    fun theDotsOfAFullWidthImageAreNotCutAtTheEdgesOfTheColumn() {
+        open(md = "![](tessera-img://x)", padding = 24.dp, image = 3000 to 400, flush = true)
+        val rect = selection.value!!.rect
+        val density = rule.density.density
+        val pad = 24f * density
+        assertTrue("the picture takes the whole column: ${rect.left}..${rect.right} of ${editor.width}", rect.left <= 1 && rect.right >= editor.width - 1)
+        val inset = handleInsetPx(12f)
+        val bitmap = rule.activity.window.decorView.drawToBitmap()
+        val y = (rect.top + inset).toInt()
+        val outsideLeft = bitmap.getPixel((pad + rect.left - 2f).toInt(), y)
+        val outsideRight = bitmap.getPixel((pad + rect.right + 2f).toInt(), y)
+        assertTrue("the left dot goes past the column edge: ${Integer.toHexString(outsideLeft)}", isPrimary(outsideLeft))
+        assertTrue("the right dot goes past the column edge: ${Integer.toHexString(outsideRight)}", isPrimary(outsideRight))
+    }
+
     @Test
     fun theOutlineOfASelectedImageFollowsTheRoundingOfThePicture() {
-        open()
+        open(radius = 30.dp)
         val rect = selection.value!!.rect
         val bitmap = rule.activity.window.decorView.drawToBitmap()
         val x = (rect.left + 20).toInt()

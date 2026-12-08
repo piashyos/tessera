@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.core.view.drawToBitmap
@@ -40,6 +41,7 @@ class NoteEditorImageSelectionTest {
 
     private val source = FakeImageSource()
     private var primary = 0
+    private var handleInset = 0f
 
     private fun editor(): TesseraEditText {
         fun find(v: View): TesseraEditText? =
@@ -66,6 +68,11 @@ class NoteEditorImageSelectionTest {
         rule.setContent {
             TesseraTheme(darkTheme = false, dynamicColor = false) {
                 primary = MaterialTheme.colorScheme.primary.toArgb()
+                handleInset = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    val radius = MaterialTheme.shapes.medium.topStart.toPx(androidx.compose.ui.geometry.Size(10000f, 10000f), this)
+                    val stroke = 2.dp.toPx()
+                    radius - (radius - stroke / 2f) / kotlin.math.sqrt(2f)
+                }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     NoteEditorScreen(
                         state = NoteEditorState(content = "![](tessera-img://x)\n\nsome text", isLoading = false, isOwner = true),
@@ -109,9 +116,9 @@ class NoteEditorImageSelectionTest {
 
         val centers = resizeHandleCenters()
         val top = centers.minOf { it.y }
-        val bottom = centers.maxOf { it.y }
-        val left = centers.minOf { it.x }
-        val right = centers.maxOf { it.x }
+        val bottom = centers.maxOf { it.y } + handleInset
+        val left = centers.minOf { it.x } - handleInset
+        val right = centers.maxOf { it.x } + handleInset
         val window = editorTop()
         assertTrue("the image top is above the editor window: $top / $window", top < window)
         assertTrue("the image bottom is inside the window: $bottom / $window / ${editor().height} / scrollY ${editor().scrollY} / $centers", bottom > window && bottom < window + editor().height)
