@@ -26,6 +26,7 @@ import app.tessera.data.local.entity.TagEntity
 import app.tessera.domain.model.CoverPhoto
 import app.tessera.domain.model.NoteCover
 import app.tessera.ui.editor.components.CoverAttributionGap
+import app.tessera.ui.editor.components.CoverAttributionPillTag
 import app.tessera.ui.editor.components.CoverHeight
 import app.tessera.ui.editor.components.CoverTextGap
 import app.tessera.ui.editor.engine.TesseraEditText
@@ -253,7 +254,15 @@ internal class CoverScreen(val d: AppearanceDevice) {
         return all.filter { n -> n.selected != null && labels.any { n.bounds.contains(it.bounds) } }.minByOrNull { it.bounds.width() * it.bounds.height() }
     }
 
-    fun attributionPill(author: String): UiNode? = d.texts(s(R.string.cover_attribution, author)).firstOrNull()
+    fun attributionTexts(): List<UiNode> = d.nodes().filter { CoverAttributionPillTag in it.tags && it.text.isNotEmpty() }
+
+    fun attributionPart(text: String): UiNode? = attributionTexts().firstOrNull { it.text == text }
+
+    fun attributionLabel(author: String): Rect? {
+        val parts = attributionTexts()
+        if (parts.none { it.text == author }) return null
+        return Rect(parts.first().bounds).apply { parts.forEach { union(it.bounds) } }
+    }
 
     fun window(rect: Rect? = null, win: Window? = null): Bitmap {
         val w = win ?: (d.activity() ?: error("no activity")).window

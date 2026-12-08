@@ -74,7 +74,7 @@ class CoverBackdropAlphaTest {
 
     @Test fun the_attribution_pill_is_surface_at_40_percent() {
         show(classic = false) { CoverAttribution(cover) }
-        val text = rule.onNodeWithText("Photo: Ann · Unsplash", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val text = rule.onNodeWithText("Photo by ", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertPixel(over(surface, Color.Black, 0.4f), text.left - 5 * density(), text.center.y, "the attribution pill")
     }
 

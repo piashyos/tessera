@@ -1,6 +1,8 @@
 package app.tessera.ui.editor.cover
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -11,6 +13,7 @@ import app.tessera.R
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.theme.TesseraTheme
 import app.tessera.domain.model.ShareRole
+import app.tessera.ui.editor.components.CoverAttributionPillTag
 import app.tessera.ui.editor.NoteEditorScreen
 import app.tessera.ui.editor.NoteEditorState
 import org.junit.Assert.assertEquals
@@ -51,7 +54,7 @@ class NoteCoverViewerTest {
         assertEquals("the cover is drawn for $name", 1, compose.onAllNodesWithTag(CoverLayerTestTag).fetchSemanticsNodes().size)
         assertTrue(
             "the attribution is there for $name",
-            compose.onAllNodes(hasText(s(R.string.cover_attribution).replace("%1\$s", QaPhotos.mountains.author)), useUnmergedTree = true)
+            compose.onAllNodes(hasText(QaPhotos.mountains.author) and hasAnyAncestor(hasTestTag(CoverAttributionPillTag)), useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty(),
         )
         compose.onNodeWithTag(UiTestTags.EditorOverflow).performClick()

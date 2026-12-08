@@ -21,10 +21,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import app.tessera.R
+import app.tessera.ui.editor.components.CoverAttributionPillTag
 import app.tessera.ui.editor.components.CoverAttributionTag
 import app.tessera.ui.editor.cover.CoverPickerViewModel
 import app.tessera.test.fakes.FakeCoverPhotoRepository
@@ -180,12 +183,7 @@ class NoteEditorCoverLayerTest {
 
     private fun editorOrNull(): TesseraEditText? = runCatching { editor() }.getOrNull()
 
-    private val attributionText get() = rule.activity.getString(R.string.cover_attribution, "Ann")
-
-    private fun pillBounds(): androidx.compose.ui.geometry.Rect {
-        val text = rule.onNodeWithText(attributionText, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        return androidx.compose.ui.geometry.Rect(text.left - px(8), text.top - 2 * density(), text.right + px(8), text.bottom + 2 * density())
-    }
+    private fun pillBounds() = rule.onNodeWithTag(CoverAttributionPillTag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
     private fun settleAndScroll(y: Int) {
         rule.runOnUiThread { editor().scrollTo(0, y) }
@@ -405,18 +403,97 @@ class NoteEditorCoverLayerTest {
         assertEquals("the pill stands 8dp above the bottom of the cover", (px(300) - px(8)).toFloat(), pill.bottom, 2f)
     }
 
-    @Test fun a_tap_on_the_attribution_opens_the_author_with_the_utm() {
-        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first))
-        settle()
-        rule.onNodeWithTag(CoverAttributionTag).assertHasClickAction().performClick()
-        val started = shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).nextStartedActivity
-        assertEquals("https://unsplash.com/@ann?utm_source=tessera&utm_medium=referral", started.data.toString())
+    private fun openedUrl(): String? =
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).nextStartedActivity?.data?.toString()
+
+    private fun tapPart(text: String, dyDp: Int = 0) {
+        val part = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val zone = rule.onNodeWithTag(CoverAttributionTag).fetchSemanticsNode().boundsInRoot
+        rule.onNodeWithTag(CoverAttributionTag).performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(part.center.x - zone.left, part.center.y - zone.top - dyDp * density()))
+        }
+        rule.waitForIdle()
     }
 
-    @Test fun an_empty_author_url_leaves_the_attribution_without_a_tap() {
+    private val authorProfile = "https://unsplash.com/@ann?utm_source=tessera&utm_medium=referral"
+    private val unsplashHome = "https://unsplash.com/?utm_source=tessera&utm_medium=referral"
+
+    @Test fun the_attribution_reads_photo_by_the_author_on_unsplash() {
+        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first))
+        settle()
+        assertEquals("Photo by %1\$s on %2\$s", rule.activity.getString(R.string.cover_attribution))
+        assertEquals("Photo by Ann on Unsplash", rule.activity.getString(R.string.cover_attribution, "Ann", rule.activity.getString(R.string.cover_attribution_brand)))
+        val texts = listOf("Photo by ", "Ann", " on ", "Unsplash")
+        val xs = texts.map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left }
+        assertEquals(xs.sorted(), xs)
+    }
+
+    @Test fun a_tap_on_the_author_name_opens_the_profile_with_the_utm() {
+        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first))
+        settle()
+        tapPart("Ann")
+        assertEquals(authorProfile, openedUrl())
+        assertEquals(null, openedUrl())
+    }
+
+    @Test fun a_tap_on_unsplash_opens_the_unsplash_home_with_the_utm() {
+        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first))
+        settle()
+        tapPart("Unsplash")
+        assertEquals(unsplashHome, openedUrl())
+        assertEquals(null, openedUrl())
+    }
+
+    @Test fun an_empty_author_url_leaves_the_name_without_a_link_and_unsplash_with_one() {
         show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first.copy(authorUrl = "")))
         settle()
-        rule.onNodeWithTag(CoverAttributionTag).assertHasNoClickAction()
+        rule.onNodeWithText("Ann", useUnmergedTree = true).assertHasNoClickAction()
+        rule.onNodeWithText("Unsplash", useUnmergedTree = true).assertHasClickAction()
+        tapPart("Ann")
+        assertEquals(null, openedUrl())
+        tapPart("Unsplash")
+        assertEquals(unsplashHome, openedUrl())
+    }
+
+    @Test fun both_parts_are_links_for_talkback_with_a_role_and_a_label() {
+        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first))
+        settle()
+        for ((text, label) in listOf(
+            "Ann" to rule.activity.getString(R.string.cover_attribution_author_action, "Ann"),
+            "Unsplash" to rule.activity.getString(R.string.cover_attribution_unsplash_action),
+        )) {
+            val config = rule.onNodeWithText(text, useUnmergedTree = true).assertHasClickAction().fetchSemanticsNode().config
+            assertEquals(androidx.compose.ui.semantics.Role.Button, config[androidx.compose.ui.semantics.SemanticsProperties.Role])
+            assertEquals(label, config[androidx.compose.ui.semantics.SemanticsActions.OnClick].label)
+        }
+    }
+
+    @Test fun a_long_author_name_is_cut_with_an_ellipsis_and_the_tail_on_unsplash_stays_whole() {
+        val longName = "Alexandra Maximilianovna Featherstonehaugh-Cholmondeley the Third of Westminster"
+        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first.copy(authorName = longName)))
+        settle()
+        val name = rule.onNodeWithText(longName, useUnmergedTree = true)
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        name.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        assertTrue("the name is cut", layouts.single().isLineEllipsized(0))
+        val brand = rule.onNodeWithText("Unsplash", useUnmergedTree = true)
+        val brandLayouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        brand.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(brandLayouts)
+        assertTrue("the brand is whole", brandLayouts.single().lineCount == 1 && !brandLayouts.single().isLineEllipsized(0) && brandLayouts.single().getLineEnd(0, true) == "Unsplash".length)
+        rule.onNodeWithText(" on ", useUnmergedTree = true).assertExists()
+        val pill = pillBounds()
+        val brandBounds = brand.fetchSemanticsNode().boundsInRoot
+        assertTrue("the brand is inside the pill: $brandBounds / $pill", brandBounds.right <= pill.right - px(8) + 1f && brandBounds.left >= pill.left)
+        assertEquals((rule.activity.resources.displayMetrics.widthPixels - px(20)).toFloat(), pill.right, 2f)
+    }
+
+    @Test fun a_tap_6dp_above_the_name_and_above_unsplash_opens_their_own_link() {
+        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first))
+        settle()
+        tapPart("Ann", dyDp = 6 + 8)
+        assertEquals(authorProfile, openedUrl())
+        tapPart("Unsplash", dyDp = 6 + 8)
+        assertEquals(unsplashHome, openedUrl())
     }
 
     @Test fun the_attribution_fades_in_when_the_cover_appears() {
@@ -433,8 +510,6 @@ class NoteEditorCoverLayerTest {
         assertTrue("text is lighter mid-fade ($mid) than at the end ($end)", mid > end + 0.03f)
         assertTrue("text is already there mid-fade ($mid) against the page ($bg)", mid < bg - 0.02f)
     }
-
-    private fun authorText(name: String) = rule.activity.getString(R.string.cover_attribution, name)
 
     @Test fun the_attribution_keeps_the_old_author_while_the_new_photo_is_still_loading() {
         val hanging = "pending://b"
@@ -456,8 +531,8 @@ class NoteEditorCoverLayerTest {
         settle()
         rule.runOnUiThread { state = state.copy(cover = second) }
         frames(20)
-        rule.onNodeWithText(authorText("Ann"), useUnmergedTree = true).assertExists()
-        rule.onAllNodesWithText(authorText("Bob"), useUnmergedTree = true).assertCountEquals(0)
+        rule.onNodeWithText("Ann", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText("Bob", useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test fun the_attribution_names_the_new_author_once_the_new_photo_failed_to_load() {
@@ -470,8 +545,8 @@ class NoteEditorCoverLayerTest {
         settle()
         rule.runOnUiThread { state = state.copy(cover = second) }
         settle()
-        rule.onNodeWithText(authorText("Bob"), useUnmergedTree = true).assertExists()
-        rule.onAllNodesWithText(authorText("Ann"), useUnmergedTree = true).assertCountEquals(0)
+        rule.onNodeWithText("Bob", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText("Ann", useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test fun the_menu_keeps_its_items_while_it_closes_after_removing_the_cover() {

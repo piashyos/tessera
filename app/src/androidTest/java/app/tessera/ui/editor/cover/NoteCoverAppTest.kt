@@ -52,7 +52,7 @@ class NoteCoverAppTest : AppearanceAppTest() {
         val bg = s.pixel(s.marginX(), s.bgY())
         val at = s.pixel(s.marginX(), s.pureY(false))
         expect(at.maxDiff(bg) <= 6f) { "$what: the cover band is $at, the page $bg" }
-        expect(s.attributionPill(QaPhotos.red.author) == null) { "$what: no attribution on the screen" }
+        expect(s.attributionLabel(QaPhotos.red.author) == null) { "$what: no attribution on the screen" }
     }
 
     @Test
@@ -98,7 +98,7 @@ class NoteCoverAppTest : AppearanceAppTest() {
         expect(abs(s.toDp(first) - s.toDp(firstSpec)) <= 1.5f) {
             "the first line's top is at ${s.toDp(first)} dp, spec ${s.toDp(firstSpec)} dp (cover bottom ${s.toDp(s.coverBottom())} + gap ${CoverTextGap.value})"
         }
-        val label = s.attributionPill(QaPhotos.red.author)?.bounds
+        val label = s.attributionLabel(QaPhotos.red.author)
         expect(label != null) { "the attribution pill is on the screen" }
         if (label != null) {
             val (pill, contrast) = s.pillBackdrop(w, label)
@@ -129,7 +129,7 @@ class NoteCoverAppTest : AppearanceAppTest() {
         val e = s.open("cov-scroll")
         s.awaitCover(QaPhotos.RedRgb)
         d.settle(1_000)
-        val pillBefore = d.await("the attribution pill") { s.attributionPill(QaPhotos.red.author) }.bounds
+        val pillBefore = d.await("the attribution pill") { s.attributionLabel(QaPhotos.red.author) }
         val fullFade = d.ui { e.totalPaddingTop }
         val editorTop = s.editorTop(e)
         val scrim = s.scrimBottom(false)
@@ -154,7 +154,7 @@ class NoteCoverAppTest : AppearanceAppTest() {
                 "R23: at ${s.toDp(y)} dp (${if (y < editorTop) "header strip, photo × ${1f - p}" else "under the editor's top edge"}) the cover share is $got, want $wantShare"
             }
         }
-        val pillAfter = s.attributionPill(QaPhotos.red.author)?.bounds
+        val pillAfter = s.attributionLabel(QaPhotos.red.author)
         expect(pillAfter != null && abs(pillBefore.bottom - sy - pillAfter.bottom) <= s.dp(1f)) {
             "R25: the attribution rides with the scroll: bottom ${s.toDp(pillBefore.bottom)} → ${pillAfter?.let { s.toDp(it.bottom) }} dp after ${s.toDp(sy)} dp of scroll"
         }
@@ -256,7 +256,7 @@ class NoteCoverAppTest : AppearanceAppTest() {
         d.await("the sheet gone", 5_000) { if (s.sheetTitle() == null) Unit else null }
         s.awaitCover(QaPhotos.RedRgb)
         expect(FakeCovers.tracked.toList() == listOf(QaPhotos.red.id)) { "the pick was reported as a download: ${FakeCovers.tracked}" }
-        expect(s.attributionPill(QaPhotos.red.author) != null) { "the attribution shows the author" }
+        expect(s.attributionLabel(QaPhotos.red.author) != null) { "the attribution shows the author" }
         s.backToList()
         val r = row("cov-add")
         val want = QaPhotos.red.cover()
@@ -271,7 +271,7 @@ class NoteCoverAppTest : AppearanceAppTest() {
         d.launch()
         s.open("cov-add")
         s.awaitCover(QaPhotos.RedRgb)
-        expect(s.attributionPill(QaPhotos.red.author) != null) { "after a new launch the attribution is there" }
+        expect(s.attributionLabel(QaPhotos.red.author) != null) { "after a new launch the attribution is there" }
         verdict()
     }
 
@@ -310,7 +310,7 @@ class NoteCoverAppTest : AppearanceAppTest() {
         d.launch()
         val e = s.open("cov-tap")
         s.awaitCover(QaPhotos.RedRgb)
-        val pill = d.await("the attribution pill") { s.attributionPill(QaPhotos.red.author) }.bounds
+        val pill = d.await("the attribution pill") { s.attributionLabel(QaPhotos.red.author) }
         val lineEnd = d.ui { e.layout.getLineEnd(0) }
         s.watchingOpens { m ->
             val (tx, ty) = s.charCenter(e, lineEnd - 3)
@@ -333,10 +333,13 @@ class NoteCoverAppTest : AppearanceAppTest() {
             d.tap(rx, s.lineTop(e, 0) + s.dp(3f), 1_200)
             expect(m.opened.isEmpty()) { "a tap at the top edge of the first line under the pill ($rx) opened ${m.opened}" }
             s.log("line under the pill: ($rx, $ry)")
-            d.tap(pill.centerX(), pill.centerY(), 1_500)
-            expect(m.opened.toList() == listOf(QaPhotos.AuthorLink)) { "a tap on the pill opened ${m.opened}, want ${QaPhotos.AuthorLink}" }
-            d.tap(pill.centerX(), pill.top - s.dp(6f), 1_500)
-            expect(m.opened.size == 2) { "a tap 6 dp above the pill (inside its 48 dp zone) opened ${m.opened}" }
+            val name = d.await("the author's name in the pill") { s.attributionPart(QaPhotos.red.author) }.bounds
+            d.tap(name.centerX(), name.centerY(), 1_500)
+            expect(m.opened.toList() == listOf(QaPhotos.AuthorLink)) { "a tap on the author's name opened ${m.opened}, want ${QaPhotos.AuthorLink}" }
+            d.tap(name.centerX(), pill.top - s.dp(6f), 1_500)
+            expect(m.opened.toList() == listOf(QaPhotos.AuthorLink, QaPhotos.AuthorLink)) {
+                "a tap 6 dp above the author's name (inside the 48 dp zone) opened ${m.opened}"
+            }
         }
         verdict()
     }
@@ -385,7 +388,7 @@ class NoteCoverAppTest : AppearanceAppTest() {
             expect(abs(s.toDp(first - photoBottom) - CoverTextGap.value) <= 1.5f) {
                 "the first line's top is ${s.toDp(first - photoBottom)} dp below the photo, spec ${CoverTextGap.value} dp"
             }
-            val label = s.attributionPill(QaPhotos.red.author)?.bounds
+            val label = s.attributionLabel(QaPhotos.red.author)
             expect(label != null) { "the attribution pill is on the screen" }
             if (label != null) {
                 val pill = s.backdrop(w, label)

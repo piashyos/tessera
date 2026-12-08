@@ -467,7 +467,9 @@
     <string name="editor_cover_change">Сменить обложку</string>
     <string name="editor_cover_remove">Убрать обложку</string>
     <string name="editor_cover_description">Обложка заметки</string>
-    <string name="cover_attribution">Фото: %1$s · Unsplash</string>
+    <string name="cover_attribution">Фото: %1$s на %2$s</string>
+    <string name="cover_attribution_author_action">Открыть профиль %1$s на Unsplash</string>
+    <string name="cover_attribution_unsplash_action">Открыть Unsplash</string>
     <string name="cover_picker_title">Обложка</string>
     <string name="cover_picker_search_hint">Поиск в Unsplash</string>
     <string name="cover_picker_clear">Очистить</string>

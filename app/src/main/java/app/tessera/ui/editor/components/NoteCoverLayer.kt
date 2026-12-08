@@ -4,6 +4,20 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import app.tessera.ui.editor.cover.UnsplashHomeUrl
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,6 +65,7 @@ import kotlin.math.max
 
 internal const val CoverLayerTag = "note-cover-layer"
 internal const val CoverAttributionTag = "note-cover-attribution"
+internal const val CoverAttributionPillTag = "note-cover-attribution-pill"
 
 internal val CoverHeight = 300.dp
 internal val CoverBlockHeight = 200.dp
@@ -215,37 +230,132 @@ private fun CoverPhotoLayer(
     }
 }
 
+private sealed interface AttributionPart {
+    data class Literal(val text: String) : AttributionPart
+    data class Slot(val index: Int) : AttributionPart
+}
+
+private val AttributionSlot = Regex("%([12])[$]s")
+
+private fun attributionParts(template: String): List<AttributionPart> {
+    val parts = mutableListOf<AttributionPart>()
+    var from = 0
+    for (match in AttributionSlot.findAll(template)) {
+        if (match.range.first > from) parts += AttributionPart.Literal(template.substring(from, match.range.first))
+        parts += AttributionPart.Slot(match.groupValues[1].toInt())
+        from = match.range.last + 1
+    }
+    if (from < template.length) parts += AttributionPart.Literal(template.substring(from))
+    return parts
+}
+
+private class AttributionGeometry {
+    var zoneLeft = 0f
+    var pill: Rect? = null
+    var author: Rect? = null
+    var brand: Rect? = null
+
+    fun hits(part: Rect?, x: Float, zoneWidth: Float, padPx: Float): Boolean {
+        val pill = pill ?: return false
+        part ?: return false
+        val left = if (part.left - pill.left <= padPx + 1f) 0f else part.left - zoneLeft
+        val right = if (pill.right - part.right <= padPx + 1f) zoneWidth else part.right - zoneLeft
+        return x in left..right
+    }
+}
+
+private fun LayoutCoordinates.rootRect(): Rect {
+    val origin = positionInRoot()
+    return Rect(origin.x, origin.y, origin.x + size.width, origin.y + size.height)
+}
+
 @Composable
 internal fun CoverAttribution(cover: NoteCover, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val tappable = cover.authorUrl.isNotBlank()
-    val tap = if (tappable) {
-        Modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            role = Role.Button,
-            onClick = { openWebLink(context, withUnsplashUtm(cover.authorUrl)) },
-        )
-    } else {
-        Modifier
-    }
+    val parts = attributionParts(stringResource(R.string.cover_attribution))
+    val authorUrl = cover.authorUrl.takeIf { it.isNotBlank() }?.let(::withUnsplashUtm)
+    val openAuthor = authorUrl?.let { url -> { openWebLink(context, url) } }
+    val openBrand = { openWebLink(context, UnsplashHomeUrl) }
+    val currentOpenAuthor by rememberUpdatedState(openAuthor)
+    val currentOpenBrand by rememberUpdatedState(openBrand)
+    val geometry = remember { AttributionGeometry() }
+    val authorAction = stringResource(R.string.cover_attribution_author_action, cover.authorName)
+    val brandAction = stringResource(R.string.cover_attribution_unsplash_action)
+    val brand = stringResource(R.string.cover_attribution_brand)
+    val style = MaterialTheme.typography.labelSmall
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         modifier
             .testTag(CoverAttributionTag)
             .defaultMinSize(minHeight = CoverAttributionZoneHeight)
-            .then(tap)
+            .onGloballyPositioned { geometry.zoneLeft = it.positionInRoot().x }
+            .pointerInput(Unit) {
+                val padPx = TesseraSpacing.sm.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val x = down.position.x
+                    val width = size.width.toFloat()
+                    val action = when {
+                        currentOpenAuthor != null && geometry.hits(geometry.author, x, width, padPx) -> currentOpenAuthor
+                        geometry.hits(geometry.brand, x, width, padPx) -> currentOpenBrand
+                        else -> null
+                    } ?: return@awaitEachGesture
+                    down.consume()
+                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                    up.consume()
+                    action()
+                }
+            }
             .padding(horizontal = CoverAttributionZoneExtra),
         contentAlignment = Alignment.BottomEnd,
     ) {
-        Text(
-            text = stringResource(R.string.cover_attribution, cover.authorName),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
+        Row(
+            Modifier
+                .testTag(CoverAttributionPillTag)
+                .onGloballyPositioned { geometry.pill = it.rootRect() }
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = CoverAttributionBackdropAlpha), CircleShape)
                 .padding(horizontal = TesseraSpacing.sm, vertical = 2.dp),
-        )
+        ) {
+            parts.forEach { part ->
+                when (part) {
+                    is AttributionPart.Literal -> Text(part.text, style = style, color = color, maxLines = 1)
+                    is AttributionPart.Slot -> if (part.index == 1) {
+                        Text(
+                            text = cover.authorName,
+                            style = style,
+                            color = color,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .onGloballyPositioned { geometry.author = it.rootRect() }
+                                .then(
+                                    if (openAuthor != null) {
+                                        Modifier.semantics {
+                                            role = Role.Button
+                                            onClick(label = authorAction) { currentOpenAuthor?.invoke(); true }
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        )
+                    } else {
+                        Text(
+                            text = brand,
+                            style = style,
+                            color = color,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .onGloballyPositioned { geometry.brand = it.rootRect() }
+                                .semantics {
+                                    role = Role.Button
+                                    onClick(label = brandAction) { currentOpenBrand(); true }
+                                },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
