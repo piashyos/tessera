@@ -131,6 +131,11 @@ internal fun Bitmap.rgb(x: Int, y: Int, half: Int = 1): Rgb {
     return Rgb(r / n, g / n, b / n)
 }
 
+internal fun Bitmap.rowRgb(x: Int, y: Int, width: Int): Rgb {
+    val px = (x until (x + width).coerceAtMost(this.width)).map { Rgb.of(getPixel(it, y)) }
+    return Rgb(px.map { it.r }.average().toFloat(), px.map { it.g }.average().toFloat(), px.map { it.b }.average().toFloat())
+}
+
 internal fun scrimAlpha(fraction: Float): Float = when {
     fraction <= 0f -> 0.80f
     fraction <= 0.5f -> 0.80f + (0.55f - 0.80f) * (fraction / 0.5f)

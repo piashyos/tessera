@@ -43,9 +43,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,6 +76,7 @@ internal val CoverMinTextInset = 40.dp
 internal val CoverScrimExtra = 24.dp
 internal val CoverAttributionGap = TesseraSpacing.sm
 internal val CoverAttributionZoneHeight = 48.dp
+internal val CoverHeaderFadeTail = 48.dp
 internal val CoverAttributionZoneExtra = TesseraSpacing.sm
 internal const val CoverBackdropAlpha = 0.72f
 internal const val CoverAddBackdropAlpha = 1f
@@ -86,6 +89,18 @@ private val FadeStops = listOf(
     0.80f to 0.45f,
     0.92f to 0.12f,
     1.00f to 0.00f,
+)
+
+private val HeaderTailStops = listOf(
+    0.000f to 1.000f,
+    0.125f to 0.957f,
+    0.250f to 0.844f,
+    0.375f to 0.684f,
+    0.500f to 0.500f,
+    0.625f to 0.316f,
+    0.750f to 0.156f,
+    0.875f to 0.043f,
+    1.000f to 0.000f,
 )
 
 private val ScrimStops = listOf(
@@ -122,6 +137,14 @@ internal fun NoteCoverLayer(
     val fadeBrush = remember {
         Brush.verticalGradient(colorStops = FadeStops.map { (at, alpha) -> at to Color.Black.copy(alpha = alpha) }.toTypedArray())
     }
+    val tailPx = with(LocalDensity.current) { CoverHeaderFadeTail.toPx() }
+    val tailBrush = remember(tailPx) {
+        Brush.verticalGradient(
+            colorStops = HeaderTailStops.map { (at, alpha) -> at to Color.Black.copy(alpha = alpha) }.toTypedArray(),
+            startY = 0f,
+            endY = tailPx,
+        )
+    }
     Box(modifier.fillMaxWidth().height(CoverHeight).testTag(CoverLayerTag)) {
         Box(
             Modifier
@@ -130,9 +153,12 @@ internal fun NoteCoverLayer(
                 .drawWithContent {
                     drawContent()
                     val strip = editorTop().coerceIn(0, size.height.toInt())
-                    val keep = 1f - headerFade()
-                    if (strip > 0 && keep < 1f) {
-                        drawRect(Color.Black.copy(alpha = keep), size = Size(size.width, strip.toFloat()), blendMode = BlendMode.DstIn)
+                    val p = headerFade()
+                    if (strip > 0 && p > 0f) {
+                        drawRect(Color.Black, size = Size(size.width, strip.toFloat()), alpha = p, blendMode = BlendMode.DstOut)
+                        translate(top = strip.toFloat()) {
+                            drawRect(tailBrush, size = Size(size.width, tailPx), alpha = p, blendMode = BlendMode.DstOut)
+                        }
                     }
                 },
         ) {

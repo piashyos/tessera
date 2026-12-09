@@ -2,10 +2,10 @@ package app.tessera.ui.editor.cover
 
 import android.graphics.Rect
 import app.tessera.R
-import app.tessera.core.ui.UiTestTags
 import app.tessera.domain.model.CoverPhotosResult
 import app.tessera.ui.editor.components.CoverAttributionGap
 import app.tessera.ui.editor.components.CoverBlockHeight
+import app.tessera.ui.editor.components.CoverHeaderFadeTail
 import app.tessera.ui.editor.components.CoverTextGap
 import app.tessera.ui.notes.AppearanceAppTest
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -114,8 +114,14 @@ class NoteCoverAppTest : AppearanceAppTest() {
         verdict()
     }
 
+    private fun smoothstep(t: Float): Float {
+        val c = t.coerceIn(0f, 1f)
+        return c * c * (3f - 2f * c)
+    }
+
     private fun stripShare(y: Int, sy: Int, editorTop: Int, p: Float, scrim: Int): Float {
-        val inStrip = if (y < editorTop) 1f - p else 1f
+        val tail = s.dp(CoverHeaderFadeTail.value).toFloat()
+        val inStrip = if (y < editorTop) 1f - p else 1f - p * (1f - smoothstep((y - editorTop) / tail))
         val photo = dissolveAlpha((y + sy).toFloat() / s.coverBottom()) * inStrip
         val k = ((s.coverBottom() - sy).toFloat() / scrim).coerceIn(0f, 1f)
         return photo * (1f - scrimAlpha(y.toFloat() / scrim) * k * (1f - p))
@@ -123,8 +129,8 @@ class NoteCoverAppTest : AppearanceAppTest() {
 
     @Test
     fun scrollingTakesTheCoverUpAndOnceItIsGoneTheTopIsAsWithoutACover() {
-        seedNote(noteDao, tagDao, "cov-scroll", "Scrolled\n$LongBody", QaPhotos.red.cover(), 2_000)
-        seedNote(noteDao, tagDao, "cov-plain", "Scrolled\n$LongBody", null, 1_000)
+        seedNote(noteDao, tagDao, "cov-scroll", "Scrolled\n$LongBody", QaPhotos.red.cover(), 2_000, listOf("qa"))
+        seedNote(noteDao, tagDao, "cov-plain", "Scrolled\n$LongBody", null, 1_000, listOf("qa"))
         d.launch()
         val e = s.open("cov-scroll")
         s.awaitCover(QaPhotos.RedRgb)
@@ -147,12 +153,21 @@ class NoteCoverAppTest : AppearanceAppTest() {
         expect(sy in s.dp(30f)..s.dp(140f)) { "a 90 dp drag scrolled the text by ${s.toDp(sy)} dp" }
         val p = (sy.toFloat() / fullFade).coerceIn(0f, 1f)
         s.log("scrolled ${s.toDp(sy)} dp, editor top ${s.toDp(editorTop)} dp, full fade at ${s.toDp(fullFade)} dp of scroll, p = $p")
-        for (y in listOf(editorTop - s.dp(6f), editorTop + s.dp(6f))) {
+        for (y in listOf(editorTop - s.dp(6f), editorTop + s.dp(6f), editorTop + s.dp(24f), editorTop + s.dp(CoverHeaderFadeTail.value) + s.dp(6f))) {
             val wantShare = stripShare(y, sy, editorTop, p, scrim)
             val got = w.rgb(x, y).share(bg, photo)
             expect(abs(got - wantShare) <= 0.06f) {
-                "R23: at ${s.toDp(y)} dp (${if (y < editorTop) "header strip, photo × ${1f - p}" else "under the editor's top edge"}) the cover share is $got, want $wantShare"
+                "R23: at ${s.toDp(y)} dp (${if (y < editorTop) "header strip, photo × ${1f - p}" else "below the header strip, in the fade tail or past it"}) the cover share is $got, want $wantShare"
             }
+        }
+        expect(p >= 0.1f) { "p = $p is too small for the seam check below" }
+        val seamX = s.marginX()
+        val seamRows = (editorTop - s.dp(24f))..(editorTop + s.dp(CoverHeaderFadeTail.value) + s.dp(8f))
+        val seam = seamRows.map { w.rowRgb(seamX, it, 20).share(bg, photo) }
+        val jump = seam.zipWithNext { a, b -> abs(b - a) }.max()
+        val jumpRow = seamRows.first + seam.zipWithNext { a, b -> abs(b - a) }.indexOf(jump)
+        expect(jump <= 0.04f) {
+            "no seam at the header's lower edge: the largest step of the cover share between neighbouring rows is $jump at ${s.toDp(jumpRow)} dp (p = $p, editor top ${s.toDp(editorTop)} dp)"
         }
         val pillAfter = s.attributionLabel(QaPhotos.red.author)
         expect(pillAfter != null && abs(pillBefore.bottom - sy - pillAfter.bottom) <= s.dp(1f)) {
@@ -170,8 +185,7 @@ class NoteCoverAppTest : AppearanceAppTest() {
         d.settle(1_000)
         val far = d.ui { e.scrollY }
         expect(far > s.dp(310f) && far >= fullFade) { "scrolled past the cover and past the full fade (${s.toDp(fullFade)} dp): ${s.toDp(far)} dp" }
-        val topBar = d.byTag(UiTestTags.EditorTopBar).first().bounds
-        val band = Rect(0, 0, w.width, topBar.bottom)
+        val band = Rect(0, 0, w.width, editorTop)
         val covered = s.window(band)
         saveQaPng(d.ctx, "app-scrolled-past-cover", s.window())
         s.backToList()

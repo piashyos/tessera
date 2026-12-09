@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -347,6 +348,10 @@ fun NoteEditorScreen(
         val live = coverProgress.value * coverTextInsetTarget + textPadTopPx
         if (!coverActive || !coverGradient || live <= 0f) 0f else (scrollY / live).coerceIn(0f, 1f)
     }
+    val headerCovered by remember(coverActive, coverGradient, coverTextInsetTarget, textPadTopPx) {
+        derivedStateOf { headerFade() >= 1f }
+    }
+    val chipsOverCover = coverGradient && coverActive && !headerCovered
     val coverInsetPx = (coverProgress.value * coverTextInsetTarget).roundToInt()
     val topBarHeight = if (classic) 64.dp else 56.dp
     val scrimHeight = with(density) { WindowInsets.statusBars.getTop(density).toDp() } + topBarHeight + CoverScrimExtra
@@ -613,7 +618,7 @@ fun NoteEditorScreen(
                         expanded = true,
                         tags = state.tags,
                         editable = state.canEditContent, // tags are content, like the pin
-                        overCover = coverGradient && coverActive,
+                        overCover = chipsOverCover,
                         coverAnimated = coverLive,
                         onRemoveTag = onRemoveTag,
                         onAddTagClick = { actions?.dismissTextMenu(); tagPickerVisible = true },
@@ -627,7 +632,7 @@ fun NoteEditorScreen(
                         EditorDateLine(
                             relativeDate = noteDateLabel(state.updatedAt),
                             modifier = Modifier.padding(horizontal = sideMargin),
-                            overCover = coverGradient && coverActive,
+                            overCover = chipsOverCover,
                             coverAnimated = coverLive,
                         )
                     }
