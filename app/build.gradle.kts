@@ -33,8 +33,8 @@ android {
         applicationId = "app.tessera"
         minSdk = 26
         targetSdk = 36
-        versionCode = 31
-        versionName = "0.16.0"
+        versionCode = 32
+        versionName = "0.17.0"
         testInstrumentationRunner = "app.tessera.HiltTestRunner"
         buildConfigField("String", "UNSPLASH_ACCESS_KEY", "\"${localProperties.getProperty("UNSPLASH_ACCESS_KEY", "")}\"")
     }
