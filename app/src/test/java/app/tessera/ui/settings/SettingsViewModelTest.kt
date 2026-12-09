@@ -341,6 +341,34 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun `the cover attribution is shown until the hidden setting is switched on and the setter writes it`() =
+        runTest(dispatcher.scheduler) {
+            val prefs = FakeUserPreferences()
+            val viewModel = createViewModel(
+                FakeAuthRepository(signInResult = Result.success(UserId("uid-new"))),
+                FakeAccountRepository(owner = null),
+                userPreferences = prefs,
+            )
+
+            viewModel.state.test {
+                awaitItem()
+                advanceUntilIdle()
+                assertFalse(viewModel.state.value.coverAttributionHidden)
+
+                viewModel.setCoverAttributionHidden(true)
+                advanceUntilIdle()
+                val on = expectMostRecentItem()
+                assertTrue(on.coverAttributionHidden)
+                assertTrue(prefs.cachedCoverAttributionHidden)
+                assertTrue(on.coverGradient)
+
+                viewModel.setCoverAttributionHidden(false)
+                advanceUntilIdle()
+                assertFalse(expectMostRecentItem().coverAttributionHidden)
+            }
+        }
+
+    @Test
     fun `toggling classic material leaves the other appearance prefs untouched`() =
         runTest(dispatcher.scheduler) {
             val viewModel = createViewModel(
@@ -452,6 +480,12 @@ private class FakeUserPreferences : UserPreferences {
     override val cachedBackgroundMotionEnabled: Boolean get() = backgroundMotionEnabledFlow.value
     private val serifOffFlow = MutableStateFlow(emptySet<SerifPlace>())
     private val coverGradientFlow = MutableStateFlow(true)
+    private val coverAttributionHiddenFlow = MutableStateFlow(false)
+    override val coverAttributionHidden: Flow<Boolean> get() = coverAttributionHiddenFlow
+    override val cachedCoverAttributionHidden: Boolean get() = coverAttributionHiddenFlow.value
+    override suspend fun setCoverAttributionHidden(hidden: Boolean) {
+        coverAttributionHiddenFlow.value = hidden
+    }
     override val coverGradient: Flow<Boolean> get() = coverGradientFlow
     override val cachedCoverGradient: Boolean get() = coverGradientFlow.value
     override suspend fun setCoverGradient(enabled: Boolean) {

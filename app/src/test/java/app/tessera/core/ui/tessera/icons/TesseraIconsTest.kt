@@ -24,7 +24,7 @@ class TesseraIconsTest {
   private fun ImageVector.paths(): List<VectorPath> = paths(root)
 
   @Test fun everyGlyphIsBuilt() {
-    assertEquals(168, icons.size)
+    assertEquals(169, icons.size)
   }
 
   @Test fun everyGlyphHasPositiveViewportAndStandardSize() {

@@ -220,6 +220,7 @@ private fun NavGraphBuilder.settingsDestination(navController: NavHostController
                 onOpenAppearance = { navController.navigate(AppearanceRoute) },
                 onOpenLicenses = { navController.navigate(LicensesRoute) },
                 onSelectLanguage = viewModel::setLanguage,
+                onSetCoverAttributionHidden = viewModel::setCoverAttributionHidden,
                 onRetrySync = viewModel::onRetrySync,
                 onExport = viewModel::onExport,
                 onEmptyTrash = viewModel::onEmptyTrash,

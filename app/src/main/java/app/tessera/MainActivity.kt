@@ -22,6 +22,7 @@ import app.tessera.core.preferences.UserPreferences
 import app.tessera.core.util.CurrentActivityHolder
 import app.tessera.core.ui.theme.GrainOverlay
 import app.tessera.core.ui.theme.LocalSerifOff
+import app.tessera.ui.editor.LocalCoverAttributionHidden
 import app.tessera.ui.editor.LocalCoverGradient
 import app.tessera.core.ui.theme.TesseraTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -134,6 +135,12 @@ class MainActivity : ComponentActivity() {
             ) {
                 userPreferences.coverGradient.collect { value = it }
             }
+            val coverAttributionHidden by produceState(
+                initialValue = userPreferences.cachedCoverAttributionHidden,
+                userPreferences,
+            ) {
+                userPreferences.coverAttributionHidden.collect { value = it }
+            }
             val classic = rememberClassicMaterial(userPreferences)
 
             val context = LocalContext.current
@@ -190,6 +197,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalSerifOff provides serifOff,
                         LocalCoverGradient provides coverGradient,
+                        LocalCoverAttributionHidden provides coverAttributionHidden,
                     ) { TesseraApp() }
                 }
             }

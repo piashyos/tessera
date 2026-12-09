@@ -96,6 +96,7 @@ class NoteEditorCoverLayerTest {
         barSurface: androidx.compose.ui.graphics.Color? = null,
         initialFrames: Int = 6,
         coverGradient: Boolean = true,
+        attributionHidden: Boolean = false,
         picker: CoverPickerViewModel? = null,
         pick: (CoverPhoto) -> Unit = {},
         imageModel: (NoteCover) -> Any = { "file:///missing-${it.photoId}.jpg" },
@@ -106,7 +107,7 @@ class NoteEditorCoverLayerTest {
             TesseraTheme(darkTheme = false, dynamicColor = false, classic = classic) {
                 val scheme = MaterialTheme.colorScheme
                 MaterialTheme(colorScheme = if (barSurface != null) scheme.copy(surface = barSurface) else scheme) {
-                CompositionLocalProvider(LocalCoverGradient provides coverGradient) {
+                CompositionLocalProvider(LocalCoverGradient provides coverGradient, LocalCoverAttributionHidden provides attributionHidden) {
                 Surface(Modifier.fillMaxSize(), color = scheme.background) {
                     NoteEditorScreen(
                         state = state,
@@ -792,6 +793,37 @@ class NoteEditorCoverLayerTest {
         assertEquals(Color.red(page), Color.red(inside))
         assertEquals(Color.green(page), Color.green(inside))
         assertEquals(Color.blue(page), Color.blue(inside))
+    }
+
+    @Test fun with_the_attribution_hidden_the_gradient_cover_has_no_credit_and_no_zone() {
+        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first), attributionHidden = true)
+        settle()
+        rule.onAllNodesWithTag(CoverLayerTag).assertCountEquals(1)
+        rule.onAllNodesWithTag(CoverAttributionTag, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(CoverAttributionPillTag, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Unsplash", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test fun with_the_attribution_hidden_the_block_cover_has_no_credit_and_no_zone() {
+        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first), coverGradient = false, attributionHidden = true)
+        settle()
+        rule.onAllNodesWithTag(CoverLayerTag).assertCountEquals(1)
+        rule.onAllNodesWithTag(CoverAttributionTag, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(CoverAttributionPillTag, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test fun without_hiding_the_attribution_is_in_the_tree_at_the_first_frame_with_the_clock_stopped() {
+        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first), initialFrames = 0)
+        rule.onAllNodesWithTag(CoverAttributionTag, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test fun with_the_attribution_hidden_it_is_not_in_the_tree_at_the_first_frame_with_the_clock_stopped() {
+        show(NoteEditorState(content = long, isLoading = false, isOwner = true, cover = first), attributionHidden = true, initialFrames = 0)
+        rule.onAllNodesWithTag(CoverAttributionTag, useUnmergedTree = true).assertCountEquals(0)
+        frames(1)
+        rule.onAllNodesWithTag(CoverAttributionTag, useUnmergedTree = true).assertCountEquals(0)
+        frames(10)
+        rule.onAllNodesWithTag(CoverAttributionTag, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test fun a_note_opened_with_a_cover_and_no_gradient_is_a_block_from_the_first_frame_with_text() {

@@ -33,6 +33,7 @@ class UserPreferencesRepositoryTest {
         repo.setGrainSize(1)
         repo.setClassicMaterial(false)
         repo.setCoverGradient(true)
+        repo.setCoverAttributionHidden(false)
         SerifPlace.entries.forEach { repo.setSerif(it, true) }
     }
 
@@ -63,6 +64,20 @@ class UserPreferencesRepositoryTest {
 
         repo.setCoverGradient(true)
         assertEquals(true, UserPreferencesRepository(ApplicationProvider.getApplicationContext()).cachedCoverGradient)
+    }
+
+    @Test
+    fun `the cover attribution is shown by default, the hidden flag persists and is known synchronously to a new repository`() = runBlocking {
+        assertEquals(false, repo.coverAttributionHidden.first())
+        assertEquals(false, repo.cachedCoverAttributionHidden)
+
+        repo.setCoverAttributionHidden(true)
+        assertEquals(true, repo.coverAttributionHidden.first())
+        assertEquals(true, repo.cachedCoverAttributionHidden)
+        assertEquals(true, UserPreferencesRepository(ApplicationProvider.getApplicationContext()).cachedCoverAttributionHidden)
+
+        repo.setCoverAttributionHidden(false)
+        assertEquals(false, UserPreferencesRepository(ApplicationProvider.getApplicationContext()).cachedCoverAttributionHidden)
     }
 
     @Test

@@ -152,6 +152,9 @@
     <string name="settings_gradient_subtitle">Мягкие цвета за содержимым</string>
     <string name="settings_cover_gradient_title">Градиент обложки</string>
     <string name="settings_cover_gradient_subtitle">Фото растворяется в фоне и заходит под шапку</string>
+    <string name="settings_hidden_title">Скрытые настройки</string>
+    <string name="settings_hidden_cover_attribution_title">Скрыть подпись Unsplash</string>
+    <string name="settings_hidden_cover_attribution_subtitle">Подпись автора на обложке</string>
     <string name="settings_background_motion_title">Анимация фона</string>
     <string name="settings_background_motion_subtitle">Фон отзывается на касания</string>
     <string name="settings_serif_section">Шрифт с засечками</string>
