@@ -19,19 +19,12 @@ import androidx.compose.ui.res.stringResource
 import app.tessera.R
 import app.tessera.core.ui.tessera.TesseraDrawerItem
 import app.tessera.core.ui.tessera.TesseraDrawerShell
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.domain.model.FolderId
 import app.tessera.domain.model.FolderPlacement
 import app.tessera.domain.model.FolderTreeNode
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Inbox
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Settings
 
 @Composable
 fun TesseraNotesDrawer(
@@ -61,32 +54,32 @@ fun TesseraNotesDrawer(
         label = stringResource(R.string.folders_all_notes),
         selected = selectedSystemKey == "all" && selectedFolderId == null,
         onClick = { onSystemSelect("all"); onFolderSelect(null) },
-        leadingIcon = { Icon(Icons.Rounded.Inbox, contentDescription = null) },
+        leadingIcon = { Icon(TesseraIcons.Inbox, contentDescription = null) },
       )
       TesseraDrawerItem(
         label = stringResource(R.string.drawer_pinned),
         selected = selectedSystemKey == "pinned",
         onClick = { onSystemSelect("pinned") },
-        leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
+        leadingIcon = { Icon(TesseraIcons.Pin, contentDescription = null) },
       )
       TesseraDrawerItem(
         label = stringResource(R.string.notes_archive),
         selected = selectedSystemKey == "archive",
         onClick = { onSystemSelect("archive") },
-        leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+        leadingIcon = { Icon(TesseraIcons.Archive, contentDescription = null) },
       )
       TesseraDrawerItem(
         label = stringResource(R.string.drawer_trash),
         selected = selectedSystemKey == "trash",
         onClick = { onSystemSelect("trash") },
-        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+        leadingIcon = { Icon(TesseraIcons.Trash, contentDescription = null) },
       )
       if (showSharedSection) {
         TesseraDrawerItem(
           label = stringResource(R.string.drawer_shared),
           selected = selectedSystemKey == "shared",
           onClick = { onSystemSelect("shared") },
-          leadingIcon = { Icon(Icons.Rounded.Group, contentDescription = null) },
+          leadingIcon = { Icon(TesseraIcons.Users, contentDescription = null) },
         )
       }
       Row(
@@ -116,7 +109,7 @@ fun TesseraNotesDrawer(
           modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onCreateRootFolder) {
-          Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.folders_create))
+          Icon(TesseraIcons.Plus, contentDescription = stringResource(R.string.folders_create))
         }
       }
       DrawerFolderList(
@@ -138,7 +131,7 @@ fun TesseraNotesDrawer(
         label = stringResource(R.string.settings_title),
         selected = false,
         onClick = onSettingsClick,
-        leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+        leadingIcon = { Icon(TesseraIcons.Settings, contentDescription = null) },
       )
     },
     screenContent = content,

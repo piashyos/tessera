@@ -18,9 +18,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import app.tessera.core.ui.UiTestTags
-import com.composables.icons.lucide.Archive
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Trash2
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -167,12 +165,12 @@ class TesseraSwipeableNoteCardTest {
                         onClick = onClick,
                         onLongClick = {},
                         leftActions = listOf(
-                            SwipeAction("archive", Lucide.Archive, "Archive",
+                            SwipeAction("archive", TesseraIcons.Archive, "Archive",
                                 MaterialTheme.colorScheme.secondaryContainer,
                                 MaterialTheme.colorScheme.onSecondaryContainer, onArchiveFired),
                         ),
                         rightActions = if (withRightActions) listOf(
-                            SwipeAction("delete", Lucide.Trash2, "Delete",
+                            SwipeAction("delete", TesseraIcons.Trash, "Delete",
                                 MaterialTheme.colorScheme.errorContainer,
                                 MaterialTheme.colorScheme.onErrorContainer, onDeleteFired),
                         ) else emptyList(),

@@ -6,10 +6,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.semantics.selected as semanticsSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.TesseraMotion
 import androidx.compose.foundation.border
 import androidx.compose.animation.animateColorAsState
@@ -77,20 +77,6 @@ import app.tessera.core.text.markdownblocks.CellAlign
 import app.tessera.core.text.markdownblocks.TableGrid
 import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.ui.theme.LocalClassicMaterial
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.FormatAlignCenter
-import androidx.compose.material.icons.rounded.FormatAlignLeft
-import androidx.compose.material.icons.rounded.FormatAlignRight
-import androidx.compose.material.icons.rounded.FormatBold
-import androidx.compose.material.icons.rounded.FormatClear
-import androidx.compose.material.icons.rounded.FormatItalic
-import androidx.compose.material.icons.rounded.FormatStrikethrough
-import androidx.compose.material.icons.rounded.FormatUnderlined
-import androidx.compose.material.icons.rounded.Remove
 
 /**
  * Inline table editor. The grid sits DIRECTLY on the editor canvas (no card container — a nested
@@ -216,18 +202,18 @@ fun TableActionsBar(
             enter = fadeIn(TesseraMotion.smoothSpring()) + expandHorizontally(TesseraMotion.smoothSpring(), expandFrom = Alignment.Start),
             exit = fadeOut(TesseraMotion.smoothSpring()) + shrinkHorizontally(TesseraMotion.smoothSpring(), shrinkTowards = Alignment.Start),
         ) {
-            TableActionButton(Icons.Rounded.Close, R.string.table_selection_close, onClick = onExitSelection)
+            TableActionButton(TesseraIcons.Close, R.string.table_selection_close, onClick = onExitSelection)
         }
         if (format != null) {
-            FormatToggle(Icons.Rounded.FormatBold, R.string.toolbar_bold, active = Mark.Bold in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Bold) }
-            FormatToggle(Icons.Rounded.FormatItalic, R.string.toolbar_italic, active = Mark.Italic in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Italic) }
-            FormatToggle(Icons.Rounded.FormatUnderlined, R.string.toolbar_underline, active = Mark.Underline in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Underline) }
-            FormatToggle(Icons.Rounded.FormatStrikethrough, R.string.toolbar_strikethrough, active = Mark.Strike in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Strike) }
-            TableActionButton(Icons.Rounded.FormatClear, R.string.table_plain, enabled = format.canFormat, onClick = format.onPlain)
+            FormatToggle(TesseraIcons.Bold, R.string.toolbar_bold, active = Mark.Bold in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Bold) }
+            FormatToggle(TesseraIcons.Italic, R.string.toolbar_italic, active = Mark.Italic in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Italic) }
+            FormatToggle(TesseraIcons.Underline, R.string.toolbar_underline, active = Mark.Underline in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Underline) }
+            FormatToggle(TesseraIcons.Strikethrough, R.string.toolbar_strikethrough, active = Mark.Strike in format.active, enabled = format.canFormat) { format.onToggleMark(Mark.Strike) }
+            TableActionButton(TesseraIcons.FormatClear, R.string.table_plain, enabled = format.canFormat, onClick = format.onPlain)
             TableGroupSeparator()
-            FormatToggle(Icons.Rounded.FormatAlignLeft, R.string.table_align_left, active = format.align == CellAlign.Left) { format.onAlign(CellAlign.Left) }
-            FormatToggle(Icons.Rounded.FormatAlignCenter, R.string.table_align_center, active = format.align == CellAlign.Center) { format.onAlign(CellAlign.Center) }
-            FormatToggle(Icons.Rounded.FormatAlignRight, R.string.table_align_right, active = format.align == CellAlign.Right) { format.onAlign(CellAlign.Right) }
+            FormatToggle(TesseraIcons.AlignLeft, R.string.table_align_left, active = format.align == CellAlign.Left) { format.onAlign(CellAlign.Left) }
+            FormatToggle(TesseraIcons.AlignCenter, R.string.table_align_center, active = format.align == CellAlign.Center) { format.onAlign(CellAlign.Center) }
+            FormatToggle(TesseraIcons.AlignRight, R.string.table_align_right, active = format.align == CellAlign.Right) { format.onAlign(CellAlign.Right) }
             TableGroupSeparator()
         }
         Text(
@@ -235,8 +221,8 @@ fun TableActionsBar(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TableActionButton(Icons.Rounded.Add, R.string.table_add_row, onClick = onAddRow)
-        TableActionButton(Icons.Rounded.Remove, R.string.table_remove_row, enabled = canRemoveRow, onClick = onRemoveRow)
+        TableActionButton(TesseraIcons.Plus, R.string.table_add_row, onClick = onAddRow)
+        TableActionButton(TesseraIcons.Minus, R.string.table_remove_row, enabled = canRemoveRow, onClick = onRemoveRow)
 
         TableGroupSeparator()
         Text(
@@ -244,16 +230,16 @@ fun TableActionsBar(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TableActionButton(Icons.Rounded.Add, R.string.table_add_column, onClick = onAddColumn)
-        TableActionButton(Icons.Rounded.Remove, R.string.table_remove_column, enabled = canRemoveColumn, onClick = onRemoveColumn)
+        TableActionButton(TesseraIcons.Plus, R.string.table_add_column, onClick = onAddColumn)
+        TableActionButton(TesseraIcons.Minus, R.string.table_remove_column, enabled = canRemoveColumn, onClick = onRemoveColumn)
 
         TableGroupSeparator()
-        TableActionButton(Icons.Rounded.ArrowUpward, R.string.table_move_up, enabled = canMoveUp, onClick = onMoveUp)
-        TableActionButton(Icons.Rounded.ArrowDownward, R.string.table_move_down, enabled = canMoveDown, onClick = onMoveDown)
+        TableActionButton(TesseraIcons.ArrowUp, R.string.table_move_up, enabled = canMoveUp, onClick = onMoveUp)
+        TableActionButton(TesseraIcons.ArrowDown, R.string.table_move_down, enabled = canMoveDown, onClick = onMoveDown)
 
         TableGroupSeparator()
         TableActionButton(
-            icon = Icons.Rounded.Delete,
+            icon = TesseraIcons.Trash,
             contentDescriptionRes = R.string.table_delete,
             tint = if (classic) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
             onClick = onDeleteTable,

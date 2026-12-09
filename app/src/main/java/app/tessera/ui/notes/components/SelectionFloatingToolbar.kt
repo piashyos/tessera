@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.tessera.R
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 
 /**
  * Floating contextual toolbar shown while notes are selected — batch actions live here, in the
@@ -47,14 +45,14 @@ fun SelectionFloatingToolbar(
             if (!isTrashView) {
                 IconButton(onClick = onMove) {
                     Icon(
-                        Icons.AutoMirrored.Rounded.DriveFileMove,
+                        TesseraIcons.FolderMove,
                         contentDescription = stringResource(R.string.note_action_move),
                     )
                 }
             }
             IconButton(onClick = onDelete) {
                 Icon(
-                    Icons.Rounded.Delete,
+                    TesseraIcons.Trash,
                     contentDescription = stringResource(R.string.note_action_delete),
                     tint = MaterialTheme.colorScheme.error,
                 )

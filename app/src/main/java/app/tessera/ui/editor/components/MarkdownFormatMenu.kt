@@ -29,24 +29,12 @@ import androidx.compose.ui.unit.dp
 import app.tessera.R
 import app.tessera.core.text.notedoc.ParagraphKind
 import app.tessera.core.ui.components.TesseraPopup
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.components.classicPopupBlock
 import app.tessera.ui.editor.engine.FormatState
 import app.tessera.ui.editor.engine.ParagraphFormat
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.FormatQuote
-import androidx.compose.material.icons.rounded.Looks3
-import androidx.compose.material.icons.rounded.LooksOne
-import androidx.compose.material.icons.rounded.LooksTwo
-import androidx.compose.material.icons.automirrored.rounded.Notes
-import com.composables.icons.lucide.Heading1
-import com.composables.icons.lucide.Heading2
-import com.composables.icons.lucide.Heading3
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Pilcrow
 import dev.chrisbanes.haze.HazeState
 
 data class FormatEntry(
@@ -59,12 +47,12 @@ data class FormatEntry(
 
 /** The ⋯ catalogue (spec §7): the paragraph kinds the engine has; the divider lives on the bar. */
 fun formatMenuEntries(actions: RichBodyActions, classic: Boolean = false): List<FormatEntry> = listOf(
-    FormatEntry(if (classic) Icons.Rounded.LooksOne else Lucide.Heading1, R.string.editor_style_title, actions::toggleHeading1, ParagraphKind.Title),
-    FormatEntry(if (classic) Icons.Rounded.LooksTwo else Lucide.Heading2, R.string.editor_style_heading, actions::toggleHeading2, ParagraphKind.Heading),
-    FormatEntry(if (classic) Icons.Rounded.Looks3 else Lucide.Heading3, R.string.editor_style_subheading, actions::toggleSubheading, ParagraphKind.Subheading),
-    FormatEntry(if (classic) Icons.AutoMirrored.Rounded.Notes else Lucide.Pilcrow, R.string.editor_style_body, actions::toggleParagraph, ParagraphKind.Body),
-    FormatEntry(Icons.Rounded.Code, R.string.editor_style_mono, actions::toggleCode, ParagraphKind.Mono),
-    FormatEntry(Icons.Rounded.FormatQuote, R.string.toolbar_quote, actions::toggleQuote, ParagraphKind.Quote),
+    FormatEntry(TesseraIcons.Heading1, R.string.editor_style_title, actions::toggleHeading1, ParagraphKind.Title),
+    FormatEntry(TesseraIcons.Heading2, R.string.editor_style_heading, actions::toggleHeading2, ParagraphKind.Heading),
+    FormatEntry(TesseraIcons.Heading3, R.string.editor_style_subheading, actions::toggleSubheading, ParagraphKind.Subheading),
+    FormatEntry(if (classic) TesseraIcons.Notes else TesseraIcons.Pilcrow, R.string.editor_style_body, actions::toggleParagraph, ParagraphKind.Body),
+    FormatEntry(TesseraIcons.Code, R.string.editor_style_mono, actions::toggleCode, ParagraphKind.Mono),
+    FormatEntry(TesseraIcons.Quote, R.string.toolbar_quote, actions::toggleQuote, ParagraphKind.Quote),
 )
 
 /**
@@ -104,7 +92,7 @@ fun MarkdownFormatMenu(
                         headlineContent = { Text(stringResource(entry.labelRes)) },
                         leadingContent = { Icon(imageVector = entry.icon, contentDescription = null) },
                         trailingContent = if (active) {
-                            { Icon(Icons.Rounded.Check, contentDescription = null) }
+                            { Icon(TesseraIcons.Check, contentDescription = null) }
                         } else {
                             null
                         },

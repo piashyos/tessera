@@ -25,9 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Card
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 
@@ -269,7 +267,7 @@ private fun ClassicNoteCard(
               )
               if (isPinned) {
                 Icon(
-                  imageVector = Icons.Rounded.PushPin,
+                  imageVector = TesseraIcons.Pin,
                   contentDescription = null,
                   tint = scheme.onSurfaceVariant,
                   modifier = Modifier.padding(start = TesseraSpacing.xs).size(18.dp),
@@ -293,7 +291,7 @@ private fun ClassicNoteCard(
           ) {
             if (selected) {
               Icon(
-                imageVector = Icons.Rounded.CheckCircle,
+                imageVector = TesseraIcons.CircleCheck,
                 contentDescription = null,
                 tint = scheme.primary,
                 modifier = Modifier.size(20.dp).testTag(TesseraNoteCardTags.SelectedCheck),

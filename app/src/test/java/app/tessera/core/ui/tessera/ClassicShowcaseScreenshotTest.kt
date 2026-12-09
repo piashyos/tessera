@@ -8,11 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -27,6 +22,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.components.TesseraInputField
 import app.tessera.core.ui.components.TesseraPopup
 import app.tessera.core.ui.theme.AccentColor
@@ -96,14 +92,14 @@ class ClassicShowcaseScreenshotTest {
     Column(verticalArrangement = Arrangement.spacedBy(TesseraSpacing.lg)) {
       TesseraTopBar(
         title = { Text("Notes") },
-        navigationIcon = { TesseraTopBarIconButton(onClick = {}, contentDescription = "Back") { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) } },
-        actions = { TesseraTopBarIconButton(onClick = {}, contentDescription = "Search") { Icon(Icons.Rounded.Search, null) } },
+        navigationIcon = { TesseraTopBarIconButton(onClick = {}, contentDescription = "Back") { Icon(TesseraIcons.ArrowBack, null) } },
+        actions = { TesseraTopBarIconButton(onClick = {}, contentDescription = "Search") { Icon(TesseraIcons.Search, null) } },
       )
       TesseraTopBar(
         title = { Text("Notes") },
         centerTitle = true,
-        navigationIcon = { TesseraTopBarIconButton(onClick = {}, contentDescription = "Back") { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) } },
-        actions = { TesseraTopBarIconButton(onClick = {}, contentDescription = "More") { Icon(Icons.Rounded.MoreVert, null) } },
+        navigationIcon = { TesseraTopBarIconButton(onClick = {}, contentDescription = "Back") { Icon(TesseraIcons.ArrowBack, null) } },
+        actions = { TesseraTopBarIconButton(onClick = {}, contentDescription = "More") { Icon(TesseraIcons.MoreVertical, null) } },
       )
     }
   }
@@ -170,7 +166,7 @@ class ClassicShowcaseScreenshotTest {
       TesseraChipRow(
         chips = listOf(
           TesseraChip("all", "All", selected = true),
-          TesseraChip("folder", "Folder", selected = false, leadingIcon = { Icon(Icons.Rounded.Folder, null) }),
+          TesseraChip("folder", "Folder", selected = false, leadingIcon = { Icon(TesseraIcons.Folder, null) }),
           TesseraChip("work", "#work", selected = true),
           TesseraChip("idea", "#idea", selected = false),
           TesseraChip("plans", "#plans", selected = false),
@@ -186,9 +182,9 @@ class ClassicShowcaseScreenshotTest {
       drawerState = rememberDrawerState(initialValue = DrawerValue.Open),
       header = { Text("Tessera") },
       content = {
-        TesseraDrawerItem(label = "All notes", selected = true, onClick = {}, leadingIcon = { Icon(Icons.Rounded.Folder, null) })
-        TesseraDrawerItem(label = "Work", selected = false, onClick = {}, leadingIcon = { Icon(Icons.Rounded.Folder, null) })
-        TesseraDrawerItem(label = "Nested", selected = false, onClick = {}, indentLevel = 1, leadingIcon = { Icon(Icons.Rounded.Folder, null) })
+        TesseraDrawerItem(label = "All notes", selected = true, onClick = {}, leadingIcon = { Icon(TesseraIcons.Folder, null) })
+        TesseraDrawerItem(label = "Work", selected = false, onClick = {}, leadingIcon = { Icon(TesseraIcons.Folder, null) })
+        TesseraDrawerItem(label = "Nested", selected = false, onClick = {}, indentLevel = 1, leadingIcon = { Icon(TesseraIcons.Folder, null) })
       },
       footer = { TesseraDrawerItem(label = "Settings", selected = false, onClick = {}) },
     ) { Text("Screen") }
@@ -206,9 +202,9 @@ class ClassicShowcaseScreenshotTest {
   private fun sheet(dark: Boolean) = capture(dark, "sheet") {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
       Column {
-        TesseraSheetItem(label = "Pin", leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = {})
-        TesseraSheetItem(label = "Move to folder", leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = {})
-        TesseraSheetItem(label = "Delete", leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = {}, destructive = true)
+        TesseraSheetItem(label = "Pin", leadingIcon = { Icon(TesseraIcons.Folder, null) }, onClick = {})
+        TesseraSheetItem(label = "Move to folder", leadingIcon = { Icon(TesseraIcons.Folder, null) }, onClick = {})
+        TesseraSheetItem(label = "Delete", leadingIcon = { Icon(TesseraIcons.Folder, null) }, onClick = {}, destructive = true)
       }
     }
   }

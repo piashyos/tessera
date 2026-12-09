@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -50,6 +48,7 @@ import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.preferences.ThemePalette
 import app.tessera.core.preferences.ThemeStyle
 import app.tessera.core.ui.UiTestTags
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraMotion
 import app.tessera.core.ui.theme.TesseraSpacing
@@ -62,16 +61,6 @@ import app.tessera.ui.settings.components.SettingsRow
 import app.tessera.ui.settings.components.classicTileShapes
 import app.tessera.ui.settings.components.settingsTileColor
 import app.tessera.ui.settings.components.ThemePickerSheet
-import com.composables.icons.lucide.Blend
-import com.composables.icons.lucide.Grip
-import com.composables.icons.lucide.Heading
-import com.composables.icons.lucide.Image
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.PanelLeft
-import com.composables.icons.lucide.PenLine
-import com.composables.icons.lucide.Sparkles
-import com.composables.icons.lucide.SunMoon
-import com.composables.icons.lucide.Waves
 import kotlin.math.roundToInt
 
 /** Everything about how the app looks: theme, background gradient and its animation, film grain. */
@@ -119,7 +108,7 @@ fun AppearanceScreen(
                         modifier = Modifier.testTag(UiTestTags.AppearanceBack),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            imageVector = TesseraIcons.ArrowBack,
                             contentDescription = stringResource(R.string.settings_back),
                         )
                     }
@@ -149,7 +138,7 @@ fun AppearanceScreen(
                 SettingsGroup(first = true) {
                     SettingsRow(
                         modifier = Modifier.testTag(UiTestTags.AppearanceClassicRow),
-                        leadingIcon = Lucide.Sparkles,
+                        leadingIcon = TesseraIcons.Sparkles,
                         title = stringResource(R.string.settings_classic_material_title),
                         subtitle = stringResource(R.string.settings_classic_material_subtitle),
                         checked = state.classicMaterial,
@@ -164,7 +153,7 @@ fun AppearanceScreen(
                     )
                     SettingsRow(
                         modifier = Modifier.testTag(UiTestTags.AppearanceThemeRow),
-                        leadingIcon = Lucide.SunMoon,
+                        leadingIcon = TesseraIcons.SunMoon,
                         title = stringResource(R.string.settings_theme_sheet_title),
                         subtitle = themeChoiceLabel(state.themeMode),
                         onClick = { showThemeSheet = true },
@@ -174,7 +163,7 @@ fun AppearanceScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(ClassicTileGap)) {
                             SettingsRow(
                                 modifier = Modifier.testTag(UiTestTags.AppearanceGradientRow),
-                                leadingIcon = Lucide.Blend,
+                                leadingIcon = TesseraIcons.Blend,
                                 title = stringResource(R.string.settings_gradient_title),
                                 subtitle = stringResource(R.string.settings_gradient_subtitle),
                                 checked = state.gradientEnabled,
@@ -190,7 +179,7 @@ fun AppearanceScreen(
                             RevealVisibility(visible = state.gradientEnabled) {
                                 SettingsRow(
                                     modifier = Modifier.testTag(UiTestTags.AppearanceMotionRow),
-                                    leadingIcon = Lucide.Waves,
+                                    leadingIcon = TesseraIcons.Waves,
                                     title = stringResource(R.string.settings_background_motion_title),
                                     subtitle = stringResource(R.string.settings_background_motion_subtitle),
                                     checked = state.backgroundMotionEnabled,
@@ -206,7 +195,7 @@ fun AppearanceScreen(
                             }
                             SettingsRow(
                                 modifier = Modifier.testTag(UiTestTags.AppearanceGrainRow),
-                                leadingIcon = Lucide.Grip,
+                                leadingIcon = TesseraIcons.Grip,
                                 title = stringResource(R.string.settings_grain_title),
                                 subtitle = stringResource(R.string.settings_grain_subtitle),
                                 checked = state.grainEnabled,
@@ -242,9 +231,9 @@ fun AppearanceScreen(
             item {
                 RevealVisibility(visible = !state.classicMaterial) {
                     SettingsGroup(label = stringResource(R.string.settings_serif_section)) {
-                        SerifRow(SerifPlace.EDITOR, Lucide.PenLine, R.string.settings_serif_editor, R.string.settings_serif_editor_subtitle, state, onSetSerif)
-                        SerifRow(SerifPlace.HEADERS, Lucide.Heading, R.string.settings_serif_headers, R.string.settings_serif_headers_subtitle, state, onSetSerif)
-                        SerifRow(SerifPlace.DRAWER, Lucide.PanelLeft, R.string.settings_serif_drawer, R.string.settings_serif_drawer_subtitle, state, onSetSerif)
+                        SerifRow(SerifPlace.EDITOR, TesseraIcons.PenLine, R.string.settings_serif_editor, R.string.settings_serif_editor_subtitle, state, onSetSerif)
+                        SerifRow(SerifPlace.HEADERS, TesseraIcons.Heading, R.string.settings_serif_headers, R.string.settings_serif_headers_subtitle, state, onSetSerif)
+                        SerifRow(SerifPlace.DRAWER, TesseraIcons.PanelLeft, R.string.settings_serif_drawer, R.string.settings_serif_drawer_subtitle, state, onSetSerif)
                     }
                 }
             }
@@ -252,7 +241,7 @@ fun AppearanceScreen(
                 SettingsGroup(modifier = Modifier.padding(top = TesseraSpacing.xxl)) {
                     SettingsRow(
                         modifier = Modifier.testTag(AppearanceCoverGradientRowTag),
-                        leadingIcon = Lucide.Image,
+                        leadingIcon = TesseraIcons.Image,
                         title = stringResource(R.string.settings_cover_gradient_title),
                         subtitle = stringResource(R.string.settings_cover_gradient_subtitle),
                         checked = state.coverGradient,

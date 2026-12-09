@@ -1,5 +1,6 @@
 package app.tessera.core.ui.tessera
 
+import app.tessera.core.ui.tessera.icons.allTesseraIcons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,6 +26,11 @@ class EntityIconTest {
       ),
       keys.take(30),
     )
+  }
+
+  @Test fun everyCatalogKey_isAVectorFromTesseraIcons() {
+    val glyphs = allTesseraIcons().values
+    LucideIconSet.forEach { icon -> assertTrue(icon.key, glyphs.any { it === icon.image }) }
   }
 
   @Test fun everyLucideIcon_hasItsOwnNonBlankLabel() {

@@ -1,8 +1,6 @@
 package app.tessera.core.ui.tessera
 
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -17,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.TesseraTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,7 +40,7 @@ class TesseraBottomSheetTest {
       TesseraTheme(darkTheme = false, dynamicColor = false) {
         TesseraSheetItem(
           label = "Delete",
-          leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+          leadingIcon = { Icon(TesseraIcons.Trash, contentDescription = null) },
           onClick = { clicks += 1 },
           destructive = true,
         )
@@ -57,7 +56,7 @@ class TesseraBottomSheetTest {
       TesseraTheme(darkTheme = false, dynamicColor = false) {
         TesseraSheetItem(
           label = "Archive",
-          leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+          leadingIcon = { Icon(TesseraIcons.Trash, contentDescription = null) },
           onClick = {},
         )
       }

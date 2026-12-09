@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.TesseraMotion
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,9 +46,6 @@ import app.tessera.core.ui.tessera.EntityIconView
 import app.tessera.core.ui.tessera.rememberTagChipColors
 import app.tessera.core.ui.tessera.rememberTagIcon
 import app.tessera.core.ui.theme.LocalClassicMaterial
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 
 @Composable
 fun TagChipsExpandable(
@@ -111,7 +109,7 @@ fun TagChipsExpandable(
                         trailingIcon = if (editable) {
                             {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
+                                    imageVector = TesseraIcons.Close,
                                     contentDescription = stringResource(R.string.editor_remove_tag, tag),
                                     modifier = Modifier.size(InputChipDefaults.IconSize),
                                 )
@@ -145,7 +143,7 @@ fun TagChipsExpandable(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Close,
+                                        imageVector = TesseraIcons.Close,
                                         contentDescription = stringResource(R.string.editor_remove_tag, tag),
                                         modifier = Modifier.size(12.dp),
                                     )
@@ -162,7 +160,7 @@ fun TagChipsExpandable(
                     colors = IconButtonDefaults.iconButtonColors(containerColor = addBackdrop),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
+                        imageVector = TesseraIcons.Plus,
                         contentDescription = stringResource(R.string.editor_add_tag),
                     )
                 }
@@ -175,7 +173,7 @@ fun TagChipsExpandable(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.Add,
+                            imageVector = TesseraIcons.Plus,
                             contentDescription = stringResource(R.string.editor_add_tag),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(15.dp),

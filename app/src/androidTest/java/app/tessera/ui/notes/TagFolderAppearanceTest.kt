@@ -1,8 +1,18 @@
 package app.tessera.ui.notes
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.graphics.vector.toPath
 import app.tessera.R
 import app.tessera.core.ui.UiTestTags
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.AccentColor
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlin.math.abs
@@ -173,6 +183,7 @@ class TagFolderAppearanceTest : AppearanceAppTest() {
         openDrawer()
         // the glyph before: the default filled folder — its middle is ink (the Lucide briefcase is hollow there, between its two uprights)
         val coreBefore = core(folderRowLabel("Errands")!!)
+        val before = glyphOverlap(folderRowLabel("Errands")!!)
         editFolder("Errands")
         assertTrue("the drawer stays open under the popup (D7)", drawerOpen())
         assertEquals("the field holds the folder's name", "Errands", nameField().text)
@@ -197,11 +208,14 @@ class TagFolderAppearanceTest : AppearanceAppTest() {
         val green = AccentColor.Green.content(dark)
         val strokes = d.screenshot().count(zone) { near(it, green, 40) }
         val coreAfter = core(row)
+        val after = glyphOverlap(row)
         d.log("drawer row Projects ${row.bounds}: green content ${hex(green)} in the icon zone $zone: $strokes px; ink in the icon's middle: before (folder) $coreBefore, after $coreAfter")
+        d.log("drawer row glyph overlap with the reference renders: before $before, after $after")
         d.save("folder-edit-drawer-after")
         assertTrue("the row's icon is drawn in green ($strokes px in $zone)", strokes >= 8)
         assertTrue("before: the default filled folder (ink in its middle $coreBefore)", coreBefore >= 0.8)
-        assertTrue("after: the hollow briefcase, not the folder (ink in its middle $coreAfter)", coreAfter <= 0.3)
+        assertGlyph("before", before, expected = "folder", other = "briefcase")
+        assertGlyph("after", after, expected = "briefcase", other = "folder")
 
         val f = folderRow("f-errands")!!
         assertEquals("Projects", f.name)
@@ -222,6 +236,67 @@ class TagFolderAppearanceTest : AppearanceAppTest() {
         val square = Rect(cx - h, row.bounds.centerY() - h, cx + h, row.bounds.centerY() + h)
         return shot.count(square) { !near(it, bg, 24) }.toDouble() / (square.width() * square.height())
     }
+
+    private val referenceGlyphs = mapOf("folder" to TesseraIcons.Folder, "briefcase" to TesseraIcons.Briefcase)
+
+    private fun assertGlyph(moment: String, overlap: Map<String, Double>, expected: String, other: String) {
+        val mine = overlap.getValue(expected)
+        val theirs = overlap.getValue(other)
+        assertTrue("$moment: the row's glyph is the $expected (overlap $overlap)", mine >= GlyphMatch)
+        assertTrue("$moment: the row's glyph is closer to the $expected than to the $other by $GlyphMargin (overlap $overlap)", mine - theirs >= GlyphMargin)
+    }
+
+    private fun glyphOverlap(row: UiNode): Map<String, Double> {
+        val shot = d.screenshot()
+        val zone = iconZone(row)
+        val bg = shot.mode(zone)
+        val far = (zone.top until zone.bottom).maxOf { y -> (zone.left until zone.right).maxOf { x -> distance(shot.getPixel(x, y), bg) } }
+        val size = d.dp(18f)
+        val left = row.bounds.left - d.dp(12f) - size
+        val top = row.bounds.centerY() - size / 2
+        val seen = Array(size + 2 * GlyphSlack) { y ->
+            BooleanArray(size + 2 * GlyphSlack) { x ->
+                distance(shot.getPixel(left - GlyphSlack + x, top - GlyphSlack + y), bg) * 2 >= far
+            }
+        }
+        return referenceGlyphs.mapValues { (_, glyph) ->
+            val drawn = glyphMask(glyph, size)
+            (0..2 * GlyphSlack).maxOf { dy ->
+                (0..2 * GlyphSlack).maxOf { dx ->
+                    var both = 0
+                    var either = 0
+                    for (y in 0 until size) {
+                        for (x in 0 until size) {
+                            val a = drawn[y][x]
+                            val b = seen[y + dy][x + dx]
+                            if (a && b) both++
+                            if (a || b) either++
+                        }
+                    }
+                    both.toDouble() / either
+                }
+            }
+        }
+    }
+
+    private fun glyphMask(glyph: ImageVector, size: Int): Array<BooleanArray> {
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.scale(size / glyph.viewportWidth, size / glyph.viewportHeight)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        glyph.root.forEach { node ->
+            val vector = node as? VectorPath ?: error("${glyph.name}: a group inside the glyph")
+            val path = vector.pathData.toPath().asAndroidPath()
+            path.fillType = if (vector.pathFillType == PathFillType.EvenOdd) Path.FillType.EVEN_ODD else Path.FillType.WINDING
+            canvas.drawPath(path, paint)
+        }
+        return Array(size) { y -> BooleanArray(size) { x -> android.graphics.Color.alpha(bitmap.getPixel(x, y)) >= 128 } }
+    }
+
+    private fun distance(a: Int, b: Int) =
+        abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)) +
+            abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)) +
+            abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b))
 
     // ------------------------------------------------------------------ §6.4-3, the name
 
@@ -329,5 +404,10 @@ class TagFolderAppearanceTest : AppearanceAppTest() {
 
     private fun near(a: Int, b: Int, tol: Int) = near(a, androidx.compose.ui.graphics.Color(b), tol)
 
-    private companion object { const val House = "🏠" }
+    private companion object {
+        const val House = "🏠"
+        const val GlyphSlack = 3
+        const val GlyphMatch = 0.8
+        const val GlyphMargin = 0.15
+    }
 }

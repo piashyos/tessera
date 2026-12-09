@@ -18,11 +18,8 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import app.tessera.core.ui.UiTestTags
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.TesseraTheme
-import com.composables.icons.lucide.Archive
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Pin
-import com.composables.icons.lucide.Trash2
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -95,7 +92,7 @@ class TesseraSwipeableNoteCardScreenshotTest {
             leftActions = listOf(
                 SwipeAction(
                     key = "archive",
-                    icon = Lucide.Archive,
+                    icon = TesseraIcons.Archive,
                     label = "Archive",
                     container = MaterialTheme.colorScheme.secondaryContainer,
                     content = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -105,7 +102,7 @@ class TesseraSwipeableNoteCardScreenshotTest {
             rightActions = listOf(
                 SwipeAction(
                     key = "pin",
-                    icon = Lucide.Pin,
+                    icon = TesseraIcons.Pin,
                     label = "Pin",
                     container = MaterialTheme.colorScheme.secondaryContainer,
                     content = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -113,7 +110,7 @@ class TesseraSwipeableNoteCardScreenshotTest {
                 ),
                 SwipeAction(
                     key = "delete",
-                    icon = Lucide.Trash2,
+                    icon = TesseraIcons.Trash,
                     label = "Delete",
                     container = MaterialTheme.colorScheme.errorContainer,
                     content = MaterialTheme.colorScheme.onErrorContainer,

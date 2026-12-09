@@ -13,10 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -40,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.R
 import app.tessera.core.ui.components.TesseraInputField
 import app.tessera.core.ui.theme.LocalClassicMaterial
@@ -210,29 +207,25 @@ private fun MemberRoleMenu(
             text = stringResource(roleLabel(role)),
             onClick = { expanded = true },
         )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            AssignableRoles.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(roleLabel(option))) },
-                    onClick = {
-                        expanded = false
-                        if (option != role) onChangeRole(option)
-                    },
-                )
-            }
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(R.string.members_remove),
-                        color = if (LocalClassicMaterial.current) Color.Unspecified else MaterialTheme.colorScheme.error,
+        TesseraMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            groups = listOf(
+                AssignableRoles.map { option ->
+                    TesseraMenuItem(
+                        text = stringResource(roleLabel(option)),
+                        onClick = { if (option != role) onChangeRole(option) },
                     )
                 },
-                onClick = {
-                    expanded = false
-                    onRemove()
-                },
-            )
-        }
+                listOf(
+                    TesseraMenuItem(
+                        text = stringResource(R.string.members_remove),
+                        onClick = onRemove,
+                        destructive = true,
+                    ),
+                ),
+            ),
+        )
     }
 }
 
@@ -276,14 +269,18 @@ private fun InviteSection(
                     text = stringResource(roleLabel(role)),
                     onClick = { roleMenu = true },
                 )
-                DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
-                    AssignableRoles.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(roleLabel(option))) },
-                            onClick = { role = option; roleMenu = false },
-                        )
-                    }
-                }
+                TesseraMenu(
+                    expanded = roleMenu,
+                    onDismissRequest = { roleMenu = false },
+                    groups = listOf(
+                        AssignableRoles.map { option ->
+                            TesseraMenuItem(
+                                text = stringResource(roleLabel(option)),
+                                onClick = { role = option },
+                            )
+                        },
+                    ),
+                )
             }
         }
         Row(
@@ -319,7 +316,7 @@ private fun RoleBadge(text: String, modifier: Modifier = Modifier, onClick: (() 
         if (onClick != null) {
             TextButton(onClick = onClick, modifier = modifier) {
                 Text(text)
-                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+                Icon(TesseraIcons.CaretDown, contentDescription = null)
             }
         } else {
             Text(text, modifier = modifier)

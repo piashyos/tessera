@@ -35,43 +35,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.tessera.R
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraTheme
-import com.composables.icons.lucide.Heading1
-import com.composables.icons.lucide.Heading2
-import com.composables.icons.lucide.IndentDecrease
-import com.composables.icons.lucide.IndentIncrease
-import com.composables.icons.lucide.Link
-import com.composables.icons.lucide.ListMinus
-import com.composables.icons.lucide.Lucide
 import app.tessera.core.text.notedoc.ListType
 import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.text.notedoc.ParagraphKind
 import app.tessera.ui.editor.engine.FormatState
 import app.tessera.ui.editor.engine.ParagraphFormat
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
-import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
-import androidx.compose.material.icons.automirrored.rounded.Notes
-import androidx.compose.material.icons.automirrored.rounded.Redo
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.TableChart
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.FormatBold
-import androidx.compose.material.icons.rounded.FormatItalic
-import androidx.compose.material.icons.rounded.FormatListNumbered
-import androidx.compose.material.icons.rounded.FormatQuote
-import androidx.compose.material.icons.rounded.FormatStrikethrough
-import androidx.compose.material.icons.rounded.FormatUnderlined
-import androidx.compose.material.icons.rounded.Link as LinkIcon
-import androidx.compose.material.icons.rounded.LooksOne
-import androidx.compose.material.icons.rounded.LooksTwo
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Remove
 
 /**
  * IME-anchored formatting bar that replaces the old `MarkdownToolbar`. A horizontally-scrollable 48dp row of 36dp toggle buttons grouped by
@@ -104,8 +75,8 @@ fun EditorFormatBar(
     horizontalArrangement = if (classic) Arrangement.Start else Arrangement.spacedBy(2.dp),
   ) {
     // Pinned: [↶][↷]
-    FormatToggle(Icons.AutoMirrored.Rounded.Undo, R.string.toolbar_undo, active = false, toggle = false, enabled = fs.canUndo) { actions?.undo() }
-    FormatToggle(Icons.AutoMirrored.Rounded.Redo, R.string.toolbar_redo, active = false, toggle = false, enabled = fs.canRedo) { actions?.redo() }
+    FormatToggle(TesseraIcons.Undo, R.string.toolbar_undo, active = false, toggle = false, enabled = fs.canUndo) { actions?.undo() }
+    FormatToggle(TesseraIcons.Redo, R.string.toolbar_redo, active = false, toggle = false, enabled = fs.canRedo) { actions?.redo() }
     GroupSeparator()
 
     Row(
@@ -116,35 +87,35 @@ fun EditorFormatBar(
       horizontalArrangement = if (classic) Arrangement.Start else Arrangement.spacedBy(2.dp),
     ) {
       // The lists come first so they are in the frame of a phone, then marks, headings, indents, blocks.
-      FormatToggle(Icons.Rounded.Checklist, R.string.toolbar_checklist, isList(ListType.Check)) { actions?.toggleTaskList() }
-      FormatToggle(Icons.AutoMirrored.Rounded.FormatListBulleted, R.string.toolbar_bullet, isList(ListType.Bullet)) { actions?.toggleBulletList() }
-      FormatToggle(if (classic) Icons.AutoMirrored.Rounded.Notes else Lucide.ListMinus, R.string.editor_list_dash, isList(ListType.Dash)) { actions?.toggleDashList() }
-      FormatToggle(Icons.Rounded.FormatListNumbered, R.string.toolbar_ordered, isList(ListType.Number)) { actions?.toggleOrderedList() }
+      FormatToggle(TesseraIcons.ListChecks, R.string.toolbar_checklist, isList(ListType.Check)) { actions?.toggleTaskList() }
+      FormatToggle(TesseraIcons.ListBulleted, R.string.toolbar_bullet, isList(ListType.Bullet)) { actions?.toggleBulletList() }
+      FormatToggle(if (classic) TesseraIcons.Notes else TesseraIcons.ListMinus, R.string.editor_list_dash, isList(ListType.Dash)) { actions?.toggleDashList() }
+      FormatToggle(TesseraIcons.ListOrdered, R.string.toolbar_ordered, isList(ListType.Number)) { actions?.toggleOrderedList() }
       GroupSeparator()
-      FormatToggle(Icons.Rounded.FormatBold, R.string.toolbar_bold, marked(Mark.Bold)) { actions?.toggleBold() }
-      FormatToggle(Icons.Rounded.FormatItalic, R.string.toolbar_italic, marked(Mark.Italic)) { actions?.toggleItalic() }
-      FormatToggle(Icons.Rounded.FormatUnderlined, R.string.toolbar_underline, marked(Mark.Underline)) { actions?.toggleUnderline() }
-      FormatToggle(Icons.Rounded.FormatStrikethrough, R.string.toolbar_strikethrough, marked(Mark.Strike)) { actions?.toggleStrikethrough() }
-      FormatToggle(if (classic) Icons.Rounded.LinkIcon else Lucide.Link, R.string.editor_link, active = fs.link != null, enabled = fs.canLink, onClick = onLinkClick)
+      FormatToggle(TesseraIcons.Bold, R.string.toolbar_bold, marked(Mark.Bold)) { actions?.toggleBold() }
+      FormatToggle(TesseraIcons.Italic, R.string.toolbar_italic, marked(Mark.Italic)) { actions?.toggleItalic() }
+      FormatToggle(TesseraIcons.Underline, R.string.toolbar_underline, marked(Mark.Underline)) { actions?.toggleUnderline() }
+      FormatToggle(TesseraIcons.Strikethrough, R.string.toolbar_strikethrough, marked(Mark.Strike)) { actions?.toggleStrikethrough() }
+      FormatToggle(TesseraIcons.Link, R.string.editor_link, active = fs.link != null, enabled = fs.canLink, onClick = onLinkClick)
       GroupSeparator()
-      FormatToggle(if (classic) Icons.Rounded.LooksOne else Lucide.Heading1, R.string.toolbar_h1, kind == ParagraphKind.Title) { actions?.toggleHeading1() }
-      FormatToggle(if (classic) Icons.Rounded.LooksTwo else Lucide.Heading2, R.string.toolbar_h2, kind == ParagraphKind.Heading) { actions?.toggleHeading2() }
+      FormatToggle(TesseraIcons.Heading1, R.string.toolbar_h1, kind == ParagraphKind.Title) { actions?.toggleHeading1() }
+      FormatToggle(TesseraIcons.Heading2, R.string.toolbar_h2, kind == ParagraphKind.Heading) { actions?.toggleHeading2() }
       GroupSeparator()
-      FormatToggle(if (classic) Icons.AutoMirrored.Rounded.FormatIndentIncrease else Lucide.IndentIncrease, R.string.editor_indent, active = false, toggle = false, enabled = fs.canIndent) { actions?.indent() }
-      FormatToggle(if (classic) Icons.AutoMirrored.Rounded.FormatIndentDecrease else Lucide.IndentDecrease, R.string.editor_outdent, active = false, toggle = false, enabled = fs.canOutdent) { actions?.outdent() }
+      FormatToggle(TesseraIcons.IndentIncrease, R.string.editor_indent, active = false, toggle = false, enabled = fs.canIndent) { actions?.indent() }
+      FormatToggle(TesseraIcons.IndentDecrease, R.string.editor_outdent, active = false, toggle = false, enabled = fs.canOutdent) { actions?.outdent() }
       GroupSeparator()
-      FormatToggle(Icons.Rounded.FormatQuote, R.string.toolbar_quote, kind == ParagraphKind.Quote) { actions?.toggleQuote() }
-      FormatToggle(Icons.Rounded.Code, R.string.toolbar_code, kind == ParagraphKind.Mono) { actions?.toggleCode() }
-      FormatToggle(Icons.Rounded.Remove, R.string.toolbar_divider, active = false, toggle = false) { actions?.insertHorizontalRule() }
+      FormatToggle(TesseraIcons.Quote, R.string.toolbar_quote, kind == ParagraphKind.Quote) { actions?.toggleQuote() }
+      FormatToggle(TesseraIcons.Code, R.string.toolbar_code, kind == ParagraphKind.Mono) { actions?.toggleCode() }
+      FormatToggle(TesseraIcons.Minus, R.string.toolbar_divider, active = false, toggle = false) { actions?.insertHorizontalRule() }
       GroupSeparator()
-      FormatToggle(Icons.Rounded.TableChart, R.string.toolbar_table, active = false, toggle = false) { actions?.insertTable() }
-      FormatToggle(Icons.Rounded.Image, R.string.toolbar_image, active = false, toggle = false) { actions?.onInsertImage() }
-      FormatToggle(Icons.Rounded.PhotoCamera, R.string.toolbar_camera, active = false, toggle = false) { actions?.onCaptureImage() }
+      FormatToggle(TesseraIcons.Table, R.string.toolbar_table, active = false, toggle = false) { actions?.insertTable() }
+      FormatToggle(TesseraIcons.Image, R.string.toolbar_image, active = false, toggle = false) { actions?.onInsertImage() }
+      FormatToggle(TesseraIcons.Camera, R.string.toolbar_camera, active = false, toggle = false) { actions?.onCaptureImage() }
     }
 
     GroupSeparator()
     // Pinned: [⋯] — toggles the block-format panel the caller renders directly above this bar.
-    FormatToggle(Icons.Rounded.MoreHoriz, R.string.toolbar_more, active = menuExpanded, onClick = onToggleMenu)
+    FormatToggle(TesseraIcons.MoreHorizontal, R.string.toolbar_more, active = menuExpanded, onClick = onToggleMenu)
   }
 }
 

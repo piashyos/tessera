@@ -12,8 +12,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +38,7 @@ import app.tessera.R
 import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.tessera.TesseraBottomSheet
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.theme.serifAt
@@ -95,7 +94,7 @@ fun LicensesScreen(
                         modifier = Modifier.testTag(UiTestTags.LicensesBack),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            imageVector = TesseraIcons.ArrowBack,
                             contentDescription = stringResource(R.string.settings_back),
                         )
                     }

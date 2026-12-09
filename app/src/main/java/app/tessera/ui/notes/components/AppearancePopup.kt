@@ -23,10 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -76,6 +72,7 @@ import app.tessera.core.ui.tessera.TesseraChipRow
 import app.tessera.core.ui.tessera.TesseraDrawerItem
 import app.tessera.core.ui.tessera.deviceEmojiCategories
 import app.tessera.core.ui.tessera.emojiMatches
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.tessera.lucideIconLabelRes
 import app.tessera.core.ui.tessera.chipColors
 import app.tessera.core.ui.tessera.parseEntityIcon
@@ -276,7 +273,7 @@ fun AppearancePopup(
                     iconTouched = true
                 },
             ) {
-                Icon(Icons.Rounded.Block, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                Icon(TesseraIcons.Block, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
             }
         }
         if (!emojiTab) {
@@ -367,7 +364,7 @@ private fun ColorDot(accent: AccentColor, selected: Boolean, onClick: () -> Unit
                     .then(if (selected) Modifier.border(BorderStroke(2.dp, MaterialTheme.colorScheme.primary), CircleShape) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = roles.onAccent, modifier = Modifier.size(18.dp))
+                if (selected) Icon(TesseraIcons.Check, contentDescription = null, tint = roles.onAccent, modifier = Modifier.size(18.dp))
             }
         }
         return
@@ -381,7 +378,7 @@ private fun ColorDot(accent: AccentColor, selected: Boolean, onClick: () -> Unit
                 .border(BorderStroke(1.5.dp, colors.content), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.content, modifier = Modifier.size(18.dp))
+            if (selected) Icon(TesseraIcons.Check, contentDescription = null, tint = colors.content, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -409,7 +406,7 @@ private fun NoColorDot(selected: Boolean, label: String, onClick: () -> Unit) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            if (selected) Icon(TesseraIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -552,7 +549,7 @@ private fun FolderPreview(name: String, color: AccentColor?, icon: EntityIcon?) 
                 if (icon != null) {
                     EntityIconView(icon, tint = classicTint, size = 24.dp)
                 } else {
-                    Icon(Icons.Rounded.Folder, contentDescription = null, tint = classicTint)
+                    Icon(TesseraIcons.Folder, contentDescription = null, tint = classicTint)
                 }
             },
         )
@@ -572,7 +569,7 @@ private fun FolderPreview(name: String, color: AccentColor?, icon: EntityIcon?) 
             if (icon != null) {
                 EntityIconView(icon, tint = tint, size = 18.dp)
             } else {
-                Icon(Icons.Rounded.Folder, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                Icon(TesseraIcons.Folder, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
             }
             Text(
                 text = name.ifEmpty { stringResource(R.string.folders_new_hint) },

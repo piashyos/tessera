@@ -32,10 +32,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
-import com.composables.icons.lucide.ChevronRight
-import com.composables.icons.lucide.Lucide
 
 /**
  * A single row inside a [SettingsGroup]: optional leading icon, a title with an optional subtitle,
@@ -290,7 +289,7 @@ fun SettingsValue(text: String) {
 @Composable
 fun SettingsChevron() {
     Icon(
-        imageVector = Lucide.ChevronRight,
+        imageVector = TesseraIcons.ChevronRight,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(20.dp),

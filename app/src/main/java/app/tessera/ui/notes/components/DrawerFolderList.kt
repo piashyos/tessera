@@ -25,11 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -81,7 +76,10 @@ import app.tessera.R
 import app.tessera.core.ui.tessera.EntityIconView
 import app.tessera.core.ui.tessera.TesseraDrawerItem
 import app.tessera.core.ui.tessera.TesseraDrawerItemTags
+import app.tessera.core.ui.tessera.TesseraMenu
+import app.tessera.core.ui.tessera.TesseraMenuItem
 import app.tessera.core.ui.tessera.chipColors
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.tessera.parseEntityIcon
 import app.tessera.core.ui.theme.AccentColor
 import app.tessera.core.ui.theme.LocalClassicMaterial
@@ -537,13 +535,13 @@ private fun DrawerFolderRow(
         if (icon != null) {
           EntityIconView(icon, tint = classicIconColor, size = 24.dp)
         } else {
-          Icon(Icons.Rounded.Folder, contentDescription = null, tint = classicIconColor)
+          Icon(TesseraIcons.Folder, contentDescription = null, tint = classicIconColor)
         }
       },
       trailing = {
         Box {
           IconButton(onClick = { menuOpen = true }, interactionSource = moreInteractionSource) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.folders_more))
+            Icon(TesseraIcons.MoreVertical, contentDescription = stringResource(R.string.folders_more))
           }
           FolderActionsMenu(
             expanded = menuOpen,
@@ -551,7 +549,6 @@ private fun DrawerFolderRow(
             onEdit = onEdit,
             onAddSubfolder = onAddSubfolder,
             onDelete = onDelete,
-            deleteColor = Color.Unspecified,
           )
         }
       },
@@ -578,7 +575,7 @@ private fun DrawerFolderRow(
       EntityIconView(icon, tint = iconColor, size = 18.dp)
     } else {
       Icon(
-        Icons.Rounded.Folder,
+        TesseraIcons.Folder,
         contentDescription = null,
         modifier = Modifier.size(18.dp),
         tint = iconColor,
@@ -597,7 +594,7 @@ private fun DrawerFolderRow(
     // One "⋮" instead of the separate add / delete buttons: edit, new subfolder (roots only), delete.
     Box {
       DrawerFolderAction(
-        icon = Icons.Rounded.MoreVert,
+        icon = TesseraIcons.MoreVertical,
         contentDescription = stringResource(R.string.folders_more),
         tint = contentColor,
         onClick = { menuOpen = true },
@@ -609,7 +606,6 @@ private fun DrawerFolderRow(
         onEdit = onEdit,
         onAddSubfolder = onAddSubfolder,
         onDelete = onDelete,
-        deleteColor = MaterialTheme.colorScheme.error,
       )
     }
   }
@@ -622,24 +618,35 @@ private fun FolderActionsMenu(
   onEdit: () -> Unit,
   onAddSubfolder: (() -> Unit)?,
   onDelete: () -> Unit,
-  deleteColor: Color,
 ) {
-  DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-    DropdownMenuItem(
-      text = { Text(stringResource(R.string.folders_edit)) },
-      onClick = { onDismiss(); onEdit() },
-    )
-    if (onAddSubfolder != null) {
-      DropdownMenuItem(
-        text = { Text(stringResource(R.string.folders_create_subfolder)) },
-        onClick = { onDismiss(); onAddSubfolder() },
-      )
-    }
-    DropdownMenuItem(
-      text = { Text(stringResource(R.string.folders_delete), color = deleteColor) },
-      onClick = { onDismiss(); onDelete() },
-    )
-  }
+  TesseraMenu(
+    expanded = expanded,
+    onDismissRequest = onDismiss,
+    groups = listOf(
+      listOfNotNull(
+        TesseraMenuItem(
+          text = stringResource(R.string.folders_edit),
+          icon = TesseraIcons.Pencil,
+          onClick = onEdit,
+        ),
+        onAddSubfolder?.let {
+          TesseraMenuItem(
+            text = stringResource(R.string.folders_create_subfolder),
+            icon = TesseraIcons.FolderAdd,
+            onClick = it,
+          )
+        },
+      ),
+      listOf(
+        TesseraMenuItem(
+          text = stringResource(R.string.folders_delete),
+          icon = TesseraIcons.Trash,
+          destructive = true,
+          onClick = onDelete,
+        ),
+      ),
+    ),
+  )
 }
 
 @Composable

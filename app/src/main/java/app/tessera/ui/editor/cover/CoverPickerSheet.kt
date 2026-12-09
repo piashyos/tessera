@@ -26,9 +26,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +50,7 @@ import app.tessera.core.ui.components.TesseraInputField
 import app.tessera.core.ui.tessera.TesseraBottomSheet
 import app.tessera.core.ui.tessera.TesseraChip
 import app.tessera.core.ui.tessera.TesseraChipRow
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.TesseraMotion
 import app.tessera.core.ui.theme.TesseraShape
 import app.tessera.core.ui.theme.TesseraSpacing
@@ -135,7 +133,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSearch
         shape = TesseraShape.pill,
         imeAction = ImeAction.Search,
         onImeAction = onSearch,
-        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+        leadingIcon = { Icon(TesseraIcons.Search, contentDescription = null) },
         trailingIcon = {
             Box(Modifier.size(ClearIconSize)) {
                 AnimatedVisibility(
@@ -144,7 +142,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSearch
                     exit = fadeOut(TesseraMotion.smoothSpring()),
                 ) {
                     Icon(
-                        Icons.Rounded.Close,
+                        TesseraIcons.Close,
                         contentDescription = stringResource(R.string.cover_picker_clear),
                         modifier = Modifier
                             .size(ClearIconSize)

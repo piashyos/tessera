@@ -9,16 +9,7 @@ import androidx.compose.ui.res.stringResource
 import app.tessera.R
 import app.tessera.core.ui.tessera.TesseraBottomSheet
 import app.tessera.core.ui.tessera.TesseraSheetItem
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Sell
-import androidx.compose.material.icons.rounded.Unarchive
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 
 @Composable
 fun NoteActionsSheet(
@@ -52,14 +43,14 @@ fun NoteActionsSheet(
     if (onRestore != null) {
       TesseraSheetItem(
         label = stringResource(R.string.note_action_restore),
-        leadingIcon = { Icon(Icons.Rounded.Unarchive, contentDescription = null) },
+        leadingIcon = { Icon(TesseraIcons.Unarchive, contentDescription = null) },
         onClick = { onRestore(); onDismiss() },
       )
       if (showDelete) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         TesseraSheetItem(
           label = stringResource(R.string.note_action_delete),
-          leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+          leadingIcon = { Icon(TesseraIcons.Trash, contentDescription = null) },
           onClick = { onDelete(); onDismiss() },
           destructive = true,
         )
@@ -68,40 +59,40 @@ fun NoteActionsSheet(
     }
     TesseraSheetItem(
       label = stringResource(R.string.note_action_select),
-      leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
+      leadingIcon = { Icon(TesseraIcons.ListChecks, contentDescription = null) },
       onClick = { onSelect(); onDismiss() },
     )
     TesseraSheetItem(
       label = stringResource(if (isPinned) R.string.note_action_unpin else R.string.note_action_pin),
-      leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
+      leadingIcon = { Icon(TesseraIcons.Pin, contentDescription = null) },
       onClick = { onPinToggle(); onDismiss() },
     )
     TesseraSheetItem(
       label = stringResource(R.string.note_action_move),
-      leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null) },
+      leadingIcon = { Icon(TesseraIcons.Folder, contentDescription = null) },
       onClick = { onMoveToFolder(); onDismiss() },
     )
     TesseraSheetItem(
       label = stringResource(R.string.note_action_add_tags),
-      leadingIcon = { Icon(Icons.Rounded.Sell, contentDescription = null) },
+      leadingIcon = { Icon(TesseraIcons.Tag, contentDescription = null) },
       onClick = { onAddTags(); onDismiss() },
     )
     TesseraSheetItem(
       label = stringResource(R.string.note_action_duplicate),
-      leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+      leadingIcon = { Icon(TesseraIcons.Copy, contentDescription = null) },
       onClick = { onDuplicate(); onDismiss() },
     )
     if (onMakeShared != null) {
       TesseraSheetItem(
         label = stringResource(R.string.note_action_make_shared),
-        leadingIcon = { Icon(Icons.Rounded.Group, contentDescription = null) },
+        leadingIcon = { Icon(TesseraIcons.Users, contentDescription = null) },
         onClick = { onMakeShared(); onDismiss() },
       )
     }
     TesseraSheetItem(
       label = stringResource(if (isArchived) R.string.note_action_unarchive else R.string.note_action_archive),
       leadingIcon = {
-        Icon(if (isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, contentDescription = null)
+        Icon(if (isArchived) TesseraIcons.Unarchive else TesseraIcons.Archive, contentDescription = null)
       },
       onClick = { onArchiveToggle(); onDismiss() },
     )
@@ -109,7 +100,7 @@ fun NoteActionsSheet(
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
       TesseraSheetItem(
         label = stringResource(R.string.note_action_delete),
-        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+        leadingIcon = { Icon(TesseraIcons.Trash, contentDescription = null) },
         onClick = { onDelete(); onDismiss() },
         destructive = true,
       )

@@ -104,6 +104,7 @@ import app.tessera.core.ui.tessera.TesseraChip
 import app.tessera.core.ui.tessera.LocalTagAppearances
 import app.tessera.core.ui.tessera.TesseraChipRow
 import app.tessera.core.ui.tessera.cardTint
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.tessera.toRaw
 import app.tessera.core.ui.theme.AccentColor
 import app.tessera.core.ui.theme.LocalClassicMaterial
@@ -137,24 +138,6 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PushPin as PushPinOutlined
-import androidx.compose.material.icons.automirrored.rounded.ViewList
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.RestoreFromTrash
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Sell
-import androidx.compose.material.icons.rounded.Unarchive
 
 @Composable
 private fun SectionBackHandler(
@@ -290,7 +273,7 @@ fun NotesListScreen(
         val isGrid = (state as? NotesListState.Content)?.viewMode == NotesViewMode.Tiles
         IconButton(onClick = onToggleViewMode) {
             Icon(
-                if (isGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                if (isGrid) TesseraIcons.ViewList else TesseraIcons.GridView,
                 contentDescription = stringResource(R.string.notes_toggle_view_mode),
             )
         }
@@ -300,7 +283,7 @@ fun NotesListScreen(
                 modifier = Modifier.testTag(UiTestTags.TagFilterToggle),
             ) {
                 Icon(
-                    Icons.Rounded.Sell,
+                    TesseraIcons.Tag,
                     contentDescription = stringResource(R.string.notes_toggle_tags),
                     tint = if (tagsVisible) {
                         MaterialTheme.colorScheme.primary
@@ -546,14 +529,14 @@ fun NotesListScreen(
                                     onClick = onExitSelectionMode,
                                     contentDescription = stringResource(R.string.notes_exit_selection),
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = null)
+                                    Icon(TesseraIcons.Close, contentDescription = null)
                                 }
                             } else {
                                 TesseraTopBarIconButton(
                                     onClick = { scope.launch { drawerState.open() } },
                                     contentDescription = stringResource(R.string.folders_open_drawer),
                                 ) {
-                                    Icon(Icons.Rounded.Menu, contentDescription = null)
+                                    Icon(TesseraIcons.Menu, contentDescription = null)
                                 }
                             }
                         },
@@ -574,26 +557,26 @@ fun NotesListScreen(
                                             },
                                         ) {
                                             Icon(
-                                                Icons.Rounded.RestoreFromTrash,
+                                                TesseraIcons.RestoreFromTrash,
                                                 contentDescription = stringResource(R.string.note_action_restore),
                                             )
                                         }
                                         IconButton(onClick = handleSelectionDelete) {
                                             Icon(
-                                                Icons.Rounded.DeleteForever,
+                                                TesseraIcons.DeleteForever,
                                                 contentDescription = stringResource(R.string.note_action_delete_forever),
                                             )
                                         }
                                     } else {
                                         IconButton(onClick = { selectionMovePickerVisible = true }) {
                                             Icon(
-                                                Icons.AutoMirrored.Rounded.DriveFileMove,
+                                                TesseraIcons.FolderMove,
                                                 contentDescription = stringResource(R.string.note_action_move),
                                             )
                                         }
                                         IconButton(onClick = handleSelectionDelete) {
                                             Icon(
-                                                Icons.Rounded.Delete,
+                                                TesseraIcons.Trash,
                                                 contentDescription = stringResource(R.string.note_action_delete),
                                             )
                                         }
@@ -601,7 +584,7 @@ fun NotesListScreen(
                                 }
                                 IconButton(onClick = onToggleSelectAll) {
                                     Icon(
-                                        Icons.Rounded.SelectAll,
+                                        TesseraIcons.SelectAll,
                                         contentDescription = stringResource(R.string.notes_select_all),
                                         tint = if (allSelected) {
                                             MaterialTheme.colorScheme.primary
@@ -614,7 +597,7 @@ fun NotesListScreen(
                                 if (classic) {
                                     IconButton(onClick = onExpandSearch) {
                                         Icon(
-                                            Icons.Rounded.Search,
+                                            TesseraIcons.Search,
                                             contentDescription = stringResource(R.string.search_hint),
                                         )
                                     }
@@ -645,7 +628,7 @@ fun NotesListScreen(
                     ExtendedFloatingActionButton(
                         onClick = onCreateNote,
                         expanded = fabExpanded,
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.create_note)) },
+                        icon = { Icon(TesseraIcons.Plus, contentDescription = stringResource(R.string.create_note)) },
                         text = { Text(stringResource(R.string.notes_create_note_extended)) },
                         modifier = Modifier.testTag(UiTestTags.CreateNoteFab),
                     )
@@ -694,7 +677,7 @@ fun NotesListScreen(
                 onFabClick = onCreateNote,
                 fabIcon = {
                     Icon(
-                        Icons.Rounded.Add,
+                        TesseraIcons.Plus,
                         contentDescription = stringResource(R.string.create_note),
                         modifier = Modifier.testTag(UiTestTags.CreateNoteFab),
                     )
@@ -705,7 +688,7 @@ fun NotesListScreen(
                 leadingAction = {
                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
                         Icon(
-                            Icons.Rounded.Folder,
+                            TesseraIcons.Folder,
                             contentDescription = stringResource(R.string.folders_open_drawer),
                         )
                     }
@@ -1130,7 +1113,7 @@ private fun NotesBody(
                         val leftAction = when {
                             state.isTrashView -> SwipeAction(
                                 key = "restore",
-                                icon = Icons.Rounded.Unarchive,
+                                icon = TesseraIcons.Unarchive,
                                 label = stringResource(R.string.note_action_restore),
                                 container = MaterialTheme.colorScheme.secondaryContainer,
                                 content = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1138,7 +1121,7 @@ private fun NotesBody(
                             )
                             state.isArchiveView -> SwipeAction(
                                 key = "unarchive",
-                                icon = Icons.Rounded.Unarchive,
+                                icon = TesseraIcons.Unarchive,
                                 label = stringResource(R.string.note_action_unarchive),
                                 container = MaterialTheme.colorScheme.secondaryContainer,
                                 content = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1146,7 +1129,7 @@ private fun NotesBody(
                             )
                             else -> SwipeAction(
                                 key = "archive",
-                                icon = Icons.Rounded.Archive,
+                                icon = TesseraIcons.Archive,
                                 label = stringResource(R.string.note_action_archive),
                                 container = MaterialTheme.colorScheme.secondaryContainer,
                                 content = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1163,7 +1146,7 @@ private fun NotesBody(
                                 add(
                                     SwipeAction(
                                         key = "pin",
-                                        icon = if (note.isPinned) Icons.Outlined.PushPinOutlined else Icons.Rounded.PushPin,
+                                        icon = if (note.isPinned) TesseraIcons.PinOff else TesseraIcons.Pin,
                                         label = stringResource(
                                             if (note.isPinned) R.string.note_action_unpin
                                             else R.string.note_action_pin,
@@ -1178,7 +1161,7 @@ private fun NotesBody(
                                 add(
                                     SwipeAction(
                                         key = "delete",
-                                        icon = Icons.Rounded.Delete,
+                                        icon = TesseraIcons.Trash,
                                         label = stringResource(
                                             if (state.isTrashView) R.string.note_action_delete_forever
                                             else R.string.note_action_delete,
@@ -1351,7 +1334,7 @@ private fun ClassicSearchAppBar(
                     onClick = onOpenDrawer,
                     contentDescription = stringResource(R.string.folders_open_drawer),
                 ) {
-                    Icon(Icons.Rounded.Menu, contentDescription = null)
+                    Icon(TesseraIcons.Menu, contentDescription = null)
                 }
                 Text(
                     text = stringResource(R.string.search_hint),

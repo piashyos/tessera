@@ -30,15 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.NoteAdd
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +61,7 @@ import app.tessera.R
 import app.tessera.core.text.markdownBodyPreviewPlainText
 import app.tessera.core.ui.components.TesseraInputField
 import app.tessera.core.ui.components.TesseraTextField
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.components.classicPopupBlock
 import app.tessera.domain.model.Note
@@ -162,7 +154,7 @@ private fun ComposePane(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.classicPopupBlock(vertical = 0.dp)) {
             IconButton(onClick = onDismiss) {
                 Icon(
-                    imageVector = Icons.Rounded.Close,
+                    imageVector = TesseraIcons.Close,
                     contentDescription = stringResource(R.string.share_close),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -191,7 +183,7 @@ private fun ComposePane(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.Check,
+                        imageVector = TesseraIcons.Check,
                         contentDescription = stringResource(R.string.share_save),
                     )
                 }
@@ -233,13 +225,13 @@ private fun TargetRow(target: ShareTarget, onClick: () -> Unit) {
             leadingContent = {
                 Icon(
                     imageVector = when (target) {
-                        is ShareTarget.NewNote -> Icons.Rounded.NoteAdd
-                        is ShareTarget.ExistingNote -> Icons.Rounded.Description
+                        is ShareTarget.NewNote -> TesseraIcons.NoteAdd
+                        is ShareTarget.ExistingNote -> TesseraIcons.FileText
                     },
                     contentDescription = null,
                 )
             },
-            trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+            trailingContent = { Icon(TesseraIcons.ChevronRight, contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             modifier = Modifier.clickable(onClick = onClick),
         )
@@ -264,8 +256,8 @@ private fun TargetRow(target: ShareTarget, onClick: () -> Unit) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = when (target) {
-                            is ShareTarget.NewNote -> Icons.Rounded.NoteAdd
-                            is ShareTarget.ExistingNote -> Icons.Rounded.Description
+                            is ShareTarget.NewNote -> TesseraIcons.NoteAdd
+                            is ShareTarget.ExistingNote -> TesseraIcons.FileText
                         },
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
@@ -291,7 +283,7 @@ private fun TargetRow(target: ShareTarget, onClick: () -> Unit) {
                 )
             }
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                imageVector = TesseraIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -332,7 +324,7 @@ private fun TagsEditor(
                         label = { Text("#$tag") },
                         trailingIcon = {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
+                                imageVector = TesseraIcons.Close,
                                 contentDescription = stringResource(R.string.editor_remove_tag, tag),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -351,7 +343,7 @@ private fun TagsEditor(
                 )
                 IconButton(onClick = submit) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
+                        imageVector = TesseraIcons.Plus,
                         contentDescription = stringResource(R.string.editor_add_tag),
                     )
                 }
@@ -388,7 +380,7 @@ private fun TagsEditor(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
+                                    imageVector = TesseraIcons.Close,
                                     contentDescription = stringResource(R.string.editor_remove_tag, tag),
                                     modifier = Modifier.size(14.dp),
                                 )
@@ -421,7 +413,7 @@ private fun TagsEditor(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Add,
+                                imageVector = TesseraIcons.Plus,
                                 contentDescription = stringResource(R.string.editor_add_tag),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp),
@@ -457,7 +449,7 @@ private fun NotePickerPane(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.classicPopupBlock(vertical = 0.dp)) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    imageVector = TesseraIcons.ArrowBack,
                     contentDescription = stringResource(R.string.share_back),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -476,7 +468,7 @@ private fun NotePickerPane(
                 onValueChange = onQueryChange,
                 placeholder = stringResource(R.string.share_search_notes),
                 imeAction = ImeAction.Search,
-                leadingIcon = { Icon(imageVector = Icons.Rounded.Search, contentDescription = null) },
+                leadingIcon = { Icon(imageVector = TesseraIcons.Search, contentDescription = null) },
                 modifier = Modifier.classicPopupBlock(vertical = 0.dp),
             )
         } else {
@@ -492,7 +484,7 @@ private fun NotePickerPane(
                     imeAction = ImeAction.Search,
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.Search,
+                            imageVector = TesseraIcons.Search,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
@@ -513,7 +505,7 @@ private fun NotePickerPane(
                 PickerRow(
                     title = stringResource(R.string.share_target_new_note),
                     preview = null,
-                    icon = Icons.Rounded.NoteAdd,
+                    icon = TesseraIcons.NoteAdd,
                     selected = selected is ShareTarget.NewNote,
                     onClick = onSelectNewNote,
                 )
@@ -522,7 +514,7 @@ private fun NotePickerPane(
                 PickerRow(
                     title = note.title.ifBlank { stringResource(R.string.note_untitled) },
                     preview = markdownBodyPreviewPlainText(note.content).takeIf { it.isNotEmpty() },
-                    icon = Icons.Rounded.Description,
+                    icon = TesseraIcons.FileText,
                     selected = (selected as? ShareTarget.ExistingNote)?.id == note.id,
                     onClick = { onSelectNote(note) },
                 )
@@ -545,7 +537,7 @@ private fun PickerRow(
             supportingContent = preview?.let { text -> { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
             leadingContent = { Icon(imageVector = icon, contentDescription = null) },
             trailingContent = if (selected) {
-                { Icon(Icons.Rounded.Check, contentDescription = null) }
+                { Icon(TesseraIcons.Check, contentDescription = null) }
             } else {
                 null
             },
@@ -598,7 +590,7 @@ private fun PickerRow(
             }
             if (selected) {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = TesseraIcons.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.size(20.dp),

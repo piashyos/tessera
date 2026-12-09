@@ -30,17 +30,13 @@ import androidx.compose.ui.unit.dp
 import app.tessera.R
 import app.tessera.core.ui.components.TesseraPopup
 import app.tessera.core.ui.tessera.TesseraDialog
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.components.classicPopupBlock
 import app.tessera.domain.model.Folder
 import app.tessera.domain.model.FolderId
-import com.composables.icons.lucide.Folder as FolderIcon
 import dev.chrisbanes.haze.HazeState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOff
 
 /**
  * Glass-styled modal for moving a note into a folder. Each folder row can be
@@ -70,13 +66,13 @@ fun FolderPickerPopup(
             modifier = Modifier.classicPopupBlock(),
         )
         FolderPickerRow(
-            icon = Icons.Rounded.FolderOff,
+            icon = TesseraIcons.FolderOff,
             label = stringResource(R.string.folder_picker_none),
             onClick = { onPick(null); onDismiss() },
         )
         folders.forEach { folder ->
             FolderPickerRow(
-                icon = Icons.Rounded.Folder,
+                icon = TesseraIcons.Folder,
                 label = folder.name,
                 onClick = { onPick(folder.id); onDismiss() },
                 onDelete = { pendingDelete = folder },
@@ -116,7 +112,7 @@ private fun FolderPickerRow(
             trailingContent = onDelete?.let { delete ->
                 {
                     IconButton(onClick = delete) {
-                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.folders_delete))
+                        Icon(TesseraIcons.Trash, contentDescription = stringResource(R.string.folders_delete))
                     }
                 }
             },
@@ -147,7 +143,7 @@ private fun FolderPickerRow(
             if (onDelete != null) {
                 IconButton(onClick = onDelete) {
                     Icon(
-                        Icons.Rounded.Delete,
+                        TesseraIcons.Trash,
                         contentDescription = stringResource(R.string.folders_delete),
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(18.dp),

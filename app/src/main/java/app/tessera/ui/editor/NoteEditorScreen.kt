@@ -39,9 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +77,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.togetherWith
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.ui.editor.components.CoverVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
@@ -109,6 +107,8 @@ import kotlin.math.roundToInt
 import app.tessera.core.ui.UiTestTags
 import app.tessera.core.ui.rememberHaptics
 import app.tessera.core.ui.tessera.MembersSheet
+import app.tessera.core.ui.tessera.TesseraMenu
+import app.tessera.core.ui.tessera.TesseraMenuItem
 import app.tessera.core.ui.tessera.TesseraTopBar
 import app.tessera.core.ui.tessera.tesseraGlass
 import app.tessera.core.ui.tessera.TesseraTopBarIconButton
@@ -134,23 +134,10 @@ import app.tessera.ui.editor.components.TagPickerPopup
 import app.tessera.ui.editor.cover.CoverPickerSheet
 import app.tessera.ui.editor.cover.CoverPickerViewModel
 import app.tessera.ui.notes.noteDateLabel
-import com.composables.icons.lucide.ChevronLeft
-import com.composables.icons.lucide.Lucide
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.HideImage
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.PushPin
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -193,8 +180,6 @@ fun NoteEditorScreen(
     val classic = LocalClassicMaterial.current
     val coverGradient = LocalCoverGradient.current
     val sideMargin = if (!classic) 20.dp else if (LocalConfiguration.current.screenWidthDp >= 600) 24.dp else 16.dp
-    val deleteTextColor = if (classic) Color.Unspecified else MaterialTheme.colorScheme.error
-    val deleteIconTint = if (classic) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
     var actions by remember { mutableStateOf<RichBodyActions?>(null) }
     // Leaving: the editor hands over its pending edit FIRST, then the host saves once (the VM text lags the editor by the
     // engine's debounce; saving before the hand-over writes a stale text and then the real one). The system Back goes through
@@ -439,10 +424,10 @@ fun NoteEditorScreen(
                                 modifier = Modifier.testTag(UiTestTags.EditorBack),
                             ) {
                                 if (classic) {
-                                    Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                                    Icon(imageVector = TesseraIcons.ArrowBack, contentDescription = null)
                                 } else {
                                     Icon(
-                                        imageVector = Lucide.ChevronLeft,
+                                        imageVector = TesseraIcons.ChevronLeft,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp),
@@ -463,7 +448,7 @@ fun NoteEditorScreen(
                                         modifier = Modifier.testTag(UiTestTags.EditorPin),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.PushPin,
+                                            imageVector = TesseraIcons.Pin,
                                             contentDescription = stringResource(
                                                 if (state.isPinned) R.string.editor_unpin else R.string.editor_pin,
                                             ),
@@ -478,7 +463,7 @@ fun NoteEditorScreen(
                                         modifier = Modifier.testTag(UiTestTags.EditorPin),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.PushPin,
+                                            imageVector = TesseraIcons.Pin,
                                             contentDescription = null,
                                             tint = if (state.isPinned) {
                                                 MaterialTheme.colorScheme.primary
@@ -501,126 +486,110 @@ fun NoteEditorScreen(
                                         modifier = Modifier.testTag(UiTestTags.EditorOverflow),
                                     ) {
                                         Icon(
-                                            imageVector = if (classic) Icons.Rounded.MoreVert else Icons.Rounded.MoreHoriz,
+                                            imageVector = if (classic) TesseraIcons.MoreVertical else TesseraIcons.MoreHorizontal,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = if (classic) Modifier else Modifier.size(20.dp),
                                         )
                                     }
-                                    DropdownMenu(
-                                        expanded = overflowVisible,
-                                        onDismissRequest = { overflowVisible = false },
-                                    ) {
-                                        if (state.canEditContent) {
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        stringResource(
-                                                            if (menuHadCover) R.string.editor_cover_change else R.string.editor_cover_add,
-                                                        ),
-                                                    )
-                                                },
-                                                leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                    val coverGroup = if (state.canEditContent) {
+                                        listOfNotNull(
+                                            TesseraMenuItem(
+                                                text = stringResource(
+                                                    if (menuHadCover) R.string.editor_cover_change else R.string.editor_cover_add,
+                                                ),
+                                                icon = TesseraIcons.Image,
                                                 onClick = {
-                                                    overflowVisible = false
                                                     coverPicker?.reset()
                                                     coverPickerHiding = false
                                                     coverPickerVisible = true
                                                 },
-                                            )
+                                            ),
                                             if (menuHadCover) {
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(R.string.editor_cover_remove)) },
-                                                    leadingIcon = { Icon(Icons.Rounded.HideImage, contentDescription = null) },
-                                                    onClick = { overflowVisible = false; ownCover(); onRemoveCover() },
+                                                TesseraMenuItem(
+                                                    text = stringResource(R.string.editor_cover_remove),
+                                                    icon = TesseraIcons.ImageOff,
+                                                    onClick = { ownCover(); onRemoveCover() },
                                                 )
-                                            }
-                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        }
+                                            } else {
+                                                null
+                                            },
+                                        )
+                                    } else {
+                                        emptyList()
+                                    }
+                                    val accessGroup = listOfNotNull(
                                         if (state.canMakeShared) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.editor_make_shared)) },
-                                                leadingIcon = { Icon(Icons.Rounded.Group, contentDescription = null) },
-                                                onClick = { overflowVisible = false; onMakeShared() },
+                                            TesseraMenuItem(
+                                                text = stringResource(R.string.editor_make_shared),
+                                                icon = TesseraIcons.Users,
+                                                onClick = { onMakeShared() },
                                             )
-                                        }
+                                        } else {
+                                            null
+                                        },
                                         if (state.canManageAccess) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.editor_manage_access)) },
-                                                leadingIcon = { Icon(Icons.Rounded.Group, contentDescription = null) },
-                                                onClick = { overflowVisible = false; onManageAccess() },
+                                            TesseraMenuItem(
+                                                text = stringResource(R.string.editor_manage_access),
+                                                icon = TesseraIcons.Users,
+                                                onClick = { onManageAccess() },
                                             )
-                                        }
+                                        } else {
+                                            null
+                                        },
                                         if (state.canUnshare) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.editor_make_private)) },
-                                                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
-                                                onClick = {
-                                                    overflowVisible = false
-                                                    unshareConfirmVisible = true
-                                                },
+                                            TesseraMenuItem(
+                                                text = stringResource(R.string.editor_make_private),
+                                                icon = TesseraIcons.Lock,
+                                                onClick = { unshareConfirmVisible = true },
                                             )
-                                        }
+                                        } else {
+                                            null
+                                        },
                                         if (state.canLeave) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.editor_leave)) },
-                                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
-                                                onClick = { overflowVisible = false; leaveConfirmVisible = true },
+                                            TesseraMenuItem(
+                                                text = stringResource(R.string.editor_leave),
+                                                icon = TesseraIcons.Logout,
+                                                onClick = { leaveConfirmVisible = true },
                                             )
-                                        }
-                                        val hasAbove = state.canMakeShared || state.canManageAccess ||
-                                            state.canUnshare || state.canLeave
-                                        if (hasAbove && (!state.isShared || state.canDeleteForAll)) {
-                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        }
-                                        // A private note is deleted right away (no confirmation): the editor hands over its
-                                        // pending edit FIRST, then the note goes.
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                    // A private note is deleted right away (no confirmation): the editor hands over its
+                                    // pending edit FIRST, then the note goes.
+                                    val deleteGroup = listOfNotNull(
                                         if (!state.isShared) {
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        stringResource(R.string.editor_delete),
-                                                        color = deleteTextColor,
-                                                    )
-                                                },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        Icons.Rounded.Delete,
-                                                        contentDescription = null,
-                                                        tint = deleteIconTint,
-                                                    )
-                                                },
+                                            TesseraMenuItem(
+                                                text = stringResource(R.string.editor_delete),
+                                                icon = TesseraIcons.Trash,
+                                                destructive = true,
+                                                testTag = UiTestTags.EditorDelete,
                                                 onClick = {
-                                                    overflowVisible = false
                                                     haptics.tick()
                                                     handOverEdit()
                                                     onDelete()
                                                 },
-                                                modifier = Modifier.testTag(UiTestTags.EditorDelete),
                                             )
-                                        }
+                                        } else {
+                                            null
+                                        },
                                         if (state.canDeleteForAll) {
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        stringResource(R.string.editor_delete_for_all),
-                                                        color = deleteTextColor,
-                                                    )
-                                                },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        Icons.Rounded.Delete,
-                                                        contentDescription = null,
-                                                        tint = deleteIconTint,
-                                                    )
-                                                },
-                                                onClick = {
-                                                    overflowVisible = false
-                                                    deleteForAllConfirmVisible = true
-                                                },
+                                            TesseraMenuItem(
+                                                text = stringResource(R.string.editor_delete_for_all),
+                                                icon = TesseraIcons.Trash,
+                                                destructive = true,
+                                                onClick = { deleteForAllConfirmVisible = true },
                                             )
-                                        }
-                                    }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                    TesseraMenu(
+                                        expanded = overflowVisible,
+                                        onDismissRequest = { overflowVisible = false },
+                                        groups = listOf(coverGroup, accessGroup, deleteGroup),
+                                    )
                                 }
                                 }
                             }

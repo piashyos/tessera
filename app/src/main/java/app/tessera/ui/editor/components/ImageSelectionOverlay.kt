@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Rotate90DegreesCw
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -37,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 
 private val HandleSize = 12.dp
 private val HandleHitSize = 22.dp
@@ -89,7 +88,7 @@ fun ImageSelectionOverlay(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.Rotate90DegreesCw,
+                imageVector = TesseraIcons.RotateCw,
                 contentDescription = null,
                 tint = onPrimary,
                 modifier = Modifier.size(20.dp),

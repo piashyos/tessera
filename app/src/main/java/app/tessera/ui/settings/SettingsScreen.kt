@@ -60,6 +60,7 @@ import app.tessera.R
 import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.ui.UiTestTags
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.theme.TesseraSpacing
 import app.tessera.core.ui.theme.TesseraTheme
@@ -74,18 +75,8 @@ import app.tessera.ui.settings.components.SettingsRow
 import app.tessera.ui.settings.components.SyncStatusRow
 import coil.compose.AsyncImage
 import java.io.OutputStream
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import com.composables.icons.lucide.Download
-import com.composables.icons.lucide.Info
-import com.composables.icons.lucide.Languages
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Scale
-import com.composables.icons.lucide.Trash2
-import com.composables.icons.lucide.User
-import com.composables.icons.lucide.WandSparkles
 
 private const val FallbackAppVersion = "0.1.0"
 
@@ -170,7 +161,7 @@ fun SettingsScreen(
                         modifier = Modifier.testTag(UiTestTags.SettingsBack),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            imageVector = TesseraIcons.ArrowBack,
                             contentDescription = stringResource(R.string.settings_back),
                         )
                     }
@@ -354,14 +345,14 @@ private fun GeneralSection(
     SettingsGroup(label = stringResource(R.string.settings_section_general)) {
         SettingsRow(
             modifier = Modifier.testTag(UiTestTags.SettingsAppearanceRow),
-            leadingIcon = Lucide.WandSparkles,
+            leadingIcon = TesseraIcons.WandSparkles,
             title = stringResource(R.string.settings_appearance),
             subtitle = themeChoiceLabel(themeMode),
             onClick = onOpenAppearance,
             trailing = { SettingsChevron() },
         )
         SettingsRow(
-            leadingIcon = Lucide.Languages,
+            leadingIcon = TesseraIcons.Languages,
             title = stringResource(R.string.settings_section_language),
             subtitle = languageLabel(languageTag),
             onClick = onOpenLanguageSheet,
@@ -381,7 +372,7 @@ private fun DataSection(
     val trashEmpty = trashCount == 0
     SettingsGroup(label = stringResource(R.string.settings_section_data)) {
         SettingsRow(
-            leadingIcon = Lucide.Download,
+            leadingIcon = TesseraIcons.Download,
             title = stringResource(R.string.settings_data_export),
             subtitle = stringResource(R.string.settings_data_export_subtitle),
             // Block re-entry while a write is in flight; show progress instead of the chevron.
@@ -389,7 +380,7 @@ private fun DataSection(
             trailing = { if (isExporting) RowSpinner() else SettingsChevron() },
         )
         SettingsRow(
-            leadingIcon = Lucide.Trash2,
+            leadingIcon = TesseraIcons.Trash,
             title = stringResource(R.string.settings_data_empty_trash),
             subtitle = if (trashEmpty) {
                 stringResource(R.string.settings_data_empty_trash_empty)
@@ -432,12 +423,12 @@ private fun AboutSection(onOpenLicenses: () -> Unit) {
     }
     SettingsGroup(label = stringResource(R.string.settings_section_about)) {
         SettingsRow(
-            leadingIcon = Lucide.Info,
+            leadingIcon = TesseraIcons.Info,
             title = stringResource(R.string.settings_about),
             subtitle = stringResource(R.string.settings_version, appVersion),
         )
         SettingsRow(
-            leadingIcon = Lucide.Scale,
+            leadingIcon = TesseraIcons.Scale,
             modifier = Modifier.testTag(UiTestTags.SettingsLicensesRow),
             title = stringResource(R.string.settings_licenses),
             onClick = onOpenLicenses,
@@ -487,7 +478,7 @@ private fun AccountAvatar(photoUrl: String?, name: String?, size: Dp = 64.dp) {
                 )
             } else {
                 Icon(
-                    imageVector = Lucide.User,
+                    imageVector = TesseraIcons.User,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
                 )

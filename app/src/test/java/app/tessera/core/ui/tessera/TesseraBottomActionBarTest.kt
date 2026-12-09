@@ -1,13 +1,12 @@
 package app.tessera.core.ui.tessera
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Icon
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.TesseraTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,7 +33,7 @@ class TesseraBottomActionBarTest {
           searchQuery = "",
           onSearchClick = { searchClicks += 1 },
           onFabClick = {},
-          fabIcon = { Icon(Icons.Outlined.Add, contentDescription = "Create note") },
+          fabIcon = { Icon(TesseraIcons.Plus, contentDescription = "Create note") },
           searchPlaceholder = "Search notes",
         )
       }
@@ -50,7 +49,7 @@ class TesseraBottomActionBarTest {
           searchQuery = "android",
           onSearchClick = {},
           onFabClick = {},
-          fabIcon = { Icon(Icons.Outlined.Add, contentDescription = "Create note") },
+          fabIcon = { Icon(TesseraIcons.Plus, contentDescription = "Create note") },
         )
       }
     }
@@ -68,9 +67,9 @@ class TesseraBottomActionBarTest {
             searchQuery = "",
             onSearchClick = {},
             onFabClick = {},
-            fabIcon = { Icon(Icons.Outlined.Add, contentDescription = "Create note") },
+            fabIcon = { Icon(TesseraIcons.Plus, contentDescription = "Create note") },
             searchPlaceholder = "Search notes",
-            leadingAction = { Icon(Icons.Outlined.Add, contentDescription = "Folders") },
+            leadingAction = { Icon(TesseraIcons.Plus, contentDescription = "Folders") },
             hazeState = haze,
           )
         }
@@ -93,9 +92,9 @@ class TesseraBottomActionBarTest {
             searchQuery = "",
             onSearchClick = {},
             onFabClick = {},
-            fabIcon = { Icon(Icons.Outlined.Add, contentDescription = "Create note") },
+            fabIcon = { Icon(TesseraIcons.Plus, contentDescription = "Create note") },
             searchPlaceholder = "Search notes",
-            leadingAction = { Icon(Icons.Outlined.Add, contentDescription = "Folders") },
+            leadingAction = { Icon(TesseraIcons.Plus, contentDescription = "Folders") },
             hazeState = haze,
           )
         }
@@ -114,7 +113,7 @@ class TesseraBottomActionBarTest {
           onSearchClick = {},
           onFabClick = {},
           showFab = false,
-          fabIcon = { Icon(Icons.Outlined.Add, contentDescription = "Create note") },
+          fabIcon = { Icon(TesseraIcons.Plus, contentDescription = "Create note") },
         )
       }
     }
@@ -129,7 +128,7 @@ class TesseraBottomActionBarTest {
           searchQuery = "",
           onSearchClick = {},
           onFabClick = { fabClicks += 1 },
-          fabIcon = { Icon(Icons.Outlined.Add, contentDescription = "Create note") },
+          fabIcon = { Icon(TesseraIcons.Plus, contentDescription = "Create note") },
         )
       }
     }

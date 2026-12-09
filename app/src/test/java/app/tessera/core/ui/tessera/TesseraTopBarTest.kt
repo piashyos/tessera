@@ -1,7 +1,5 @@
 package app.tessera.core.ui.tessera
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
@@ -13,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.TesseraTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -37,7 +36,7 @@ class TesseraTopBarTest {
             TesseraTopBarIconButton(
               onClick = { navClicks += 1 },
               contentDescription = "Open drawer",
-            ) { Icon(Icons.Outlined.Menu, contentDescription = null) }
+            ) { Icon(TesseraIcons.Menu, contentDescription = null) }
           },
         )
       }
@@ -54,10 +53,10 @@ class TesseraTopBarTest {
           title = { Text("Editor") },
           actions = {
             TesseraTopBarIconButton(onClick = {}, contentDescription = "Star") {
-              Icon(Icons.Outlined.Menu, contentDescription = null)
+              Icon(TesseraIcons.Menu, contentDescription = null)
             }
             TesseraTopBarIconButton(onClick = {}, contentDescription = "More") {
-              Icon(Icons.Outlined.Menu, contentDescription = null)
+              Icon(TesseraIcons.Menu, contentDescription = null)
             }
           },
         )
@@ -75,11 +74,11 @@ class TesseraTopBarTest {
           centerTitle = true,
           title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("title")) },
           navigationIcon = {
-            TesseraTopBarIconButton(onClick = {}, contentDescription = "Back") { Icon(Icons.Outlined.Menu, contentDescription = null) }
+            TesseraTopBarIconButton(onClick = {}, contentDescription = "Back") { Icon(TesseraIcons.Menu, contentDescription = null) }
           },
           actions = {
-            TesseraTopBarIconButton(onClick = {}, contentDescription = "Pin") { Icon(Icons.Outlined.Menu, contentDescription = null) }
-            TesseraTopBarIconButton(onClick = {}, contentDescription = "More") { Icon(Icons.Outlined.Menu, contentDescription = null) }
+            TesseraTopBarIconButton(onClick = {}, contentDescription = "Pin") { Icon(TesseraIcons.Menu, contentDescription = null) }
+            TesseraTopBarIconButton(onClick = {}, contentDescription = "More") { Icon(TesseraIcons.Menu, contentDescription = null) }
           },
         )
       }

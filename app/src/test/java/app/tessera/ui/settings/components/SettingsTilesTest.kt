@@ -1,10 +1,9 @@
 package app.tessera.ui.settings.components
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.TesseraTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,8 +27,8 @@ class SettingsTilesTest {
             TesseraTheme(darkTheme = false, dynamicColor = false, classic = false) {
                 gap = ClassicTileGap.value
                 SettingsGroup(label = "General") {
-                    SettingsRow(title = "Open", leadingIcon = Icons.Rounded.Info, onClick = {})
-                    SettingsRow(title = "Static", subtitle = "Sub", leadingIcon = Icons.Rounded.Info)
+                    SettingsRow(title = "Open", leadingIcon = TesseraIcons.Info, onClick = {})
+                    SettingsRow(title = "Static", subtitle = "Sub", leadingIcon = TesseraIcons.Info)
                 }
             }
         }
@@ -51,8 +50,8 @@ class SettingsTilesTest {
         composeRule.setContent {
             TesseraTheme(darkTheme = false, dynamicColor = false, classic = classic) {
                 SettingsGroup(label = "General") {
-                    SettingsRow(title = "Open", leadingIcon = Icons.Rounded.Info, onClick = {})
-                    SettingsRow(title = "Static", leadingIcon = Icons.Rounded.Info)
+                    SettingsRow(title = "Open", leadingIcon = TesseraIcons.Info, onClick = {})
+                    SettingsRow(title = "Static", leadingIcon = TesseraIcons.Info)
                 }
             }
         }

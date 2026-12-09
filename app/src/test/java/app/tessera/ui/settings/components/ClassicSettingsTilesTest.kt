@@ -6,8 +6,6 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +17,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.TesseraTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -114,8 +113,8 @@ class ClassicSettingsTilesTest {
         composeRule.setContent {
             TesseraTheme(darkTheme = false, dynamicColor = false, classic = true) {
                 SettingsGroup {
-                    SettingsRow(title = "Open", subtitle = "Sub", leadingIcon = Icons.Rounded.Info, onClick = {})
-                    SettingsRow(title = "Static", subtitle = "Sub", leadingIcon = Icons.Rounded.Info)
+                    SettingsRow(title = "Open", subtitle = "Sub", leadingIcon = TesseraIcons.Info, onClick = {})
+                    SettingsRow(title = "Static", subtitle = "Sub", leadingIcon = TesseraIcons.Info)
                 }
             }
         }

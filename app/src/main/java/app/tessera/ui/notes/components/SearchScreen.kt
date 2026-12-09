@@ -56,19 +56,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tessera.R
+import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
 import app.tessera.core.ui.components.classicPopupBlock
 import app.tessera.core.ui.theme.TesseraSpacing
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CalendarToday
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Sell
 
 /**
  * Full-screen search surface (see redesign spec §"Search"). When the query and
@@ -134,19 +125,19 @@ fun SearchScreen(
                 // Filters stay pinned so an applied filter can always be changed or cleared.
                 SectionHeader(stringResource(R.string.search_filters_header))
                 FilterRow(
-                    icon = Icons.Rounded.Folder,
+                    icon = TesseraIcons.Folder,
                     label = stringResource(R.string.search_filter_folder),
                     value = folderValue,
                     onClick = onPickFolder,
                 )
                 FilterRow(
-                    icon = Icons.Rounded.Sell,
+                    icon = TesseraIcons.Tag,
                     label = stringResource(R.string.search_filter_tag),
                     value = tagValue,
                     onClick = onPickTag,
                 )
                 FilterRow(
-                    icon = Icons.Rounded.CalendarToday,
+                    icon = TesseraIcons.Calendar,
                     label = stringResource(R.string.search_filter_period),
                     value = periodValue,
                     onClick = onPickPeriod,
@@ -198,7 +189,7 @@ private fun SearchField(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    Icons.Rounded.Search,
+                    TesseraIcons.Search,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -222,7 +213,7 @@ private fun SearchField(
                 )
                 IconButton(onClick = { if (query.isEmpty()) onCollapse() else onQueryChange("") }) {
                     Icon(
-                        Icons.Rounded.Close,
+                        TesseraIcons.Close,
                         contentDescription = stringResource(
                             if (query.isEmpty()) R.string.search_close else R.string.search_clear,
                         ),
@@ -263,7 +254,7 @@ private fun ClassicSearchInput(
             leadingIcon = {
                 IconButton(onClick = onCollapse) {
                     Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        TesseraIcons.ArrowBack,
                         contentDescription = stringResource(R.string.search_close),
                     )
                 }
@@ -271,7 +262,7 @@ private fun ClassicSearchInput(
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.search_clear))
+                        Icon(TesseraIcons.Close, contentDescription = stringResource(R.string.search_clear))
                     }
                 }
             },
@@ -388,7 +379,7 @@ private fun FilterRow(
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(value)
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                    Icon(TesseraIcons.ChevronRight, contentDescription = null)
                 }
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -421,7 +412,7 @@ private fun FilterRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Icon(
-            Icons.Rounded.ChevronRight,
+            TesseraIcons.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
@@ -438,10 +429,10 @@ private fun RecentRow(
     if (LocalClassicMaterial.current) {
         ListItem(
             headlineContent = { Text(text) },
-            leadingContent = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
+            leadingContent = { Icon(TesseraIcons.Clock, contentDescription = null) },
             trailingContent = {
                 IconButton(onClick = onRemove) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.search_recent_remove))
+                    Icon(TesseraIcons.Close, contentDescription = stringResource(R.string.search_recent_remove))
                 }
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -458,7 +449,7 @@ private fun RecentRow(
         horizontalArrangement = Arrangement.spacedBy(TesseraSpacing.md),
     ) {
         Icon(
-            Icons.Rounded.Schedule,
+            TesseraIcons.Clock,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
@@ -472,7 +463,7 @@ private fun RecentRow(
         )
         IconButton(onClick = onRemove) {
             Icon(
-                Icons.Rounded.Close,
+                TesseraIcons.Close,
                 contentDescription = stringResource(R.string.search_recent_remove),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -554,7 +545,7 @@ fun SearchOptionPopup(
                 ListItem(
                     headlineContent = { Text(option.label) },
                     trailingContent = if (selected) {
-                        { Icon(Icons.Rounded.Check, contentDescription = null) }
+                        { Icon(TesseraIcons.Check, contentDescription = null) }
                     } else {
                         null
                     },
