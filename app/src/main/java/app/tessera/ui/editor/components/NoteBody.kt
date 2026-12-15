@@ -187,7 +187,6 @@ fun NoteBody(
             editor.setLineSpacing(lineSpacingExtraPx, 1.0f)
             inter?.let { editor.typeface = it }
             editor.highlightColor = selectionHighlight
-            editor.hint = hint
             editor.setHintTextColor(hintColor)
             applyCursorAndHandleTint(editor, accentArgb)
             // Gaining the focus moves the caret to the end (TextView), also the focus that is given back after a re-creation:
@@ -243,6 +242,7 @@ fun NoteBody(
             val editor = host.editor
             host.theme = overlayTheme
             if (editor.editorStyle != style) editor.editorStyle = style
+            if (editor.hint != hint) editor.hint = hint
             if (editor.editable != editable) editor.editable = editable
             if (editor.imageSource !== imageSource) editor.imageSource = imageSource
             if (editor.linkCardSource !== linkCardSource) editor.linkCardSource = linkCardSource
