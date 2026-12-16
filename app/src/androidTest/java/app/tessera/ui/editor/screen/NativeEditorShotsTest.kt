@@ -106,10 +106,6 @@ class NativeEditorShotsTest : NativeAppTest() {
     fun mockupFramesAndConstructionsWithoutAMockup() {
         runBlocking { prefs.setLanguageTag("ru") }
         theme(ThemeMode.LIGHT)
-        // the first start applies the language and recreates the activity (the app keeps the locale): start again on a settled one
-        app.launch()
-        app.settle(3_000)
-        app.close()
         app.launch()
         app.settle(1_500)
 

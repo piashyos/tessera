@@ -109,9 +109,6 @@ class NativeEditorGboardLiveTest : NativeAppTest() {
 
     private fun russianCase() {
         app.launch()
-        app.settle(3_000)
-        app.close() // the first start applies the language (the activity is recreated): start again on a settled one
-        app.launch()
         app.seed("qa-gb-ru", "# Заголовок\n- [ ] пункт", BASE)
         val e = app.open("qa-gb-ru")
         val kb = Gboard(app)

@@ -68,9 +68,6 @@ class LinkGboardTest : NativeAppTest() {
 
     private fun russian() {
         app.launch()
-        app.settle(3_000)
-        app.close() // the first start applies the language (the activity is recreated): start again on a settled one
-        app.launch()
         app.seed("qa-link-gb-ru", "Смотри [мой превет](https://example.com)", BASE)
         app.seed("qa-link-gb-ru2", "[раз два](https://example.com)", BASE + 1)
 

@@ -111,10 +111,6 @@ class EditorHeaderShotsTest : NativeAppTest() {
     fun headerFramesAndStatesWithoutAMockup() {
         runBlocking { prefs.setLanguageTag("ru") }
         theme(ThemeMode.LIGHT)
-        // the first start applies the language and recreates the activity: start again on a settled one
-        app.launch()
-        app.settle(3_000)
-        app.close()
         app.launch()
         app.settle(1_500)
 

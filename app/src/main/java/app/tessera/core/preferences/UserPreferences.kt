@@ -10,7 +10,7 @@ interface UserPreferences {
     /**
      * Last theme emitted by [themeMode] while it was being collected, exposed synchronously.
      * Used to seed UI on (re)creation so the theme doesn't flash to the [ThemeMode.AUTO] default
-     * before DataStore re-emits — e.g. when a language change recreates the activity.
+     * before DataStore re-emits — e.g. when a system dark-mode or window-size change recreates the activity.
      */
     val cachedThemeMode: ThemeMode
 
