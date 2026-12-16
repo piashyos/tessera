@@ -57,6 +57,36 @@ class ShareSuggestionsTest {
         assertEquals(listOf("oleg"), uidsFor("ОЛЕГ"))
     }
 
+    private val compoundNames = listOf(
+        contact("anna", "Anna-Maria Lopez", "al@x.com"),
+        contact("kuzma", "Кузьма Петров-Водкин", "kp@x.com"),
+        contact("conan", "Conan O'Brien", "co@x.com"),
+        contact("pat", "Pat O\u2019Brien", "po@x.com"),
+        contact("js", "J.Smith", "js@x.com"),
+    )
+
+    @Test
+    fun `R31 matches the second part of a hyphenated name`() {
+        assertEquals(listOf("anna"), uidsFor("maria", compoundNames))
+        assertEquals(listOf("kuzma"), uidsFor("водкин", compoundNames))
+    }
+
+    @Test
+    fun `R31 matches the whole name with its hyphen`() {
+        assertEquals(listOf("anna"), uidsFor("anna-m", compoundNames))
+    }
+
+    @Test
+    fun `R31 does not match the middle of a word`() {
+        assertTrue(uidsFor("aria", compoundNames).isEmpty())
+    }
+
+    @Test
+    fun `R31 apostrophes and dots split words`() {
+        assertEquals(setOf("conan", "pat"), uidsFor("brien", compoundNames).toSet())
+        assertEquals(listOf("js"), uidsFor("smith", compoundNames))
+    }
+
     @Test
     fun `R9 orders by shared time descending then by label`() {
         val team = listOf(

@@ -46,4 +46,4 @@ private fun emailPartStarts(email: String): List<Int> {
 }
 
 private fun nameWordStarts(name: String): List<Int> =
-    listOf(0) + name.indices.filter { name[it].isWhitespace() }.map { it + 1 }
+    listOf(0) + name.indices.filter { name[it].isLetterOrDigit() && (it == 0 || !name[it - 1].isLetterOrDigit()) }
