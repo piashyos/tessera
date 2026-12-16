@@ -43,12 +43,12 @@ class LanguageSwitchAppTest : AppearanceAppTest() {
     fun everyLanguageFromSettingsSwitchesTheTextInPlaceWithoutABlackFrame() {
         d.launch()
         openSettings()
-        switchTo(row = en(R.string.settings_section_language), option = en(R.string.settings_language_ru), title = ru(R.string.settings_title))
-        switchTo(row = ru(R.string.settings_section_language), option = ru(R.string.settings_language_en), title = en(R.string.settings_title))
-        switchTo(row = en(R.string.settings_section_language), option = en(R.string.settings_language_system), title = en(R.string.settings_title))
+        switchTo(row = en(R.string.settings_section_language), option = en(R.string.settings_language_ru), now = ::ru)
+        switchTo(row = ru(R.string.settings_section_language), option = ru(R.string.settings_language_en), now = ::en)
+        switchTo(row = en(R.string.settings_section_language), option = en(R.string.settings_language_system), now = ::en)
     }
 
-    private fun switchTo(row: String, option: String, title: String) {
+    private fun switchTo(row: String, option: String, now: (Int) -> String) {
         val activity = d.activity()
         d.tap(d.await("the row \"$row\"") { d.texts(row).firstOrNull { d.onScreen(it) } })
         val target = d.await("\"$option\" in the language sheet") { d.texts(option).firstOrNull { d.onScreen(it) } }
@@ -68,7 +68,10 @@ class LanguageSwitchAppTest : AppearanceAppTest() {
         d.tap(target, settleMs = 0)
         watcher.join()
 
+        val title = now(R.string.settings_title)
+        val dataSection = now(R.string.settings_section_data)
         d.await("Settings titled \"$title\" after \"$option\"") { d.texts(title).firstOrNull { d.onScreen(it) } }
+        d.await("the section \"$dataSection\" after \"$option\"") { d.texts(dataSection).firstOrNull() }
         assertEquals("black frames among ${frames.get()} screenshots of the switch to \"$option\"", 0, blackFrames.get())
         assertSame("the activity is the same one after \"$option\", not re-created", activity, d.activity())
         d.settle(1_500)
