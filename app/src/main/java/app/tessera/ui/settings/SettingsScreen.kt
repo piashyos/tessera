@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,6 +71,7 @@ import app.tessera.core.ui.theme.TesseraTheme
 import app.tessera.core.ui.theme.serifAt
 import app.tessera.sync.SyncIndicator
 import app.tessera.ui.settings.components.AccountSwitchDialog
+import app.tessera.ui.settings.components.ClassicTileGap
 import app.tessera.ui.settings.components.EmptyTrashDialog
 import app.tessera.ui.settings.components.HiddenSettingsSheet
 import app.tessera.ui.settings.components.LanguagePickerSheet
@@ -77,12 +79,14 @@ import app.tessera.ui.settings.components.SettingsChevron
 import app.tessera.ui.settings.components.SettingsGroup
 import app.tessera.ui.settings.components.SettingsRow
 import app.tessera.ui.settings.components.SyncStatusRow
+import app.tessera.ui.settings.components.UpdateRow
+import app.tessera.ui.update.LocalAppUpdate
+import app.tessera.ui.update.rememberInstalledVersion
 import coil.compose.AsyncImage
 import java.io.OutputStream
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 
-private const val FallbackAppVersion = "0.1.0"
 private const val HiddenMenuTaps = 10
 internal const val SettingsVersionRowTag = "settings-version-row"
 
@@ -441,29 +445,29 @@ private fun RowSpinner() {
 
 @Composable
 private fun AboutSection(onOpenLicenses: () -> Unit, onVersionTap: () -> Unit) {
-    val context = LocalContext.current
     val currentVersionTap by rememberUpdatedState(onVersionTap)
-    val appVersion = remember(context) {
-        runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: FallbackAppVersion
-    }
+    val appVersion = rememberInstalledVersion()
+    val update = LocalAppUpdate.current
     SettingsGroup(label = stringResource(R.string.settings_section_about)) {
-        SettingsRow(
-            leadingIcon = TesseraIcons.Info,
-            modifier = Modifier
-                .testTag(SettingsVersionRowTag)
-                .pointerInput(Unit) { detectTapGestures { currentVersionTap() } },
-            title = stringResource(R.string.settings_about),
-            subtitle = stringResource(R.string.settings_version, appVersion),
-        )
-        SettingsRow(
-            leadingIcon = TesseraIcons.Scale,
-            modifier = Modifier.testTag(UiTestTags.SettingsLicensesRow),
-            title = stringResource(R.string.settings_licenses),
-            onClick = onOpenLicenses,
-            trailing = { SettingsChevron() },
-        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SettingsRow(
+                leadingIcon = TesseraIcons.Info,
+                modifier = Modifier
+                    .testTag(SettingsVersionRowTag)
+                    .pointerInput(Unit) { detectTapGestures { currentVersionTap() } },
+                title = stringResource(R.string.settings_about),
+                subtitle = stringResource(R.string.settings_version, appVersion),
+            )
+            UpdateRow(update)
+            Spacer(Modifier.height(ClassicTileGap))
+            SettingsRow(
+                leadingIcon = TesseraIcons.Scale,
+                modifier = Modifier.testTag(UiTestTags.SettingsLicensesRow),
+                title = stringResource(R.string.settings_licenses),
+                onClick = onOpenLicenses,
+                trailing = { SettingsChevron() },
+            )
+        }
     }
 }
 

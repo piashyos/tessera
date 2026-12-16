@@ -481,6 +481,9 @@ fun NotesListScreen(
             scope.launch { drawerState.close() }
             onOpenSettings()
         },
+        onUpdateClick = {
+            scope.launch { drawerState.close() }
+        },
     ) {
       Box(modifier = modifier.fillMaxSize().testTag(UiTestTags.NotesListRoot)) {
         // Haze draws nothing for an effect that sits INSIDE a hazeSource: the glass bar below is a sibling of the

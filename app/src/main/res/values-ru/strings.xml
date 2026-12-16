@@ -491,4 +491,25 @@
     <string name="cover_preset_minimal">Минимализм</string>
     <string name="cover_preset_city">Город</string>
     <string name="cover_preset_space">Космос</string>
+    <string name="update_available">Доступно обновление</string>
+    <string name="update_row_subtitle">Tessera %1$s · %2$s</string>
+    <string name="update_row_downloading">Скачивание · %1$d %%</string>
+    <string name="update_row_ready">Готово к установке</string>
+    <string name="update_row_failed">Не удалось скачать</string>
+    <string name="update_row_signature">Не встанет поверх этой сборки</string>
+    <string name="update_sheet_title">Tessera %1$s</string>
+    <string name="update_sheet_installed">Установлена %1$s · Размер %2$s</string>
+    <string name="update_download">Скачать и установить</string>
+    <string name="update_progress">%1$s из %2$s</string>
+    <string name="update_cancel">Отменить</string>
+    <string name="update_install">Установить</string>
+    <string name="update_permission_text">Чтобы установить обновление, разрешите Tessera устанавливать приложения.</string>
+    <string name="update_permission_allow">Разрешить</string>
+    <string name="update_error_network">Не удалось скачать обновление. Проверьте интернет и попробуйте снова.</string>
+    <string name="update_error_space">Не хватает места. Освободите %1$s и попробуйте снова.</string>
+    <string name="update_error_corrupt">Скачанный файл повреждён. Попробуйте снова.</string>
+    <string name="update_error_signature">Эта сборка Tessera подписана другим ключом, поэтому обновление не встанет поверх неё.</string>
+    <string name="update_retry">Повторить</string>
+    <string name="update_installer_failed">Не удалось открыть установщик Android.</string>
+    <string name="update_permission_settings_failed">Не удалось открыть настройки. Разрешите Tessera установку неизвестных приложений в настройках Android.</string>
 </resources>

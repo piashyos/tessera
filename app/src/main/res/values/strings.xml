@@ -481,4 +481,25 @@
     <string name="cover_preset_minimal">Minimal</string>
     <string name="cover_preset_city">City</string>
     <string name="cover_preset_space">Space</string>
+    <string name="update_available">Update available</string>
+    <string name="update_row_subtitle">Tessera %1$s · %2$s</string>
+    <string name="update_row_downloading">Downloading · %1$d%%</string>
+    <string name="update_row_ready">Ready to install</string>
+    <string name="update_row_failed">Download failed</string>
+    <string name="update_row_signature">Can’t install over this build</string>
+    <string name="update_sheet_title">Tessera %1$s</string>
+    <string name="update_sheet_installed">Installed %1$s · Size %2$s</string>
+    <string name="update_download">Download and install</string>
+    <string name="update_progress">%1$s of %2$s</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_install">Install</string>
+    <string name="update_permission_text">To install the update, allow Tessera to install apps.</string>
+    <string name="update_permission_allow">Allow</string>
+    <string name="update_error_network">Couldn’t download the update. Check your connection and try again.</string>
+    <string name="update_error_space">Not enough storage. Free up %1$s and try again.</string>
+    <string name="update_error_corrupt">The downloaded file is damaged. Try again.</string>
+    <string name="update_error_signature">This copy of Tessera is signed with a different key, so the update can’t be installed over it.</string>
+    <string name="update_retry">Retry</string>
+    <string name="update_installer_failed">Couldn’t open the Android installer.</string>
+    <string name="update_permission_settings_failed">Couldn’t open settings. Allow Tessera to install unknown apps in Android settings.</string>
 </resources>

@@ -1,5 +1,6 @@
 package app.tessera.ui.notes.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
@@ -15,13 +16,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import app.tessera.R
 import app.tessera.core.ui.tessera.TesseraDrawerItem
 import app.tessera.core.ui.tessera.TesseraDrawerShell
 import app.tessera.core.ui.tessera.icons.TesseraIcons
 import app.tessera.core.ui.theme.LocalClassicMaterial
+import app.tessera.core.ui.theme.TesseraShape
 import app.tessera.core.ui.theme.TesseraSpacing
+import app.tessera.ui.update.AppUpdateTags
+import app.tessera.ui.update.LocalAppUpdate
+import app.tessera.ui.update.UpdateVisibility
+import app.tessera.domain.model.releaseOrNull
 import app.tessera.domain.model.FolderId
 import app.tessera.domain.model.FolderPlacement
 import app.tessera.domain.model.FolderTreeNode
@@ -39,6 +47,7 @@ fun TesseraNotesDrawer(
   onCreateSubfolder: (FolderId) -> Unit,
   onDeleteFolder: (FolderId) -> Unit,
   onSettingsClick: () -> Unit,
+  onUpdateClick: () -> Unit = {},
   onEditFolder: (FolderId) -> Unit = {},
   onReorderFolder: (FolderPlacement) -> Unit = {},
   reorderTick: Int = 0,
@@ -127,6 +136,7 @@ fun TesseraNotesDrawer(
       Spacer(modifier = Modifier.padding(TesseraSpacing.xs))
     },
     footer = {
+      UpdateDrawerItem(onUpdateClick)
       TesseraDrawerItem(
         label = stringResource(R.string.settings_title),
         selected = false,
@@ -135,5 +145,38 @@ fun TesseraNotesDrawer(
       )
     },
     screenContent = content,
+  )
+}
+
+@Composable
+private fun UpdateDrawerItem(onClick: () -> Unit) {
+  val update = LocalAppUpdate.current
+  UpdateVisibility(update.state, Modifier.testTag(AppUpdateTags.DrawerSlot)) { shown ->
+    TesseraDrawerItem(
+      label = stringResource(R.string.update_available),
+      selected = false,
+      onClick = {
+        onClick()
+        update.onOpenSheet()
+      },
+      leadingIcon = { Icon(TesseraIcons.ArrowUp, contentDescription = null) },
+      trailing = { shown.releaseOrNull()?.let { VersionPill(it.version) } },
+    )
+  }
+}
+
+@Composable
+private fun VersionPill(version: String) {
+  Text(
+    text = version,
+    style = MaterialTheme.typography.labelMedium,
+    color = MaterialTheme.colorScheme.onPrimaryContainer,
+    maxLines = 1,
+    softWrap = false,
+    modifier = Modifier
+      .testTag(AppUpdateTags.Pill)
+      .clip(TesseraShape.pill)
+      .background(MaterialTheme.colorScheme.primaryContainer)
+      .padding(horizontal = TesseraSpacing.sm, vertical = TesseraSpacing.xs),
   )
 }

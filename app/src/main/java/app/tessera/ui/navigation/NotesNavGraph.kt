@@ -32,6 +32,10 @@ import app.tessera.ui.settings.SettingsScreen
 import app.tessera.ui.settings.SettingsViewModel
 import app.tessera.ui.settings.licenses.LicensesScreen
 import app.tessera.ui.settings.licenses.rememberLicenses
+import app.tessera.ui.update.AppUpdateViewModel
+import app.tessera.ui.update.OnEnter
+import app.tessera.ui.update.OnForeground
+import app.tessera.ui.update.ProvideAppUpdate
 import kotlinx.coroutines.launch
 
 private const val NotesListRoute = "notesList"
@@ -49,6 +53,8 @@ fun NotesNavGraph(
     navController: NavHostController = rememberNavController(),
 ) {
     val tagStyles by hiltViewModel<TagAppearanceViewModel>().styles.collectAsState()
+    val updateViewModel = hiltViewModel<AppUpdateViewModel>()
+    OnForeground(updateViewModel::refresh)
     val style = transitionStyleFor(LocalClassicMaterial.current)
     val slidePx = with(LocalDensity.current) { 30.dp.roundToPx() }
     SharedTransitionLayout(modifier = modifier) {
@@ -56,6 +62,7 @@ fun NotesNavGraph(
             LocalSharedTransitionScope provides this,
             LocalTagAppearances provides tagStyles,
         ) {
+            ProvideAppUpdate(updateViewModel) {
             NavHost(
                 navController = navController,
                 startDestination = NotesListRoute,
@@ -81,10 +88,11 @@ fun NotesNavGraph(
                         navController.navigate(SettingsRoute)
                     },
                 )
-                settingsDestination(navController)
+                settingsDestination(navController, onEnter = updateViewModel::refresh)
                 appearanceDestination(navController)
                 licensesDestination(navController)
                 editorDestination(navController)
+            }
             }
         }
     }
@@ -203,9 +211,10 @@ private fun NotesListPane(
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
-private fun NavGraphBuilder.settingsDestination(navController: NavHostController) {
+private fun NavGraphBuilder.settingsDestination(navController: NavHostController, onEnter: () -> Unit) {
     composable(route = SettingsRoute) {
         CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+            OnEnter(onEnter)
             val viewModel: SettingsViewModel = hiltViewModel()
             val state by viewModel.state.collectAsState()
 
