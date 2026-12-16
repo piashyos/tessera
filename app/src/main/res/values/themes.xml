@@ -30,10 +30,6 @@
         <item name="colorOnSurfaceVariant">@color/brand_on_surface_variant</item>
         <item name="colorOutline">@color/brand_outline</item>
         <item name="colorOutlineVariant">@color/brand_outline_variant</item>
-
-        <!-- The window's fill under the content. It does not cover a relaunch: the new window appears only with its
-             first frame, so MainActivity handles locale changes itself (configChanges in the manifest). -->
-        <item name="android:windowBackground">@color/brand_background</item>
     </style>
 
     <!-- Share-target window: fully transparent so only the Compose bottom sheet is visible
