@@ -220,6 +220,7 @@ popup с фокусом). `DropdownMenuPopup` + `MenuDefaults.rememberDropdownMe
 | R5 | Room-unit | одна строка, профиль из свежей заметки; «rob» находит, «smi» нет (через `shareSuggestions`) |
 | R9 | Функция + Room-unit (3 случая спеки) | порядок |
 | R4, R7, R8, R10, R11, R13, R28 | Функция | `shareSuggestions`, `label`/`secondLine` |
+| R31 (с 2026-12-16 16:57, вместо R8) | Функция | `nameWordStarts`: слово — буквы и цифры; примеры R31 в `ShareSuggestionsTest` (`data`, msg-data-3) |
 
 - [x] Готово, когда: таблица `R · тест` полная; `gw.sh :app:compileDebugKotlin` и тесты обоих классов зелёные; схема 11 не тронута.
   Принято 2026-12-16 12:41 (report-data-1): прогон оркестратора — compileDebugKotlin + UnitTest + AndroidTest компилируются,
@@ -280,6 +281,8 @@ Small_Phone · 5584 для R16(2), по очереди `emulator-queue.md`. `sho
 | R | Проверка |
 | --- | --- |
 | R7, R11, R12 (фото), R16 (1–4), R17 (тень), R19 (screenrecord), R21, R23, R24, R25, R26 (полёт), R30 | on-device по «как проверить» спеки |
+| R32 (с 2026-12-16 16:57) | on-device: screenrecord и раскадровка, тап по затемнению и swipe листа вниз |
+| R33 (с 2026-12-16 16:59, П-26) | on-device сквозной: читатель и редактор — в ⋮ нет «Управление доступом», листа и поля нет |
 
 Плюс шаг 7: light/dark × палитры, шрифт ×1.3, скрины карточки рядом с меню роли — `docs/superpowers/qa/share-suggestions-design-diff.md`.
 - [ ] Готово, когда: таблица `R · тест или склейка` полная, устройство возвращено.
