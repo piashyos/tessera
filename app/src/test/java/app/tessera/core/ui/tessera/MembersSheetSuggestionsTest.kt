@@ -138,6 +138,17 @@ class MembersSheetSuggestionsTest {
         }
     }
 
+    private val changingRows get() = listOf(bella, bruno, bianca)
+
+    private fun rowFramesOf(rows: List<ShareContact>, frames: Int): Map<ShareContact, List<Float?>> {
+        val result = rows.associateWith { mutableListOf<Float?>() }
+        repeat(frames) {
+            composeRule.mainClock.advanceTimeByFrame()
+            rows.forEach { result.getValue(it).add(rowHeight(it)) }
+        }
+        return result
+    }
+
     private fun selection(): TextRange = field().fetchSemanticsNode().config
         .getOrNull(SemanticsProperties.TextSelectionRange)!!
 
@@ -429,15 +440,20 @@ class MembersSheetSuggestionsTest {
         show()
         type("b")
         val fullCard = cardHeight()!!
-        val fullRow = rowHeight(bella)!!
+        val fullRows = changingRows.associateWith { rowHeight(it)!! }
         composeRule.mainClock.autoAdvance = false
         field().performTextReplacement("bo")
-        val rowFrames = framesOf({ rowHeight(bella) }, 30)
+        val rowFrames = rowFramesOf(changingRows, 30)
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         val twoRows = cardHeight()!!
         assertTrue(twoRows < fullCard)
-        assertTrue("leaving row not seen between 0 and full: $rowFrames", rowFrames.filterNotNull().any { it > 0f && it < fullRow - 1f })
+        changingRows.forEach { row ->
+            assertTrue(
+                "leaving row ${row.uid.value} not seen between 0 and full: ${rowFrames.getValue(row)}",
+                rowFrames.getValue(row).filterNotNull().any { it > 0f && it < fullRows.getValue(row) - 1f },
+            )
+        }
         assertRow(bella, false)
         assertRow(bob, true)
         assertRow(boris, true)
@@ -461,10 +477,15 @@ class MembersSheetSuggestionsTest {
         type("bo")
         composeRule.mainClock.autoAdvance = false
         field().performTextReplacement("b")
-        val frames = framesOf({ rowHeight(bella) }, 30)
+        val frames = rowFramesOf(changingRows, 30)
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
-        val fullRow = rowHeight(bella)!!
-        assertTrue("arriving row not seen between 0 and full: $frames", frames.filterNotNull().any { it > 0f && it < fullRow - 1f })
+        changingRows.forEach { row ->
+            val fullRow = rowHeight(row)!!
+            assertTrue(
+                "arriving row ${row.uid.value} not seen between 0 and full: ${frames.getValue(row)}",
+                frames.getValue(row).filterNotNull().any { it > 0f && it < fullRow - 1f },
+            )
+        }
     }
 }
