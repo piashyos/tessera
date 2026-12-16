@@ -11,7 +11,6 @@ import app.tessera.data.remote.RemoteNotesDataSource
 import app.tessera.data.remote.RemoteSharedNotesDataSource
 import app.tessera.data.remote.UserDirectoryDataSource
 import app.tessera.data.repository.AccountRepositoryImpl
-import app.tessera.data.repository.AuthRepositoryImpl
 import app.tessera.data.repository.FolderRepositoryImpl
 import app.tessera.data.repository.LinkPreviewRepositoryImpl
 import app.tessera.data.repository.NoteImagesRepositoryImpl
@@ -26,7 +25,6 @@ import app.tessera.data.drive.PlayServicesDriveAuthManager
 import app.tessera.data.repository.SyncRepositoryImpl
 import app.tessera.data.repository.TagRepositoryImpl
 import app.tessera.domain.repository.AccountRepository
-import app.tessera.domain.repository.AuthRepository
 import app.tessera.domain.repository.FolderRepository
 import app.tessera.domain.repository.LinkPreviewRepository
 import app.tessera.domain.repository.NoteImagesRepository
@@ -52,10 +50,6 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindNotesRepository(impl: NotesRepositoryImpl): NotesRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindAuthRepository(impl: AuthRepositoryImpl): AuthRepository
 
     @Binds
     @Singleton
