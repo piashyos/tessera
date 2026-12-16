@@ -200,6 +200,11 @@ popup с фокусом). `DropdownMenuPopup` + `MenuDefaults.rememberDropdownMe
 - [x] Готово, когда: таблица `R · тест` полная; `gw.sh :app:compileDebugKotlin` и тесты обоих классов зелёные; схема 11 не тронута.
   Принято 2026-12-16 12:41 (report-data-1): прогон оркестратора — compileDebugKotlin + UnitTest + AndroidTest компилируются,
   `ShareSuggestionsTest` 14 + `ShareContactsRepositoryImplTest` 13 + `SyncRepositoryImplTest` 50 = 77/0.
+  Правки по review-1, приняты 2026-12-16 14:05 (`report-data-2`). `NoteDao.upsert`/`upsertAll` переведены на
+  `@Upsert` (решил оркестратор): прежний REPLACE с CASCADE стирал `shared_members` при каждом сохранении общей
+  заметки. Регрессионный тест на старом коде падал (31/1), после правки зелёный.
+  - Прогон оркестратора `app.tessera.data.*` + `domain.*`: 608/0.
+  - Полный unit у `data`: 3213/1. Упал только `LinkScanTest`, тест на время; отдельно он проходит (12/0).
 
 ### Chunk 2 — лист и карточка (`ui`, после Chunk 0 и Chunk 1)
 

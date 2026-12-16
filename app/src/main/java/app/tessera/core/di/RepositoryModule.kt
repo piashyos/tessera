@@ -16,6 +16,7 @@ import app.tessera.data.repository.FolderRepositoryImpl
 import app.tessera.data.repository.LinkPreviewRepositoryImpl
 import app.tessera.data.repository.NoteImagesRepositoryImpl
 import app.tessera.data.repository.NotesRepositoryImpl
+import app.tessera.data.repository.ShareContactsRepositoryImpl
 import app.tessera.data.repository.SharedNotesGateway
 import app.tessera.data.repository.SharedNotesGatewayImpl
 import app.tessera.data.drive.DataStoreDriveFolderCache
@@ -30,6 +31,7 @@ import app.tessera.domain.repository.FolderRepository
 import app.tessera.domain.repository.LinkPreviewRepository
 import app.tessera.domain.repository.NoteImagesRepository
 import app.tessera.domain.repository.NotesRepository
+import app.tessera.domain.repository.ShareContactsRepository
 import app.tessera.domain.repository.SyncRepository
 import app.tessera.domain.repository.SyncScheduler
 import app.tessera.domain.repository.TagRepository
@@ -124,4 +126,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindLinkPreviewRepository(impl: LinkPreviewRepositoryImpl): LinkPreviewRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindShareContactsRepository(impl: ShareContactsRepositoryImpl): ShareContactsRepository
 }
