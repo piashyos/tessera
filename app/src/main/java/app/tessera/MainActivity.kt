@@ -52,17 +52,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Use null-initial produceState so we can distinguish "DataStore hasn't
             // emitted yet" from "user wants system default ("")". Without this, the
-            // initial-value placeholder ("" / AUTO) races the real value through the
-            // flow → MainActivity briefly applies (empty locale, AUTO theme) after
-            // every restart, which causes AppCompatDelegate.setApplicationLocales to
-            // ricochet between "ru" (persisted) and empty, restarting the activity in
-            // a loop and freezing the theme on its initial AUTO state.
+            // "" placeholder would be applied before the persisted tag arrives, and
+            // the app locale would flip from "ru" to empty and back on every start.
             val languageTag by produceState<String?>(initialValue = null, userPreferences) {
                 userPreferences.languageTag.collect { value = it }
             }
-            // Seed with the last known theme (not null/AUTO) so a recreation — e.g. triggered by a
-            // language change — keeps the user's theme instead of flashing to the system default
-            // while DataStore re-emits.
+            // Seed with the last known theme (not null/AUTO) so a recreation — e.g. after a system
+            // dark-mode or window-size change — keeps the user's theme instead of flashing to the
+            // system default while DataStore re-emits.
             val themeMode by produceState(
                 initialValue = userPreferences.cachedThemeMode,
                 userPreferences,
