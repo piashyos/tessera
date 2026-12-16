@@ -129,4 +129,52 @@ class TesseraBottomSheetTest {
     assertEquals(shownTop, bodyTop(), 0.01f)
     assertEquals(0, dismissCalls)
   }
+
+  private val events = mutableListOf<String>()
+
+  private fun showSheetWithEvents(withHideStarted: Boolean) {
+    rule.setContent {
+      TesseraTheme(darkTheme = false, dynamicColor = false) {
+        TesseraBottomSheet(
+          onDismissRequest = { events += "dismiss" },
+          hideRequested = hideRequested,
+          onHideStarted = if (withHideStarted) ({ events += "hideStarted" }) else null,
+        ) { SheetBody() }
+      }
+    }
+    rule.waitForIdle()
+    rule.mainClock.autoAdvance = false
+  }
+
+  @Test fun hide_started_fires_once_and_before_the_dismiss() {
+    showSheetWithEvents(withHideStarted = true)
+    assertEquals(emptyList<String>(), events)
+
+    hideRequested = true
+    rule.waitForIdle()
+    rule.mainClock.advanceTimeBy(5_000)
+    rule.mainClock.advanceTimeBy(5_000)
+
+    assertEquals(listOf("hideStarted", "dismiss"), events)
+  }
+
+  @Test fun without_hide_started_a_requested_hide_dismisses_exactly_once() {
+    showSheetWithEvents(withHideStarted = false)
+
+    hideRequested = true
+    rule.waitForIdle()
+    rule.mainClock.advanceTimeBy(5_000)
+    rule.mainClock.advanceTimeBy(5_000)
+
+    assertEquals(listOf("dismiss"), events)
+  }
+
+  @Test fun an_open_sheet_that_is_not_hiding_gives_no_hide_started() {
+    showSheetWithEvents(withHideStarted = true)
+
+    rule.mainClock.advanceTimeBy(5_000)
+
+    assertEquals(emptyList<String>(), events)
+    bodyTop()
+  }
 }
