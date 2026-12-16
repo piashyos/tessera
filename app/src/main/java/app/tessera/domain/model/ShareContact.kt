@@ -34,9 +34,9 @@ fun shareSuggestions(
 
 private fun ShareContact.matches(query: String): Boolean {
     val lowerEmail = email.lowercase()
-    val lowerName = displayName.lowercase()
+    val lowerName = if (secondLine != null) displayName.lowercase() else ""
     return emailPartStarts(lowerEmail).any { lowerEmail.startsWith(query, it) } ||
-        nameWordStarts(lowerName).any { lowerName.startsWith(query, it) }
+        (lowerName.isNotEmpty() && nameWordStarts(lowerName).any { lowerName.startsWith(query, it) })
 }
 
 private fun emailPartStarts(email: String): List<Int> {

@@ -88,6 +88,20 @@ class ShareSuggestionsTest {
     }
 
     @Test
+    fun `R31 a nameless contact is searched by email rules only`() {
+        val nameless = listOf(
+            contact("x", "x@gmail.com", "x@gmail.com"),
+            contact("y", "Y@Gmail.com", "y@gmail.com"),
+            contact("z", "", "z@gmail.com"),
+        )
+
+        assertTrue(uidsFor("gmail", nameless).isEmpty())
+        assertTrue(uidsFor("com", nameless).isEmpty())
+        assertEquals(listOf("x"), uidsFor("x", nameless))
+        assertEquals(listOf("z"), uidsFor("z", nameless))
+    }
+
+    @Test
     fun `R9 orders by shared time descending then by label`() {
         val team = listOf(
             contact("ann", "Ann Park", "team.ann@x.com", sharedAt = 30),
