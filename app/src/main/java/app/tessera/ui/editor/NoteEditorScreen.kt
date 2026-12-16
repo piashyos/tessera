@@ -864,6 +864,7 @@ fun NoteEditorScreen(
                 myRole = state.myRole,
                 currentUserId = state.currentUserId?.let { app.tessera.domain.model.UserId(it) },
                 inviteState = state.inviteState,
+                inviteCandidates = state.inviteCandidates,
                 onChangeRole = onChangeRole,
                 onRemoveMember = onRemoveMember,
                 onInvite = onInvite,

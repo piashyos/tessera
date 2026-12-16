@@ -18,6 +18,7 @@ import app.tessera.domain.model.isShared
 import app.tessera.domain.repository.AuthRepository
 import app.tessera.domain.repository.CoverPhotoRepository
 import app.tessera.domain.repository.FolderRepository
+import app.tessera.domain.repository.ShareContactsRepository
 import app.tessera.domain.usecase.ChangeMemberRoleUseCase
 import app.tessera.domain.usecase.DeleteNoteUseCase
 import app.tessera.domain.usecase.GetNoteUseCase
@@ -78,6 +79,7 @@ class NoteEditorViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val folderRepository: FolderRepository,
     private val coverPhotoRepository: CoverPhotoRepository,
+    private val shareContactsRepository: ShareContactsRepository,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -208,6 +210,18 @@ class NoteEditorViewModel @Inject constructor(
                         myRole = myRole,
                     )
                 }
+            }
+        }
+
+        viewModelScope.launch {
+            combine(
+                shareContactsRepository.observeShareContacts(),
+                observeMembersUseCase(noteId),
+            ) { contacts, members ->
+                val excluded = members.map { it.uid }.toSet() + authRepository.currentUser.value
+                contacts.filter { it.uid !in excluded }
+            }.collect { candidates ->
+                _state.update { it.copy(inviteCandidates = candidates) }
             }
         }
     }
