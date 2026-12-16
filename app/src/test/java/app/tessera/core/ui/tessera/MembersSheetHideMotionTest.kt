@@ -243,6 +243,7 @@ class MembersSheetHideMotionTest {
         assertLengthLikeReference(s)
         assertCounters(1)
         assertCardPlaceBeforeStart(s, beforeStart)
+        assertPlace(s, start.box!!, start.index)
     }
 
     private fun assertCardPlaceBeforeStart(s: Scenario, beforeStart: List<Frame>) {
@@ -315,13 +316,40 @@ class MembersSheetHideMotionTest {
         }
         assertTrue("rows started to leave: ${frames.lastOrNull()?.height} of $startHeight", frames.size < 30)
         val tapFrame = frames.size + 1
+        val tapBottom = frames.last().box!!.bottom
+        val leavingUids = listOf("bella", "bruno", "bianca")
+        val rowHeights = mutableListOf(visibleRowHeights(leavingUids))
         composeRule.onNodeWithTag(MembersSheetTags.suggestionRow("bob")).performClick()
         repeat(40) {
             composeRule.mainClock.advanceTimeByFrame()
             frames += sample(frames.size + 1, shownTop)
+            rowHeights += visibleRowHeights(leavingUids)
         }
         println("MEASURE leaving tapFrame=$tapFrame\n" + frames.joinToString("\n") { "frame=${it.index} shift=${it.shift} pct=0 h=${it.height} box=${it.box} field=${it.fieldTopOnScreen} lh=${it.layoutHeight}" })
         assertNeverGrowsAndStaysAboveField(frames, tapFrame)
+        val tolerance = composeRule.activity.resources.displayMetrics.density
+        val risen = frames.filter { it.index >= tapFrame && it.box != null && it.box.bottom < tapBottom - tolerance }
+        assertTrue(
+            "card bottom rose above its place at the tap $tapBottom on frame ${risen.firstOrNull()?.index}: ${risen.firstOrNull()?.box}",
+            risen.isEmpty(),
+        )
+        leavingUids.forEach { uid ->
+            val heights = rowHeights.map { it.getValue(uid) }
+            heights.zipWithNext().forEachIndexed { index, (a, b) ->
+                if (a != null && b != null) {
+                    assertTrue("row $uid grew from $a to $b ${index + 1} frames after the tap: $heights", b <= a + tolerance)
+                }
+            }
+        }
+    }
+
+    private fun visibleRowHeights(uids: List<String>): Map<String, Float?> {
+        val card = cardNode() ?: return uids.associateWith { null }
+        val unscale = card.size.height / card.boundsInRoot.height
+        return uids.associateWith { uid ->
+            composeRule.onAllNodesWithTag(MembersSheetTags.suggestionRow(uid))
+                .fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.height?.times(unscale)
+        }
     }
 
     @Config(sdk = [34], qualifiers = "w320dp-h360dp-port-xxhdpi", fontScale = 1.3f)

@@ -459,6 +459,24 @@ class MembersSheetSuggestionsTest {
         assertRow(boris, true)
     }
 
+    @Test fun rowsThatLeftComeBackSmoothly() {
+        show()
+        type("b")
+        type("bo")
+        composeRule.mainClock.autoAdvance = false
+        field().performTextReplacement("b")
+        val frames = rowFramesOf(changingRows, 30)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        changingRows.forEach { row ->
+            val fullRow = rowHeight(row)!!
+            assertTrue(
+                "returning row ${row.uid.value} not seen between 0 and full: ${frames.getValue(row)}",
+                frames.getValue(row).filterNotNull().any { it > 0f && it < fullRow - 1f },
+            )
+        }
+    }
+
     @Test fun cardHeightIsBetweenFiveAndTwoRowsWhileNarrowing() {
         show()
         type("b")

@@ -513,6 +513,7 @@ private class HoldWhenClosedPositionProvider(
 ) : DropdownMenuPopupPositionProvider by delegate {
     var holding = false
     private var lastPosition: IntOffset? = null
+    private var lastHeight = 0
 
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -521,9 +522,14 @@ private class HoldWhenClosedPositionProvider(
         popupContentSize: IntSize,
     ): IntOffset {
         val held = lastPosition
-        if (holding && held != null) return held
+        if (holding && held != null) {
+            return IntOffset(held.x, held.y + lastHeight - popupContentSize.height)
+        }
         return delegate.calculatePosition(anchorBounds, windowSize, layoutDirection, popupContentSize)
-            .also { lastPosition = it }
+            .also {
+                lastPosition = it
+                lastHeight = popupContentSize.height
+            }
     }
 }
 
@@ -635,6 +641,7 @@ private fun SuggestionRows(
             }
         }
     }
+    SideEffect { initialUids.clear() }
 }
 
 @Composable
