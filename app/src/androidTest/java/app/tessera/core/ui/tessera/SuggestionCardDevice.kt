@@ -11,6 +11,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inspector.WindowInspector
@@ -45,6 +46,8 @@ internal data class CardFrame(
     val scaleY: Float,
     val shield: Rect?,
     val content: Rect? = null,
+    val field: Rect? = null,
+    val imeTop: Int? = null,
 ) {
     val settled: Boolean get() = card != null && scaleX >= 0.999f && scaleY >= 0.999f
 }
@@ -71,7 +74,22 @@ private fun SemanticsNode.screenRect(): Rect {
     return Rect(p.x.roundToInt(), p.y.roundToInt(), (p.x + size.width).roundToInt(), (p.y + size.height).roundToInt())
 }
 
-private val probedTags = setOf(MembersSheetTags.SuggestionCard, MembersSheetTags.SuggestionShield, MembersSheetTags.Root)
+private fun SemanticsNode.scaledScreenRect(): Rect {
+    val p = positionOnScreen
+    val scaled = boundsInRoot
+    return Rect(p.x.roundToInt(), p.y.roundToInt(), (p.x + scaled.width).roundToInt(), (p.y + scaled.height).roundToInt())
+}
+
+private val probedTags = setOf(MembersSheetTags.SuggestionCard, MembersSheetTags.SuggestionShield, MembersSheetTags.Root, MembersSheetTags.InviteField)
+
+private fun View.imeTopOnScreen(): Int? {
+    val insets = rootWindowInsets ?: return null
+    if (!insets.isVisible(WindowInsets.Type.ime())) return null
+    val imeHeight = insets.getInsets(WindowInsets.Type.ime()).bottom
+    if (imeHeight <= 0) return null
+    val origin = IntArray(2).also { rootView.getLocationOnScreen(it) }
+    return origin[1] + rootView.height - imeHeight
+}
 
 internal fun probeCardOnMainThread(): CardFrame {
     val found = HashMap<String, SemanticsNode>()
@@ -80,17 +98,20 @@ internal fun probeCardOnMainThread(): CardFrame {
         if (tag in probedTags) found[tag!!] = n
         n.children.forEach(::walk)
     }
-    composeRoots().forEach { walk(it.semanticsOwner.unmergedRootSemanticsNode) }
+    val roots = composeRoots()
+    roots.forEach { walk(it.semanticsOwner.unmergedRootSemanticsNode) }
     val card = found[MembersSheetTags.SuggestionCard]
     val scaleX = card?.let { if (it.size.width == 0) 0f else it.boundsInRoot.width / it.size.width } ?: 0f
     val scaleY = card?.let { if (it.size.height == 0) 0f else it.boundsInRoot.height / it.size.height } ?: 0f
     return CardFrame(
         SystemClock.uptimeMillis(),
-        card?.screenRect(),
+        card?.scaledScreenRect(),
         scaleX,
         scaleY,
         found[MembersSheetTags.SuggestionShield]?.screenRect(),
         found[MembersSheetTags.Root]?.screenRect(),
+        found[MembersSheetTags.InviteField]?.screenRect(),
+        roots.firstNotNullOfOrNull { it.view.imeTopOnScreen() },
     )
 }
 

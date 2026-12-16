@@ -9,9 +9,15 @@ import app.tessera.ui.lift
 import app.tessera.ui.sleepUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+private const val PlaceTolerancePx = 3
+private const val LeavingScale = 0.98f
+private const val HandleDragMs = 1_800
+private const val DragHandleDescription = "Drag handle"
 
 class SuggestionCardOutsideTapDeviceTest : SuggestionCardDeviceTest() {
     @Test
@@ -106,24 +112,84 @@ class SuggestionCardOutsideTapDeviceTest : SuggestionCardDeviceTest() {
     }
 
     @Test
-    fun r32_scrimTapClosesTheCardByItsAnimationBeforeTheSheetIsHalfGone() {
+    fun r32_3_scrimTapTheCardLeavesInItsPlaceWhileTheSheetGoes() {
         val card = cardOnBob()
         val (x, y) = scrimPoint(card.top)
-        closeTheSheetWatchingTheCard("R32(1): scrim tap at ($x, $y)", "r32-scrim-tap") { d.tapAt(x, y) }
+        val what = "R32(3): scrim tap at ($x, $y)"
+        var closed = false
+        val watched = watchTheCard(what, "r32-3-scrim-tap", gesture = { d.tapAt(x, y) }) {
+            closed = runCatching { d.awaitTrue("$what: the sheet closed", 10_000) { !sheetOpen() } }.isSuccess
+        }
+        assertTrue("$what: the sheet did not close within 10 s: ${watched.timeline()}", closed)
+        assertTrue(
+            "$what: the run does not count — no sampler frame where the sheet already moved and the card is still there: ${watched.timeline()}",
+            watched.frames.any { it.card != null && watched.moved(it) > 0 },
+        )
+        assertTheCardStaysInItsPlace(what, watched)
+        assertFalse("$what: the sheet is still open", sheetOpen())
+        assertNothingInvitedChangedOrRemoved(what)
+        assertTrue("$what: the screen recording is empty", watched.videoBytes > 0)
     }
 
     @Test
-    fun r32_swipeDownClosesTheCardByItsAnimationBeforeTheSheetIsHalfGone() {
+    fun r25_7_swipeDownFromTheTitleTheCardLeavesInItsPlace() {
         cardOnBob()
         val title = titleNode().bounds
         val bottom = screenHeight() - d.dp(4f)
-        closeTheSheetWatchingTheCard("R32(2): swipe from the title (${title.centerX()}, ${title.centerY()}) to y=$bottom", "r32-swipe-down") {
+        val what = "R25(7): swipe from the title (${title.centerX()}, ${title.centerY()}) to y=$bottom"
+        val inputChangesBefore = f.inputChanges.get()
+        val watched = watchTheCard(what, "r25-7-swipe-down", gesture = {
             d.shell("input swipe ${title.centerX()} ${title.centerY()} ${title.centerX()} $bottom 300")
+        }) {
+            runCatching { d.awaitTrue("$what: the sheet closed", 10_000) { !sheetOpen() } }
         }
+        assertTheCardStaysInItsPlace(what, watched)
+        assertTrue("$what: the screen recording is empty", watched.videoBytes > 0)
+        assertTheSheetClosedOrCameBackWithBob(what, inputChangesBefore)
     }
 
     @Test
-    fun observe_r32_dragPastHalfAndBack() {
+    fun r32_4_slowHandleDragPastHalfTheLeavingCardDoesNotFollowTheField() {
+        cardOnBob()
+        assertNotNull("R32(4): precondition — the keyboard is open | ${state()}", d.imeTop())
+        val handle = d.await("R32(4): the sheet's drag handle") { d.descs(DragHandleDescription).firstOrNull() }.bounds
+        val bottom = screenHeight() - d.dp(4f)
+        val what = "R32(4): slow drag of the handle (${handle.centerX()}, ${handle.centerY()}) to y=$bottom in $HandleDragMs ms"
+        val inputChangesBefore = f.inputChanges.get()
+        val watched = watchTheCard(what, "r32-4-handle-drag", gesture = {
+            d.shell("input swipe ${handle.centerX()} ${handle.centerY()} ${handle.centerX()} $bottom $HandleDragMs")
+        }) {
+            runCatching { d.awaitTrue("$what: the sheet closed", 10_000) { !sheetOpen() } }
+        }
+        val frames = watched.frames
+        suggestFact(
+            name,
+            "$what: ms:cardScale/cardBottom/fieldTop/imeTop " + frames.take(90).joinToString(" ") { fr ->
+                val scale = fr.card?.let { "%.2f".format(minOf(fr.scaleX, fr.scaleY)) } ?: "-"
+                "${fr.at - watched.gestureAt}:$scale/${fr.card?.bottom ?: "-"}/${fr.field?.top ?: "-"}/${fr.imeTop ?: "-"}"
+            },
+        )
+        val firstLeaving = frames.indexOfFirst { it.card != null && minOf(it.scaleX, it.scaleY) < LeavingScale }
+        val laterWithCard = if (firstLeaving < 0) emptyList() else frames.drop(firstLeaving + 1).filter { it.card != null }
+        assertTrue(
+            "$what: the run is not counted (не засчитан) — no frame where the card is already leaving (scale < $LeavingScale) " +
+                "followed by another frame with the card: ${watched.timeline()}",
+            firstLeaving >= 0 && laterWithCard.isNotEmpty(),
+        )
+        val leaving = frames[firstLeaving]
+        val leavingBottom = leaving.card!!.bottom
+        val lower = laterWithCard.filter { it.card!!.bottom > leavingBottom + PlaceTolerancePx }
+        assertTrue(
+            "$what: the leaving card followed the field — its bottom went below $leavingBottom (±$PlaceTolerancePx px) of the first leaving frame " +
+                "${watched.describe(leaving)} on ${lower.size} of ${laterWithCard.size} later frames: ${lower.take(3).map { watched.describe(it) }}",
+            lower.isEmpty(),
+        )
+        assertTrue("$what: the screen recording is empty", watched.videoBytes > 0)
+        assertTheSheetClosedOrCameBackWithBob(what, inputChangesBefore)
+    }
+
+    @Test
+    fun observe_dragFromTheTitlePastHalfAndBack() {
         cardOnBob()
         val title = titleNode().bounds
         val rest = d.cardFrame().content ?: error("no sheet content at rest")
@@ -154,68 +220,104 @@ class SuggestionCardOutsideTapDeviceTest : SuggestionCardDeviceTest() {
         val frames = sampler.stop()
         val deepest = frames.maxByOrNull { it.content?.top ?: Int.MAX_VALUE }
         val cardLeftAt = frames.firstOrNull { it.at > down && it.card == null }?.let { fr -> "${fr.at - down} ms, sheet moved ${fr.content?.let { it.top - rest.top }}" }
-        d.shotTo("r32-observe-drag-back")
+        d.shotTo("observe-drag-from-title-back")
         suggestFact(
             name,
-            "observe R32 drag to ${far - y0} px of the sheet's $sheetHeight and back: deepest move ${deepest?.content?.let { it.top - rest.top }}; " +
+            "observe drag from the title to ${far - y0} px of the sheet's $sheetHeight and back: deepest move ${deepest?.content?.let { it.top - rest.top }}; " +
                 "card first gone at $cardLeftAt; at the end card=${d.cardFrame().card} sheetOpen=${sheetOpen()} ${state()}",
         )
     }
 
     private fun screenHeight(): Int = ctx.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.height()
 
-    private fun closeTheSheetWatchingTheCard(what: String, video: String, gesture: () -> Unit) {
+    private class WatchedCard(
+        val restCard: Rect,
+        val restContent: Rect,
+        val gestureAt: Long,
+        val frames: List<CardFrame>,
+        val videoPath: String,
+        val videoBytes: Long,
+    ) {
+        fun moved(fr: CardFrame): Int = fr.content?.let { it.top - restContent.top } ?: Int.MAX_VALUE
+
+        fun describe(fr: CardFrame?): String =
+            fr?.let { "${it.at - gestureAt} ms, sheet moved ${moved(it).let { m -> if (m == Int.MAX_VALUE) "gone" else m.toString() }}, card ${it.card}" } ?: "never"
+
+        fun timeline(): String = frames.take(60).joinToString(" ") { fr ->
+            val card = fr.card?.let { "%.2f@%d".format(minOf(fr.scaleX, fr.scaleY), it.bottom) } ?: "-"
+            "${fr.at - gestureAt}:${moved(fr).let { if (it == Int.MAX_VALUE) "gone" else it.toString() }}/$card"
+        }
+    }
+
+    private fun watchTheCard(what: String, video: String, gesture: () -> Unit, awaitEnd: () -> Unit): WatchedCard {
         val rest = d.cardFrame()
-        val restContent = rest.content ?: error("$what: no sheet content at rest")
-        val restSheetTop = sheetTop()
-        val half = (restContent.bottom - restSheetTop) / 2
+        val restCard = rest.card?.takeIf { rest.settled } ?: error("$what: no settled card before the gesture: $rest")
+        val restContent = rest.content ?: error("$what: no sheet content before the gesture")
         val recording = d.startScreenRecord(video)
         val sampler = CardSampler(d).start()
         val gestureAt = SystemClock.uptimeMillis()
-        val closed: Boolean
         val frames: List<CardFrame>
         val videoBytes: Long
         try {
             gesture()
-            closed = runCatching { d.awaitTrue("$what: the sheet closed", 10_000) { !sheetOpen() } }.isSuccess
+            awaitEnd()
             d.settle(800)
         } finally {
             frames = sampler.stop().filter { it.at >= gestureAt }
             videoBytes = recording.stop()
         }
-        fun moved(fr: CardFrame): Int = fr.content?.let { it.top - restContent.top } ?: Int.MAX_VALUE
-        val deepestMove = frames.maxOfOrNull { moved(it) }
-        val timeline = frames.take(60).joinToString(" ") { fr ->
-            val card = if (fr.card == null) "-" else "%.2f".format(minOf(fr.scaleX, fr.scaleY))
-            "${fr.at - gestureAt}:${moved(fr).let { if (it == Int.MAX_VALUE) "gone" else it.toString() }}/$card"
+        val watched = WatchedCard(restCard, restContent, gestureAt, frames, recording.path, videoBytes)
+        val cardBottoms = frames.mapNotNull { it.card?.bottom }
+        suggestFact(
+            name,
+            "$what: sheet first moved at ${watched.describe(frames.firstOrNull { watched.moved(it) > 0 })}; " +
+                "card first scale < 1.0 at ${watched.describe(frames.firstOrNull { it.card != null && minOf(it.scaleX, it.scaleY) < 1f })}; " +
+                "last card with the sheet moved at ${watched.describe(frames.lastOrNull { it.card != null && watched.moved(it) > 0 })}; " +
+                "card first gone at ${watched.describe(frames.firstOrNull { it.card == null })}",
+        )
+        suggestFact(
+            name,
+            "$what: place $restCard, card bottom ${cardBottoms.minOrNull()}..${cardBottoms.maxOrNull()}; rest content $restContent; " +
+                "deepest move ${frames.maxOfOrNull { watched.moved(it) }?.let { if (it == Int.MAX_VALUE) "gone" else it.toString() }}; " +
+                "video ${recording.path} $videoBytes bytes; ${frames.gapsSummary()}; ms:moved/cardScale@bottom ${watched.timeline()}",
+        )
+        return watched
+    }
+
+    private fun assertTheCardStaysInItsPlace(what: String, watched: WatchedCard) {
+        val r = watched.restCard
+        val place = Rect(r.left - PlaceTolerancePx, r.top - PlaceTolerancePx, r.right + PlaceTolerancePx, r.bottom + PlaceTolerancePx)
+        val withCard = watched.frames.filter { it.card != null }
+        val outside = withCard.filter { !place.contains(it.card!!) }
+        val below = outside.filter { it.card!!.bottom > place.bottom }
+        assertTrue("$what: the sampler saw no frame with the card after the gesture: ${watched.timeline()}", withCard.isNotEmpty())
+        assertTrue(
+            "$what: the card left its place $r (±$PlaceTolerancePx px) on ${outside.size} of ${withCard.size} frames, ${below.size} of them below it: " +
+                "${outside.take(3).map { watched.describe(it) }}",
+            outside.isEmpty(),
+        )
+    }
+
+    private fun assertTheSheetClosedOrCameBackWithBob(what: String, inputChangesBefore: Int) {
+        val cameBack = sheetOpen()
+        suggestFact(name, "$what: the sheet ${if (cameBack) "came back open" else "closed"}; ${state()}")
+        assertEquals("$what: the text is not edited by the gesture | ${f.counters()}", inputChangesBefore, f.inputChanges.get())
+        assertNothingInvitedChangedOrRemoved(what)
+        if (cameBack) {
+            assertEquals("$what: the sheet came back, the text stays", "bob", d.fieldText())
+            assertNoCardFor("$what: the sheet came back, no card until a text edit", 1_500)
+            d.ensureKeyboard(name)
+            d.pressDelete()
+            awaitCardStill("$what: the sheet came back, Backspace brings the card back")
+        } else {
+            assertNull("$what: the sheet closed, no card left | ${state()}", d.cardFrame().card)
         }
-        val leaving = frames.filter { it.card != null && (it.scaleX < 0.98f || it.scaleY < 0.98f) && moved(it) < half }
-        val cardPastHalf = frames.filter { it.card != null && moved(it) > half }
-        val cardTops = frames.mapNotNull { it.card?.top }
-        fun describe(fr: CardFrame?): String = fr?.let { "${it.at - gestureAt} ms, sheet moved ${moved(it).let { m -> if (m == Int.MAX_VALUE) "gone" else m.toString() }}" } ?: "never"
-        val sheetFirstMoved = frames.firstOrNull { moved(it) > 0 }
-        val cardFirstShrunk = frames.firstOrNull { it.card != null && minOf(it.scaleX, it.scaleY) < 1f }
-        val cardFirstGone = frames.firstOrNull { it.card == null }
-        val lastWholeCard = frames.lastOrNull { it.card != null && minOf(it.scaleX, it.scaleY) >= 1f }
-        suggestFact(
-            name,
-            "$what: sheet first moved at ${describe(sheetFirstMoved)}; card first scale < 1.0 at ${describe(cardFirstShrunk)}; " +
-                "last whole card at ${describe(lastWholeCard)}; card first gone at ${describe(cardFirstGone)}",
-        )
-        suggestFact(
-            name,
-            "$what: closed=$closed deepest move ${deepestMove?.let { if (it == Int.MAX_VALUE) "gone" else it.toString() }}; " +
-                "rest content $restContent sheet top $restSheetTop half $half; video ${recording.path} $videoBytes bytes; " +
-                "card top ${cardTops.minOrNull()}..${cardTops.maxOrNull()}; ${frames.gapsSummary()}; ms:moved/cardScale $timeline",
-        )
-        assertTrue("$what: the sheet did not close within 10 s; deepest move $deepestMove of half $half px: $timeline", closed)
-        assertTrue("$what: no frame where the card is leaving (scale < 0.98) while the sheet moved less than half ($half px): $timeline", leaving.isNotEmpty())
-        assertTrue("$what: the card is on ${cardPastHalf.size} frames where the sheet moved more than half ($half px): ${cardPastHalf.take(3)}", cardPastHalf.isEmpty())
-        assertFalse("$what: the sheet is still open", sheetOpen())
+    }
+
+    private fun assertNothingInvitedChangedOrRemoved(what: String) {
         assertTrue(
             "$what: nothing is invited, no role changes, no removals: ${f.counters()}",
             f.invites.isEmpty() && f.roleChanges.isEmpty() && f.removals.isEmpty(),
         )
-        assertTrue("$what: the screen recording is empty", videoBytes > 0)
     }
 }
