@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.DropdownMenuPopupPositionProvider
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -506,6 +507,26 @@ private fun InviteSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private class HoldWhenClosedPositionProvider(
+    private val delegate: DropdownMenuPopupPositionProvider,
+) : DropdownMenuPopupPositionProvider by delegate {
+    var holding = false
+    private var lastPosition: IntOffset? = null
+
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val held = lastPosition
+        if (holding && held != null) return held
+        return delegate.calculatePosition(anchorBounds, windowSize, layoutDirection, popupContentSize)
+            .also { lastPosition = it }
+    }
+}
+
 private data class InviteAnchor(val topInWindow: Int, val onScreen: IntOffset, val widthPx: Int)
 
 private fun retainLeavingRows(previous: List<ShareContact>, current: List<ShareContact>): List<ShareContact> {
@@ -543,16 +564,22 @@ private fun SuggestionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
-    val maxHeight = suggestionCardMaxHeight(anchor)
+    val liveMaxHeight = suggestionCardMaxHeight(anchor)
+    val heldMaxHeight = remember { arrayOf(liveMaxHeight) }
+    if (expanded) heldMaxHeight[0] = liveMaxHeight
+    val maxHeight = heldMaxHeight[0]
     val widthModifier = if (anchor != null) {
         Modifier.width(with(density) { anchor.widthPx.toDp() })
     } else {
         Modifier
     }
+    val aboveField = MenuDefaults.rememberDropdownMenuPopupPositionProvider(MenuAnchorPosition.Above)
+    val positionProvider = remember(aboveField) { HoldWhenClosedPositionProvider(aboveField) }
+    SideEffect { positionProvider.holding = !expanded }
     DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = {},
-        popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(MenuAnchorPosition.Above),
+        popupPositionProvider = positionProvider,
         properties = PopupProperties(focusable = false, dismissOnClickOutside = false),
     ) {
         DropdownMenuGroup(
@@ -586,11 +613,11 @@ private fun SuggestionRows(
     val initialUids = remember { rows.mapTo(HashSet()) { it.uid }.apply { retainAll(liveUids) } }
     rows.forEach { contact ->
         key(contact.uid) {
-            val visible = frozen || contact.uid in liveUids
+            val live = contact.uid in liveUids
             val state = remember { MutableTransitionState(contact.uid in initialUids) }
-            state.targetState = visible
-            LaunchedEffect(visible) {
-                if (!visible) {
+            if (!frozen) state.targetState = live
+            LaunchedEffect(live) {
+                if (!live) {
                     snapshotFlow { state.isIdle && !state.currentState }.first { it }
                     onGone(contact.uid)
                 }
