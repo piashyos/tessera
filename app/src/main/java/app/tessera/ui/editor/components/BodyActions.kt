@@ -1,5 +1,6 @@
 package app.tessera.ui.editor.components
 
+import app.tessera.core.text.notedoc.HighlightColor
 import app.tessera.ui.editor.engine.FormatState
 
 /** Toolbar-facing actions applied to the editor's current selection. */
@@ -87,6 +88,10 @@ interface RichBodyActions {
 
     /** The link dialog's "Remove": the links the caret touches or the selection overlaps go, whole. One undo step. */
     fun removeLink() {}
+
+    fun applyHighlight(color: HighlightColor?) {}
+
+    fun hideSelectionPanel() {}
 
     /** Hand over an edit the editor still holds back (its debounce) to the host now. */
     fun flushPendingEdit() {}

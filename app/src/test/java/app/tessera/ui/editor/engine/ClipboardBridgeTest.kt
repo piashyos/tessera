@@ -215,6 +215,18 @@ class ClipboardBridgeTest {
         assertEquals("hello world", h.md())
         assertEquals(0 to 5, h.view.selectionStart to h.view.selectionEnd)
     }
+
+    @Test
+    fun aHighlightTravelsBetweenEditorsAndTheSystemClipIsPlain() {
+        val a = HostFixture("<mark class=\"mint\">ab</mark> cd")
+        copy(a, 0, a.text.length)
+        val clip = a.view.context.getSystemService(ClipboardManager::class.java).primaryClip!!
+        assertEquals("ab cd", clip.getItemAt(0).coerceToText(a.view.context).toString())
+        assertTrue(!clip.getItemAt(0).coerceToText(a.view.context).contains("<mark"))
+        val b = HostFixture("")
+        paste(b, 0)
+        assertEquals("<mark class=\"mint\">ab</mark> cd", b.md())
+    }
 }
 
 @Implements(ClipboardManager::class)

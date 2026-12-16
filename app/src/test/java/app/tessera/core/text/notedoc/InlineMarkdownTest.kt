@@ -1,5 +1,7 @@
 package app.tessera.core.text.notedoc
 
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
+import java.time.Duration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -329,5 +331,178 @@ class InlineMarkdownTest {
         assertEquals("[a **b** c](https://u)", ser(inl("a b c", lk("https://u", 0, 5), b(2, 3))))
         val crossing = listOf(inl("ab cd", b(0, 4), lk("https://u", 3, 5)), inl("ab cd", b(3, 5), lk("https://u", 0, 4)), inl("ab cd ef", i(0, 7), lk("https://u", 3, 5), b(4, 8)))
         for (d in crossing) assertEquals(normalizeInline(d), p(ser(d)), ser(d))
+    }
+
+    private fun hl(c: HighlightColor, a: Int, e: Int) = Triple(a, e, Mark.Highlight(c))
+    private fun tag(c: HighlightColor) = "<mark class=\"${c.cssClass}\">"
+
+    @Test fun `every color is read and written in the canonical record`() {
+        for (c in HighlightColor.entries) {
+            val md = "${tag(c)}x</mark>"
+            assertEquals(inl("x", hl(c, 0, 1)), p(md))
+            assertEquals(md, ser(inl("x", hl(c, 0, 1))))
+        }
+    }
+
+    @Test fun `a highlight keeps blanks at its edges and is not a strike`() {
+        val d = inl(" a b ", hl(HighlightColor.Pink, 0, 5))
+        assertEquals("<mark class=\"pink\"> a b </mark>", ser(d))
+        assertEquals(d, p(ser(d)))
+        assertEquals(inl("  ", hl(HighlightColor.Blue, 0, 2)), p("<mark class=\"blue\">  </mark>"))
+    }
+
+    @Test fun `highlights around and inside other marks, links and code read back`() {
+        val pink = HighlightColor.Pink
+        val docs = listOf(
+            inl("ab cd", hl(pink, 0, 5), b(1, 3)),
+            inl("ab cd", hl(pink, 1, 4), b(0, 2), i(3, 5)),
+            inl("ab cd", b(0, 5), hl(pink, 1, 4)),
+            inl("ab cd", hl(pink, 0, 5), Triple(1, 3, Mark.Code)),
+            inl("ab cd", hl(pink, 0, 5), Triple(0, 2, Mark.Link("https://u"))),
+            inl("ab cd", Triple(0, 5, Mark.Link("https://u")), hl(pink, 1, 3)),
+            inl("ab cd", hl(pink, 0, 2), hl(HighlightColor.Blue, 2, 5)),
+            inl("ab cd", hl(pink, 0, 3), Triple(1, 5, Mark.Underline)),
+            inl("ab cd", hl(pink, 0, 3), s(2, 5)),
+            inl("a b", hl(pink, 0, 3), Triple(0, 3, Mark.Underline), b(0, 3), i(0, 3), s(0, 3)),
+        )
+        for (d in docs) {
+            val n = normalizeInline(d)
+            assertEquals(n, p(ser(d)), ser(d))
+            assertEquals(ser(d), ser(p(ser(d))), ser(d))
+        }
+    }
+
+    @Test fun `a highlight is written outside the underline and the other marks`() {
+        val pink = HighlightColor.Pink
+        assertEquals("<mark class=\"pink\"><u>ab</u></mark>", ser(inl("ab", hl(pink, 0, 2), Triple(0, 2, Mark.Underline))))
+        assertEquals("<mark class=\"pink\">**ab**</mark>", ser(inl("ab", hl(pink, 0, 2), b(0, 2))))
+        assertEquals("<mark class=\"pink\">~~ab~~</mark>", ser(inl("ab", hl(pink, 0, 2), s(0, 2))))
+    }
+
+    @Test fun `only the canonical tag is a highlight, the rest is literal text`() {
+        val literals = listOf(
+            "<mark>x</mark>", "<mark class=\"yellow\">x</mark>", "<mark class=\"pink\" id=\"a\">x</mark>", "<mark id=\"a\" class=\"pink\">x</mark>",
+            "<MARK class=\"pink\">x</MARK>", "<mark class='pink'>x</mark>", "<mark  class=\"pink\">x</mark>", "<mark class=\"Pink\">x</mark>",
+            "<mark class=\"pink\"x</mark>", "<mark class=\"pink\" >x</mark>", "<mark class=\"\">x</mark>", "<mark class=pink>x</mark>",
+            "<mark class=\"pink\">x", "x</mark>", "</mark>x<mark class=\"pink\">", "<mark class=\"pink\">", "</mark>", "<mark", "<mark class=\"pink",
+        )
+        for (md in literals) {
+            val read = p(md)
+            assertEquals(md, read.text, "visible text of <$md>")
+            assertEquals(emptyList<MarkRange>(), read.marks, "marks of <$md>")
+            assertEquals(read, p(ser(read)), "reread of <$md>")
+        }
+        assertEquals(inl("<mark class=\"yellow\">x</mark>"), p("<mark class=\"yellow\">x</mark>"))
+    }
+
+    @Test fun `an unmatched tag with an attribute comes back whole and with its source length`() {
+        val md = "a <mark class=\"pink\">b <mark class=\"blue\">c"
+        assertEquals(inl(md), p(md))
+        assertEquals(inl(md), p(ser(p(md))))
+        assertEquals(inl("a <mark class=\"pink\">b <mark class=\"blue\">c"), p("a \\<mark class=\"pink\">b \\<mark class=\"blue\">c"))
+        assertEquals(inl("<mark class=\"pink\">"), p("\\<mark class=\"pink\">"))
+        assertEquals(inl("x</mark>y"), p("x</mark>y"))
+    }
+
+    @Test fun `a mark tag opened inside an open mark tag makes the whole construction literal`() {
+        val pink = tag(HighlightColor.Pink)
+        val blue = tag(HighlightColor.Blue)
+        val inputs = listOf(
+            "${pink}a${blue}b</mark>c</mark>",
+            "${pink}a${pink}b</mark>c</mark>",
+            "${pink}a${blue}b${pink}c</mark>d</mark>e</mark>",
+            "${pink}a${blue}b</mark>c",
+            "${pink}a${blue}b",
+            "x ${pink}a<b>${blue}b</b></mark>c</mark> y",
+        )
+        for (md in inputs) {
+            val read = p(md)
+            assertEquals(emptyList<MarkRange>(), read.marks.filter { it.mark is Mark.Highlight }, md)
+            assertEquals(read, p(ser(read)), md)
+        }
+        for (md in inputs.take(5)) {
+            assertEquals(inl(md), p(md), md)
+        }
+        assertEquals("x ${pink}a${blue}b</mark>c</mark> y", p(inputs.last()).text)
+    }
+
+    @Test fun `a nested construction next to an ordinary pair leaves the pair colored`() {
+        val pink = tag(HighlightColor.Pink)
+        val blue = tag(HighlightColor.Blue)
+        val md = "${pink}x</mark> ${pink}a${blue}b</mark>c</mark>"
+        val read = p(md)
+        assertEquals("x ${pink}a${blue}b</mark>c</mark>", read.text)
+        assertEquals(listOf(MarkRange(0, 1, Mark.Highlight(HighlightColor.Pink))), read.marks)
+        assertEquals(read, p(ser(read)))
+        val after = "${pink}a${blue}b</mark>c</mark> ${blue}y</mark>"
+        val read2 = p(after)
+        assertEquals("${pink}a${blue}b</mark>c</mark> y", read2.text)
+        assertEquals(listOf(MarkRange(read2.text.length - 1, read2.text.length, Mark.Highlight(HighlightColor.Blue))), read2.marks)
+        assertEquals(read2, p(ser(read2)))
+    }
+
+    @Test fun `other tags next to a nested mark construction are read as before`() {
+        val pink = tag(HighlightColor.Pink)
+        val blue = tag(HighlightColor.Blue)
+        val read = p("<u>a ${pink}b${blue}c</mark>d</mark> e</u>")
+        assertEquals(listOf(MarkRange(0, read.text.length, Mark.Underline)), read.marks)
+        assertEquals("a ${pink}b${blue}c</mark>d</mark> e", read.text)
+        assertEquals(read, p(ser(read)))
+    }
+
+    @Test fun `a foreign closing tag inside a highlight stays literal`() {
+        val read = p("${tag(HighlightColor.Pink)}a</b>b</mark>")
+        assertEquals(listOf(MarkRange(0, 6, Mark.Highlight(HighlightColor.Pink))), read.marks)
+        assertEquals("a</b>b", read.text)
+        assertEquals(read, p(ser(read)))
+    }
+
+    @Test fun `a typed tag literal is written escaped and read back as text`() {
+        val d = inl("<mark class=\"pink\">x</mark>")
+        val md = ser(d)
+        assertEquals("\\<mark class=\"pink\">x\\</mark>", md)
+        assertEquals(d, p(md))
+    }
+
+    @Test fun `the fallback form of a paragraph with a highlight and literal star, backslash and angle bracket reads back`() {
+        val pink = HighlightColor.Pink
+        val docs = listOf(
+            inl("*x* y<z\\w", hl(pink, 0, 3)),
+            inl("a*b*c", hl(pink, 0, 5), b(1, 4)),
+            inl("**a** <b> \\ `q`", hl(HighlightColor.Mint, 2, 9), s(0, 6)),
+            inl("*a* b", hl(pink, 0, 5), i(2, 5)),
+            inl("~x~ <u> \\\\", hl(HighlightColor.Blue, 1, 6), Triple(0, 9, Mark.Underline)),
+        )
+        for (d in docs) {
+            val md = ser(d)
+            assertEquals(normalizeInline(d), p(md), md)
+            assertEquals(true, !md.contains("</m>"), md)
+        }
+        val md = ser(inl("*x* y<z\\w", hl(pink, 0, 3)))
+        assertEquals("<mark class=\"pink\">\\*x\\*</mark> y\\<z\\\\w", md)
+    }
+
+    @Test fun `the fallback close token of a highlight is the mark close tag`() {
+        val d = inl("*a* b", hl(HighlightColor.Orange, 0, 3), b(0, 1))
+        val md = ser(d)
+        assertEquals(true, md.contains("</mark>"), md)
+        assertEquals(normalizeInline(d), p(md), md)
+    }
+
+    @Test fun `ten thousand highlights and ten thousand open tags are read and written in linear time`() {
+        val many = (0 until 10_000).joinToString(" ") { "${tag(HighlightColor.entries[it % 5])}a$it</mark>" }
+        assertTimeoutPreemptively(Duration.ofSeconds(2)) {
+            val read = p(many)
+            assertEquals(10_000, read.marks.size)
+            assertEquals(many, ser(read))
+            assertEquals(read, p(ser(read)))
+        }
+        val open = tag(HighlightColor.Pink).repeat(10_000)
+        assertTimeoutPreemptively(Duration.ofSeconds(2)) {
+            val read = p(open)
+            assertEquals(open, read.text)
+            assertEquals(emptyList<MarkRange>(), read.marks)
+            assertEquals(read, p(ser(read)))
+        }
     }
 }

@@ -14,7 +14,7 @@ class AutoLinkSpan(val url: String, val style: EditorStyle) : ClickableSpan() {
     override fun onClick(widget: View) = openLinkOf(widget, url)
 
     override fun updateDrawState(ds: TextPaint) {
-        ds.color = style.linkColor
+        if (!ds.underHighlight()) ds.color = style.linkColor
         ds.isUnderlineText = true
     }
 }

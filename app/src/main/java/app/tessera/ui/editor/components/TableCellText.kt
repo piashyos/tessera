@@ -32,7 +32,7 @@ import app.tessera.core.text.notedoc.toggled
 
 internal val LocalTableCellRegistry = compositionLocalOf<((Int, Int, TableCellState, Boolean) -> Unit)?> { null }
 
-internal data class CellMarkColors(val link: Color, val codeBackground: Color)
+internal data class CellMarkColors(val link: Color, val codeBackground: Color, val highlights: List<Color>)
 
 internal class TableCellState(initial: String) {
     var inline by mutableStateOf(parseInline(initial))
@@ -143,13 +143,14 @@ private fun markStyle(active: List<Mark>, colors: CellMarkColors): SpanStyle {
         if (Mark.Strike in active) add(TextDecoration.LineThrough)
         if (active.any { it is Mark.Link }) add(TextDecoration.Underline)
     }
+    val highlight = active.filterIsInstance<Mark.Highlight>().firstOrNull()?.let { colors.highlights.getOrNull(it.color.ordinal) }
     return SpanStyle(
         fontWeight = if (Mark.Bold in active) FontWeight.Bold else null,
         fontStyle = if (Mark.Italic in active) FontStyle.Italic else null,
         textDecoration = if (decorations.isEmpty()) null else TextDecoration.combine(decorations),
         fontFamily = if (Mark.Code in active) FontFamily.Monospace else null,
-        background = if (Mark.Code in active) colors.codeBackground else Color.Unspecified,
-        color = if (active.any { it is Mark.Link }) colors.link else Color.Unspecified,
+        background = highlight ?: if (Mark.Code in active) colors.codeBackground else Color.Unspecified,
+        color = if (highlight == null && active.any { it is Mark.Link }) colors.link else Color.Unspecified,
     )
 }
 

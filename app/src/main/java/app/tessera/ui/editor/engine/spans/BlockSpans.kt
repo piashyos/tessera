@@ -227,6 +227,8 @@ class QuoteSpan(override val style: EditorStyle) : BlockSpan(), LeadingMarginSpa
         c.drawRect(left.toFloat(), t, right.toFloat(), b, paint)
         paint.color = style.quoteBarColor
         c.drawRect(left.toFloat(), t, left + style.quoteBarWidthPx, b, paint)
+        val spanned = text as? Spanned ?: return
+        for (h in spanned.getSpans(start, end, HighlightMarkSpan::class.java)) h.paintLine(c, p, baseline, spanned, start, end, lnum)
     }
 
     override fun restyled(style: EditorStyle) = QuoteSpan(style)

@@ -1,9 +1,12 @@
 package app.tessera.core.text
 
 import app.tessera.core.text.markdownblocks.TESSERA_META
+import app.tessera.core.text.markdownblocks.parseCells
 import app.tessera.core.text.notedoc.DIVIDER
+import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.text.notedoc.cardLineUrl
 import app.tessera.core.text.notedoc.linksAsText
+import app.tessera.core.text.notedoc.parseInline
 
 private val BLOCK_PREFIX = Regex("""^\s*(?:#{1,6}\s+|[-*]\s+\[[ xX]?]\s+|[-*+]\s+|>\s+|\d+\.\s+)""")
 // Non-greedy with non-space boundaries: content may contain lone markers ("**220 000 * 0.2**"),
@@ -15,6 +18,31 @@ private val INLINE_STRIKE = Regex("""(?<!~)(~~?)(?=[^\s~])(.+?)(?<=[^\s~])\1(?!~
 private val INLINE_CODE = Regex("""`([^`]+)`""")
 // Only the tags of the note dialect: any other `<…>` is text in the editor too ("List<String>", "a < b and c > d").
 private val DIALECT_TAG = Regex("""</?[ubis]>""")
+private const val MARK_PROBE = "<mark"
+private const val FENCE = "```"
+
+internal fun hasMarkTag(s: String) = MARK_PROBE in s
+
+internal fun markedLineText(line: String, withLinkUrls: Boolean): String {
+    val trimmed = line.trim()
+    val cells = if (trimmed.startsWith("|")) parseCells(trimmed) else null
+    val parts = cells ?: listOf(line.replace(BLOCK_PREFIX, ""))
+    return parts.joinToString(" ") { part ->
+        val inline = parseInline(part)
+        if (!withLinkUrls) inline.text
+        else inline.text + inline.marks.mapNotNull { (it.mark as? Mark.Link)?.url }.joinToString("") { " $it" }
+    }
+}
+
+internal fun searchableBody(body: String): String {
+    if (!hasMarkTag(body)) return body
+    var inFence = false
+    return body.lineSequence().joinToString("\n") { line ->
+        if (line.trim().startsWith(FENCE)) { inFence = !inFence; line }
+        else if (inFence || !hasMarkTag(line)) line
+        else markedLineText(line, withLinkUrls = true)
+    }
+}
 private val WHITESPACE = Regex("""\s+""")
 // `\` before ASCII punctuation is a Markdown escape (notedoc dialect). Escaped characters are swapped for
 // private-use code points while the emphasis/tag regexes run, so `\*x\*` is not mistaken for italic.
@@ -52,13 +80,14 @@ private fun previewLines(markdown: String): Sequence<String> = sequence {
     var inFence = false
     for (raw in markdown.lineSequence()) {
         val line = raw.trim()
-        if (line.startsWith("```")) { inFence = !inFence; continue }
+        if (line.startsWith(FENCE)) { inFence = !inFence; continue }
         if (line.isEmpty() || isTableSeparatorRow(line) || IMAGE_REF_LINE.matches(line) || TESSERA_META.matches(line)) continue
         if (!inFence && DIVIDER.matches(raw)) continue
         val card = if (inFence) null else cardLineUrl(raw) // a link card shows its address without the scheme
         if (card != null) { yield(card.replace(URL_SCHEME, "")); continue }
         // the block marker is matched before the trailing blanks go: `# ` is an empty heading, a bare `#` is text
-        val text = sanitizePreviewLine(stripTableMarkup(raw.trimStart()), unescape = !inFence)
+        val text = if (!inFence && hasMarkTag(raw)) markedLineText(raw.trimStart(), withLinkUrls = false).replace(WHITESPACE, " ").trim()
+        else sanitizePreviewLine(stripTableMarkup(raw.trimStart()), unescape = !inFence)
         if (text.isNotEmpty()) yield(text)
     }
 }

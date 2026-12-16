@@ -43,10 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -58,7 +55,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tessera.R
+import app.tessera.core.ui.components.ClassicDotSize
+import app.tessera.core.ui.components.ClassicSlotSize
+import app.tessera.core.ui.components.ColorDot
+import app.tessera.core.ui.components.DotSlot
+import app.tessera.core.ui.components.NoColorDot
 import app.tessera.core.ui.components.classicPopupBlock
+import app.tessera.core.ui.components.dotSlotSize
 import app.tessera.core.ui.components.TesseraInputField
 import app.tessera.core.ui.components.TesseraPopup
 import app.tessera.core.ui.tessera.EmojiCategory
@@ -80,7 +83,6 @@ import app.tessera.core.ui.tessera.rememberTagChipColors
 import app.tessera.core.ui.tessera.toRaw
 import app.tessera.core.ui.theme.AccentColor
 import app.tessera.core.ui.theme.LocalClassicMaterial
-import app.tessera.core.ui.theme.accentRoles
 import app.tessera.core.ui.theme.TesseraSpacing
 import dev.chrisbanes.haze.HazeState
 
@@ -350,79 +352,6 @@ private fun SectionLabel(@StringRes res: Int) {
     )
 }
 
-@Composable
-private fun ColorDot(accent: AccentColor, selected: Boolean, onClick: () -> Unit) {
-    val colors = accent.chipColors()
-    if (LocalClassicMaterial.current) {
-        val roles = accentRoles(accent)
-        DotSlot(selected = selected, label = stringResource(colorLabelRes(accent)), onClick = onClick) {
-            Box(
-                modifier = Modifier
-                    .size(ClassicDotSize)
-                    .clip(CircleShape)
-                    .background(roles.accent)
-                    .then(if (selected) Modifier.border(BorderStroke(2.dp, MaterialTheme.colorScheme.primary), CircleShape) else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) Icon(TesseraIcons.Check, contentDescription = null, tint = roles.onAccent, modifier = Modifier.size(18.dp))
-            }
-        }
-        return
-    }
-    DotSlot(selected = selected, label = stringResource(colorLabelRes(accent)), onClick = onClick) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(colors.container)
-                .border(BorderStroke(1.5.dp, colors.content), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) Icon(TesseraIcons.Check, contentDescription = null, tint = colors.content, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-/** "No colour": an outlined dot with a diagonal. */
-@Composable
-private fun NoColorDot(selected: Boolean, label: String, onClick: () -> Unit) {
-    val outline = MaterialTheme.colorScheme.outline
-    val classic = LocalClassicMaterial.current
-    DotSlot(selected = selected, label = label, onClick = onClick) {
-        Box(
-            modifier = Modifier
-                .size(if (classic) ClassicDotSize else 32.dp)
-                .clip(CircleShape)
-                .border(BorderStroke(1.5.dp, outline), CircleShape)
-                .drawBehind {
-                    val inset = size.minDimension * 0.22f
-                    drawLine(
-                        color = outline,
-                        start = Offset(inset, size.height - inset),
-                        end = Offset(size.width - inset, inset),
-                        strokeWidth = 1.5.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) Icon(TesseraIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-@Composable
-private fun DotSlot(selected: Boolean, label: String, onClick: () -> Unit, dot: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(dotSlotSize())
-            .clip(CircleShape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) { dot() }
-}
-
 /**
  * A FlowRow, not a lazy grid: a lazy grid inside the popup's scrolling column would scroll against the swipe-to-close.
  * As many 44 dp cells per row as fit (7 on a wide card, 6 at 360 dp), sharing the width evenly (no dead strip
@@ -442,12 +371,6 @@ private fun IconGrid(cells: List<@Composable (Modifier) -> Unit>) {
         }
     }
 }
-
-private val ClassicDotSize = 40.dp
-private val ClassicSlotSize = 48.dp
-
-@Composable
-private fun dotSlotSize() = if (LocalClassicMaterial.current) ClassicSlotSize else 40.dp
 
 private const val TabIcons = "icons"
 private const val TabEmoji = "emoji"
@@ -580,18 +503,4 @@ private fun FolderPreview(name: String, color: AccentColor?, icon: EntityIcon?) 
             )
         }
     }
-}
-
-@StringRes
-private fun colorLabelRes(accent: AccentColor): Int = when (accent) {
-    AccentColor.Red -> R.string.color_red
-    AccentColor.Orange -> R.string.color_orange
-    AccentColor.Yellow -> R.string.color_yellow
-    AccentColor.Green -> R.string.color_green
-    AccentColor.Teal -> R.string.color_teal
-    AccentColor.Blue -> R.string.color_blue
-    AccentColor.Indigo -> R.string.color_indigo
-    AccentColor.Purple -> R.string.color_purple
-    AccentColor.Pink -> R.string.color_pink
-    AccentColor.Brown -> R.string.color_brown
 }

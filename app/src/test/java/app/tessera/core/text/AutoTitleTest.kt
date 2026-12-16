@@ -74,4 +74,16 @@ class AutoTitleTest {
         assertEquals("example.com/a", deriveTitleFromContent("<https://example.com/a>\nsome text"))
         assertEquals("Plans", deriveTitleFromContent("# [Plans](https://example.com)"))
     }
+
+    @Test fun `highlight tags are not in the title`() {
+        assertEquals("Plan now", deriveTitleFromContent("# <mark class=\"blue\">Plan</mark> now"))
+        assertEquals("a phrase", deriveTitleFromContent("a <mark class=\"pink\">phrase</mark>"))
+        assertEquals("<mark class=\"yellow\">x</mark>", deriveTitleFromContent("<mark class=\"yellow\">x</mark>"))
+    }
+
+    @Test fun `a mark tag the editor does not pair stays in the title`() {
+        assertEquals("a <mark class=\"pink\">b", deriveTitleFromContent("a <mark class=\"pink\">b"))
+        assertEquals("<mark class=\"pink\">x<mark class=\"blue\">y</mark>z</mark>", deriveTitleFromContent("<mark class=\"pink\">x<mark class=\"blue\">y</mark>z</mark>"))
+        assertEquals("<mark class=\"pink\">a", deriveTitleFromContent("<mark class=\"pink\">a\n<mark class=\"blue\">b</mark>"))
+    }
 }

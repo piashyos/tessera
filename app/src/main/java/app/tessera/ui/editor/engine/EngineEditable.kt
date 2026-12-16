@@ -4,6 +4,7 @@ import android.text.Editable
 import android.text.SpanWatcher
 import android.text.SpannableStringBuilder
 import android.text.style.ReplacementSpan
+import app.tessera.ui.editor.engine.spans.HighlightMarkSpan
 
 /**
  * The `Editable` of [TesseraEditText]. Two jobs, both for a note of a thousand paragraphs:
@@ -21,6 +22,8 @@ import android.text.style.ReplacementSpan
 internal class EngineEditable(source: CharSequence, private val strict: Boolean = true) : SpannableStringBuilder(source) {
     var version = 0
         private set
+
+    var layoutSource: (() -> android.text.Layout?)? = null
 
     private var quiet = 0
 
@@ -57,6 +60,7 @@ internal class EngineEditable(source: CharSequence, private val strict: Boolean 
     // An explicit change of a span (the normalizer, a command, the auto-replace, all inside the afterTextChanged of a replace) is always told to
     // the layout: only the shifts that `replace` itself sends are quiet.
     override fun setSpan(what: Any?, start: Int, end: Int, flags: Int) {
+        val flags = if (what is HighlightMarkSpan) flags or HighlightMarkSpan.PRIORITY else flags
         val same = what != null && getSpanStart(what) == start && getSpanEnd(what) == end && getSpanFlags(what) == flags
         if (quiet > 0 && !same) breach("a span that is not set again as it is")
         // only a span set again as it is is quiet; any other change of an engine span is a change of the document, also when the breach is not thrown

@@ -100,6 +100,7 @@ data class EditorStyle(
     val cardIconPx: Float = 24f,
     val classicScale: ClassicTypeScale? = null,
     val checkboxOutlineColor: Int? = null,
+    val highlightColors: List<Int> = listOf(accentColor, quoteBarColor, quoteFillColor, monoBackgroundColor, codeBackgroundColor),
 )
 
 data class ClassicTypeScale(

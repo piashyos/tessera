@@ -110,7 +110,10 @@ object NoteDocFixtures {
         "[", "]", "](", "[a](https://b)", "[a [b](https://u1)](https://u2)", "[](https://x)", "[x](javascript:alert(1))", "[x](example.com)",
         "<https://x>", "- <https://x>", "(", ")", "https://a.com/x", "[**b**](https://x/**a**)", "[`c`](https://x/(a)b)",
     )
-    private val allTokens = tokens + linkTokens
+    private val highlightTokens = listOf(
+        "<mark class=\"pink\">", "</mark>", "<mark class=\"blue\">x</mark>", "<mark class=\"yellow\">", "<mark>", "<MARK class=\"mint\">", " <mark class=\"orange\"> ",
+    )
+    private val allTokens = tokens + linkTokens + highlightTokens
 
     /** [links]: link-looking pieces in the text. Off (the default), the stream is the one from before the link feature. */
     fun randomText(rnd: Random, maxPieces: Int = 8, links: Boolean = false): String = buildString {
@@ -135,13 +138,15 @@ object NoteDocFixtures {
     )
 
     private val markKinds = listOf(Mark.Bold, Mark.Italic, Mark.Underline, Mark.Strike, Mark.Code)
+    private val markKindsWithHighlights = markKinds + HighlightColor.entries.map { Mark.Highlight(it) }
 
     private fun randomMarks(rnd: Random, len: Int, links: Boolean): List<MarkRange> {
         if (len == 0) return emptyList()
         return List(rnd.nextInt(0, 5)) {
             val a = rnd.nextInt(0, len + 1)
             val b = rnd.nextInt(0, len + 1)
-            val mark = if (links && rnd.nextInt(3) == 0) Mark.Link(linkUrls[rnd.nextInt(linkUrls.size)]) else markKinds[rnd.nextInt(markKinds.size)]
+            val kinds = if (links) markKindsWithHighlights else markKinds
+            val mark = if (links && rnd.nextInt(3) == 0) Mark.Link(linkUrls[rnd.nextInt(linkUrls.size)]) else kinds[rnd.nextInt(kinds.size)]
             MarkRange(minOf(a, b), maxOf(a, b), mark)
         }
     }

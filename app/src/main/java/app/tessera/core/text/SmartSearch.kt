@@ -87,7 +87,7 @@ fun matchScore(title: String, body: String, tags: List<String>, terms: List<Stri
     if (terms.isEmpty()) return 0
 
     val titleNorm = normalizeForSearch(title)
-    val bodyNorm = normalizeForSearch(body)
+    val bodyNorm = normalizeForSearch(searchableBody(body))
     val tagsNorm = tags.map(::normalizeForSearch)
     val titleTokens = searchTokens(titleNorm)
     val bodyTokens = searchTokens(bodyNorm)

@@ -55,5 +55,6 @@ object EngineTestStyle {
         imageFillColor = 0xFFE0E0E0.toInt(),
         imageUnavailableLabel = "Image unavailable",
         imagePlaceholderHeightPx = 160f,
+        highlightColors = listOf(0xFFD9C8F2.toInt(), 0xFFF5C6DD.toInt(), 0xFFF8D5B0.toInt(), 0xFFBFEBDD.toInt(), 0xFFC4DAF6.toInt()),
     )
 }

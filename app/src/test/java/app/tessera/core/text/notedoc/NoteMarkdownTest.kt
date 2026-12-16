@@ -511,4 +511,73 @@ class NoteMarkdownTest {
     @Test fun `old stored literals are not touched`() {
         for (md in NoteDocFixtures.oldLinkLiterals) literal(md)
     }
+
+    private fun hl(c: HighlightColor, a: Int, e: Int) = MarkRange(a, e, Mark.Highlight(c))
+
+    @Test fun `highlights are stored as mark tags in every kind of paragraph`() {
+        val pink = HighlightColor.Pink
+        check("a <mark class=\"pink\">b</mark> c", doc(NoteBlock.Text(ParagraphKind.Body, Inline("a b c", listOf(hl(pink, 2, 3))))))
+        check("## <mark class=\"blue\">H</mark>x", doc(NoteBlock.Text(ParagraphKind.Heading, Inline("Hx", listOf(hl(HighlightColor.Blue, 0, 1))))))
+        check("- <mark class=\"mint\">i </mark>j", doc(NoteBlock.Text(ParagraphKind.ListItem(ListType.Bullet, 0), Inline("i j", listOf(hl(HighlightColor.Mint, 0, 2))))))
+        check("> <mark class=\"orange\"> q</mark>", doc(NoteBlock.Text(ParagraphKind.Quote, Inline(" q", listOf(hl(HighlightColor.Orange, 0, 2))))))
+    }
+
+    @Test fun `a highlight next to marks, links and code reads back`() {
+        val pink = HighlightColor.Pink
+        val docs = listOf(
+            Inline("ab cd", listOf(hl(pink, 0, 5), MarkRange(0, 2, Mark.Bold), MarkRange(3, 5, Mark.Italic))),
+            Inline("ab cd", listOf(MarkRange(0, 5, Mark.Bold), hl(pink, 1, 4))),
+            Inline("ab cd", listOf(hl(pink, 0, 5), MarkRange(1, 3, Mark.Code))),
+            Inline("ab cd", listOf(hl(pink, 0, 5), MarkRange(0, 2, Mark.Link("https://u")))),
+            Inline("ab cd", listOf(hl(pink, 0, 3), hl(HighlightColor.Blue, 3, 5))),
+            Inline("a  b ", listOf(hl(pink, 1, 5))),
+        )
+        for (i in docs) {
+            val d = doc(NoteBlock.Text(ParagraphKind.Body, i))
+            assertEquals(normalize(d), parse(ser(d)), ser(d))
+        }
+    }
+
+    @Test fun `unknown and broken mark tags are text that survives a save`() {
+        val inputs = listOf(
+            "<mark>x</mark>", "<mark class=\"yellow\">x</mark>", "<MARK class=\"pink\">x</MARK>", "<mark class='pink'>x</mark>",
+            "<mark class=\"pink\" id=\"a\">x</mark>", "a <mark class=\"pink\">x", "x</mark> y", "<mark class=\"pink\"><mark class=\"blue\">x</mark></mark>",
+        )
+        for (md in inputs) {
+            val read = parse(md)
+            assertEquals(read, parse(ser(read)), "reread of <$md>")
+            assertEquals(read, normalize(read))
+        }
+        for (md in inputs.dropLast(1)) {
+            val read = parse(md).blocks.single() as NoteBlock.Text
+            assertEquals(md, read.content.text, "visible text of <$md>")
+            assertEquals(emptyList<MarkRange>(), read.content.marks)
+        }
+    }
+
+    @Test fun `a paragraph with a highlight and literal star, backslash and angle bracket survives a save`() {
+        val d = doc(NoteBlock.Text(ParagraphKind.Body, Inline("*x* y<z\\w", listOf(hl(HighlightColor.Pink, 0, 3)))))
+        assertEquals("<mark class=\"pink\">\\*x\\*</mark> y\\<z\\\\w", ser(d))
+        assertEquals(d, parse(ser(d)))
+    }
+
+    @Test fun `a line that is only a mark tag is not a link card`() {
+        val read = parse("<mark class=\"pink\">x</mark>")
+        assertEquals(doc(NoteBlock.Text(ParagraphKind.Body, Inline("x", listOf(hl(HighlightColor.Pink, 0, 1))))), read)
+    }
+
+    @Test fun `a note of ten thousand highlighted fragments and ten thousand open tags opens and saves`() {
+        val many = (0 until 10_000).joinToString(" ") { "<mark class=\"pink\">w$it</mark>" }
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2)) {
+            val read = parse(many)
+            assertEquals(many, ser(read))
+            assertEquals(10_000, (read.blocks.single() as NoteBlock.Text).content.marks.size)
+        }
+        val open = "<mark class=\"pink\">".repeat(10_000)
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2)) {
+            val read = parse(open)
+            assertEquals(read, parse(ser(read)))
+            assertEquals(open, (read.blocks.single() as NoteBlock.Text).content.text)
+        }
+    }
 }

@@ -30,7 +30,7 @@ fun parseGfmTable(lines: List<String>): TableGrid? {
     return TableGrid(pad(header), rows.map(::pad))
 }
 
-private fun parseCells(line: String): List<String>? {
+internal fun parseCells(line: String): List<String>? {
     val trimmed = line.trim()
     if (!trimmed.startsWith("|")) return null
     val cells = mutableListOf<String>()

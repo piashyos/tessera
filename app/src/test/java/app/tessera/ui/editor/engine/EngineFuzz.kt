@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import app.tessera.core.text.notedoc.HighlightColor
 import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.text.notedoc.NoteBlock
 import app.tessera.core.text.notedoc.NoteMarkdown
@@ -97,7 +98,8 @@ internal object EngineFuzz {
         ParagraphKind.ListItem(ListType.Bullet, 0), ParagraphKind.ListItem(ListType.Dash, 0),
         ParagraphKind.ListItem(ListType.Number, 0), ParagraphKind.ListItem(ListType.Check, 0),
     )
-    private val marksOfPanel = listOf(Mark.Bold, Mark.Italic, Mark.Underline, Mark.Strike)
+    private val marksOfPanel: List<Mark?> =
+        listOf(Mark.Bold, Mark.Italic, Mark.Underline, Mark.Strike) + HighlightColor.entries.map { Mark.Highlight(it) } + listOf(null)
 
     /** What went wrong at which step. */
     class Failure(val index: Int, val error: Throwable) {
@@ -301,7 +303,7 @@ internal object EngineFuzz {
                 A.CARET -> h.caret(pos(step.x))
                 A.DELETE_SEL -> { val c = ic() ?: return; select(step.x, step.y); if (step.i % 2 == 0) icKey(c, KeyEvent.KEYCODE_DEL) else c.commitText(step.s.ifEmpty { "q" }, 1) }
                 A.KIND -> { if (step.s == "sel") select(step.x, step.y) else h.caret(pos(step.x)); h.view.toggleKind(kindsOfPanel[step.i % kindsOfPanel.size]) }
-                A.MARK -> { if (step.s == "sel") select(step.x, step.y) else h.caret(pos(step.x)); h.view.toggleMark(marksOfPanel[step.i % marksOfPanel.size]) }
+                A.MARK -> { if (step.s == "sel") select(step.x, step.y) else h.caret(pos(step.x)); when (val m = marksOfPanel[step.i % marksOfPanel.size]) { null -> h.view.applyHighlight(null); is Mark.Highlight -> h.view.applyHighlight(m.color); else -> h.view.toggleMark(m) } }
                 A.LINK -> {
                     if (step.s == "sel") select(step.x, step.y) else h.caret(pos(step.x))
                     h.view.applyLink(urls[step.i % urls.size])
@@ -428,6 +430,10 @@ internal object EngineFuzz {
             assertEquals("$label: fixed point, parse(serialize(doc)) == doc", doc, back)
             assertEquals("$label: fixed point, serialize(parse(md)) == md", md, NoteMarkdown.serialize(back))
             EditFixture.assertSane(label, e, h.view.editorStyle)
+            for (i in 0 until e.length) {
+                val colors = e.getSpans(i, i + 1, app.tessera.ui.editor.engine.spans.HighlightMarkSpan::class.java).size
+                assertTrue("$label: $colors highlight spans on the character $i", colors <= 1)
+            }
             val s = h.view.selectionStart
             val t = h.view.selectionEnd
             assertTrue("$label: selection $s..$t in 0..${e.length}", s in 0..t && t <= e.length)

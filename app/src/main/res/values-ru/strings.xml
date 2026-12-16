@@ -94,6 +94,7 @@
     <string name="toolbar_redo">Повторить</string>
     <string name="toolbar_table">Вставить таблицу</string>
     <string name="editor_link">Ссылка</string>
+    <string name="editor_highlight">Маркер</string>
     <string name="link_url_hint">Адрес ссылки</string>
     <string name="link_remove">Удалить</string>
     <string name="link_invalid">Некорректная ссылка</string>

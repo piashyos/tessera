@@ -47,6 +47,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.tessera.R
+import app.tessera.core.text.notedoc.HighlightColor
 import app.tessera.core.text.notedoc.ListType
 import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.text.notedoc.ParagraphKind
@@ -302,6 +303,8 @@ internal class NoteBodyActions(private val editor: TesseraEditText, private val 
     override fun endLink() = editor.endLink()
     override fun applyLink(url: String) = editor.applyLink(url)
     override fun removeLink() = editor.removeLink()
+    override fun applyHighlight(color: HighlightColor?) = editor.applyHighlight(color)
+    override fun hideSelectionPanel() = editor.hideSelectionPanel()
 
     override fun toggleParagraph() = editor.toggleKind(ParagraphKind.Body)
     override fun toggleHeading1() = editor.toggleKind(ParagraphKind.Title)
@@ -414,6 +417,7 @@ internal fun rememberEditorStyle(): EditorStyle {
     val context = LocalContext.current
     val linkIcon = remember(context) { androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.ic_link) } // one instance: the style is compared as a value
     val cardTitleTypeface = remember(inter, classic) { if (classic) inter else inter?.let { semiBold(it) } }
+    val highlightFills = highlightFills()
     val typography = MaterialTheme.typography
     val classicScale = remember(typography, density, classic) {
         if (classic) {
@@ -505,6 +509,7 @@ internal fun rememberEditorStyle(): EditorStyle {
             cardThumbCornerPx = corner,
             cardGapPx = TesseraSpacing.md.toPx(),
             cardIconPx = 24.dp.toPx(),
+            highlightColors = highlightFills.map { it.toArgb() },
         )
     }
 }

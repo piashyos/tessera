@@ -1,5 +1,6 @@
 package app.tessera.ui.editor.engine
 
+import app.tessera.core.text.notedoc.HighlightColor
 import android.text.Editable
 import android.text.SpannableStringBuilder
 import app.tessera.core.text.notedoc.Mark
@@ -247,5 +248,85 @@ class TypingAttributesTest {
         tp.beforeChange(f, 0, 3)
         f.replace(0, 3, "abc")
         assertEquals(true, tp.afterChange(f, 3).isEmpty())
+    }
+
+    private fun mk(c: String, t: String) = "<mark class=\"$c\">$t</mark>"
+
+    @Test
+    fun aHighlightChosenAtACaretColorsWhatIsTypedAndChangesNothingElse() {
+        val e = ed("ab")
+        val before = md(e)
+        tp.setHighlight(e, 2, HighlightColor.Pink)
+        assertEquals(before, md(e))
+        assertEquals(HighlightColor.Pink, tp.highlightOf(e, 2))
+        edit(e, 2, 2, " x")
+        assertEquals("ab${mk("pink", " x")}", md(e))
+    }
+
+    @Test
+    fun aHighlightGrowsAtTheEndOfAColoredWordLikeBold() {
+        val e = ed(mk("blue", "word"))
+        assertEquals(HighlightColor.Blue, tp.highlightOf(e, 4))
+        edit(e, 4, 4, "s")
+        assertEquals(mk("blue", "words"), md(e))
+        tp.setHighlight(e, 5, null)
+        edit(e, 5, 5, "!")
+        assertEquals(mk("blue", "words") + "!", md(e))
+    }
+
+    @Test
+    fun noneChosenAtTheEndOfAColoredWordSurvivesTheImeRebuildOfTheWord() {
+        val e = ed(mk("pink", "word"))
+        tp.setHighlight(e, 4, null)
+        edit(e, 0, 4, "wordc")
+        assertEquals(mk("pink", "word") + "c", md(e))
+    }
+
+    @Test
+    fun aColorChosenAtTheEndOfAPlainWordSurvivesTheImeRebuildOfTheWord() {
+        val e = ed("word")
+        tp.setHighlight(e, 4, HighlightColor.Pink)
+        edit(e, 0, 4, "wordc")
+        assertEquals("word" + mk("pink", "c"), md(e))
+    }
+
+    @Test
+    fun movingTheCaretBringsTheDefaultBack() {
+        val e = ed(mk("blue", "word") + " tail")
+        tp.setHighlight(e, 10, HighlightColor.Pink)
+        tp.onSelectionChanged(3, 3)
+        assertEquals(HighlightColor.Blue, tp.highlightOf(e, 3))
+        tp.onSelectionChanged(9, 9)
+        assertEquals(null, tp.highlightOf(e, 9))
+        edit(e, 9, 9, "z")
+        assertEquals(mk("blue", "word") + " tailz", md(e))
+    }
+
+    @Test
+    fun aNewParagraphDoesNotInheritTheHighlight() {
+        val e = ed(mk("blue", "word"))
+        edit(e, 4, 4, "\n")
+        edit(e, 5, 5, "x")
+        assertEquals(mk("blue", "word") + "\nx", md(e))
+    }
+
+    @Test
+    fun aReplacementOfAColoredWordKeepsTheColorOfTheOldChars() {
+        val e = ed("a " + mk("pink", "helo") + " b")
+        edit(e, 2, 6, "hello")
+        assertEquals("a " + mk("pink", "hello") + " b", md(e))
+        val f = ed(mk("pink", "ab") + mk("blue", "cd"))
+        edit(f, 0, 4, "abcdx")
+        assertEquals(mk("pink", "ab") + mk("blue", "cdx"), md(f))
+    }
+
+    @Test
+    fun aHighlightCannotBeChosenInsideCodeOrAMonoLine() {
+        val e = ed("`code`")
+        tp.setHighlight(e, 2, HighlightColor.Pink)
+        assertEquals(null, tp.highlightOf(e, 2))
+        val m = ed("```\nmono\n```")
+        tp.setHighlight(m, 6, HighlightColor.Pink)
+        assertEquals(null, tp.highlightOf(m, 6))
     }
 }

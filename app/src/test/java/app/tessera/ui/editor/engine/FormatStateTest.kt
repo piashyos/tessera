@@ -1,5 +1,6 @@
 package app.tessera.ui.editor.engine
 
+import app.tessera.core.text.notedoc.HighlightColor
 import android.text.SpannableStringBuilder
 import app.tessera.core.text.notedoc.ListType
 import app.tessera.core.text.notedoc.Mark
@@ -105,5 +106,78 @@ class FormatStateTest {
         val s = state("a‸")
         assertEquals(false to false, s.canUndo to s.canRedo)
         assertEquals(FormatState(), FormatState.Empty)
+    }
+
+    private fun mk(c: String, t: String) = "<mark class=\"$c\">$t</mark>"
+
+    @Test
+    fun highlightIsNoneSingleOrMixedByTheCoverOfTheSelection() {
+        assertEquals(HighlightSelection.None, state("«ab cd»").highlight)
+        assertEquals(HighlightSelection.Single(HighlightColor.Pink), state("«${mk("pink", "ab cd")}»").highlight)
+        assertEquals(HighlightSelection.Mixed, state("«${mk("pink", "ab")} ${mk("blue", "cd")}»").highlight)
+        assertEquals(HighlightSelection.Mixed, state("«${mk("pink", "ab")} cd»").highlight)
+        assertEquals(HighlightSelection.Mixed, state("«${mk("pink", "ab")}${mk("blue", "cd")}»").highlight)
+        assertEquals(HighlightSelection.Single(HighlightColor.Blue), state("${mk("blue", "ab")}‸ cd").highlight)
+    }
+
+    @Test
+    fun highlightIsActiveWhenTheWholeSelectionIsColored() {
+        assertEquals(true, state("«${mk("pink", "ab")}»").highlightActive)
+        assertEquals(true, state("«${mk("pink", "ab")}\n${mk("blue", "cd")}»").highlightActive)
+        assertEquals(false, state("«${mk("pink", "ab")} cd»").highlightActive)
+        assertEquals(false, state("«ab»").highlightActive)
+        assertEquals(false, state("a‸b").highlightActive)
+    }
+
+    private fun withTyping(md: String, apply: (EditFixture) -> Unit): FormatState {
+        val f = EditFixture(md, "", style)
+        apply(f)
+        return FormatState.of(f.e, f.selStart, f.selEnd, tp)
+    }
+
+    @Test
+    fun aColoredWordAndAMonoParagraphUnderOneSelectionAreActiveAndOneColor() {
+        val s = state("«${mk("pink", "ab")}\n```\ncode\n```»")
+        assertEquals(true, s.highlightActive)
+        assertEquals(HighlightSelection.Single(HighlightColor.Pink), s.highlight)
+    }
+
+    @Test
+    fun twoColorsAroundAMonoParagraphAreMixedAndStillActive() {
+        val s = state("«${mk("pink", "ab")}\n```\ncode\n```\n${mk("blue", "cd")}»")
+        assertEquals(HighlightSelection.Mixed, s.highlight)
+        assertEquals(true, s.highlightActive)
+    }
+
+    @Test
+    fun aColoredWordTouchingTheCaretMakesTheButtonActive() {
+        assertEquals(true, state("${mk("pink", "ab")}‸ cd").highlightActive)
+    }
+
+    @Test
+    fun aColorChosenAtACaretMakesTheButtonActiveAndNoneTakesItAway() {
+        val chosen = withTyping("ab ‸cd") { tp.setHighlight(it.e, it.selStart, HighlightColor.Pink) }
+        assertEquals(true, chosen.highlightActive)
+        assertEquals(HighlightSelection.Single(HighlightColor.Pink), chosen.highlight)
+        val none = withTyping("${mk("pink", "ab")}‸") { tp.setHighlight(it.e, it.selStart, null) }
+        assertEquals(false, none.highlightActive)
+        assertEquals(HighlightSelection.None, none.highlight)
+    }
+
+    @Test
+    fun theMarksOfTheStateDoNotHoldAHighlight() {
+        assertEquals(setOf(Mark.Bold), state("«**${mk("pink", "ab")}**»").marks)
+    }
+
+    @Test
+    fun theHighlightButtonWorksLikeTheLinkButtonAndNotInsideCode() {
+        assertEquals(true, state("«ab»").canHighlight)
+        assertEquals(false, state("```\nm‸\n```").canHighlight)
+        assertEquals(false, state("«```\nmono\n```»").canHighlight)
+        assertEquals(false, state("---", "0").canHighlight)
+        assertEquals(true, state("«a\n```\nm»\n```").canHighlight)
+        assertEquals(false, state("`co‸de`").canHighlight)
+        assertEquals(true, state("`code`‸").canHighlight)
+        assertEquals(true, state("«`code`»").canHighlight)
     }
 }

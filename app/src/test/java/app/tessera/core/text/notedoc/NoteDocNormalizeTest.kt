@@ -227,4 +227,58 @@ class NoteDocNormalizeTest {
 
     @Test fun `the object character is gone from a card turned into text`() =
         assertEquals(listOf(body("<ab>")), norm(NoteBlock.LinkCard("a\uFFFCb")))
+
+    private val pink = Mark.Highlight(HighlightColor.Pink)
+    private val blue = Mark.Highlight(HighlightColor.Blue)
+
+    @Test fun `a symbol has one highlight color, the one that starts earlier wins`() {
+        assertEquals(listOf(mr(0, 5, pink), mr(5, 8, blue)), marksOf(mr(0, 5, pink), mr(3, 8, blue)))
+        assertEquals(listOf(mr(0, 3, blue), mr(3, 8, pink)), marksOf(mr(3, 8, pink), mr(0, 3, blue)))
+        assertEquals(listOf(mr(0, 8, pink)), marksOf(mr(0, 8, pink), mr(2, 4, blue)))
+    }
+
+    @Test fun `highlights of one color that touch or overlap merge`() {
+        assertEquals(listOf(mr(0, 6, pink)), marksOf(mr(0, 3, pink), mr(3, 6, pink)))
+        assertEquals(listOf(mr(0, 6, pink)), marksOf(mr(0, 4, pink), mr(2, 6, pink)))
+        assertEquals(listOf(mr(0, 2, pink), mr(3, 5, pink)), marksOf(mr(0, 2, pink), mr(3, 5, pink)))
+    }
+
+    @Test fun `no two highlights of different colors overlap after normalize`() {
+        val out = marksOf(mr(0, 6, pink), mr(2, 9, blue), mr(1, 4, Mark.Highlight(HighlightColor.Mint)), mr(5, 10, Mark.Highlight(HighlightColor.Orange)))
+            .filter { it.mark is Mark.Highlight }
+        for (i in 0 until 10) assertEquals(true, out.count { i >= it.start && i < it.end } <= 1, "symbol $i in $out")
+    }
+
+    @Test fun `a highlight keeps the blanks at its edges`() {
+        val t = (norm(body("ab cd ef", mr(2, 6, pink))).single() as NoteBlock.Text).content
+        assertEquals(listOf(mr(2, 6, pink)), t.marks)
+        assertEquals(listOf(mr(0, 3, pink)), (norm(body("   ", mr(0, 3, pink))).single() as NoteBlock.Text).content.marks)
+        assertEquals(listOf(mr(1, 2, Mark.Bold)), (norm(body(" a ", mr(0, 3, Mark.Bold))).single() as NoteBlock.Text).content.marks)
+    }
+
+    @Test fun `a highlight over a part of a code is cut at the code, over the whole code it stays`() {
+        val code = mr(3, 7, Mark.Code)
+        assertEquals(listOf(mr(0, 3, pink), code), marksOf(code, mr(0, 5, pink)))
+        assertEquals(listOf(code, mr(7, 10, pink)), marksOf(code, mr(5, 10, pink)))
+        assertEquals(listOf(mr(2, 8, pink), code), marksOf(code, mr(2, 8, pink)))
+        assertEquals(listOf(code), marksOf(code, mr(4, 6, pink)))
+        assertEquals(listOf(mr(0, 10, pink), code), marksOf(code, mr(0, 10, pink)))
+    }
+
+    @Test fun `a highlight boundary inside a surrogate pair moves to the start of the pair`() {
+        val doc = body("a😀b", mr(0, 2, pink), mr(2, 4, blue))
+        val marks = (norm(doc).single() as NoteBlock.Text).content.marks
+        assertEquals(listOf(mr(0, 1, pink), mr(1, 4, blue)), marks)
+    }
+
+    @Test fun `highlight sorts after code and before a link on the same range`() {
+        val link = Mark.Link("https://a.com")
+        assertEquals(listOf(mr(0, 5, Mark.Code), mr(0, 5, pink), mr(0, 5, link)), marksOf(mr(0, 5, link), mr(0, 5, pink), mr(0, 5, Mark.Code)))
+    }
+
+    @Test fun `normalize does not drop a highlight and is idempotent`() {
+        val d = NoteDoc(listOf(body("ab cd", mr(1, 4, pink), mr(0, 2, Mark.Bold))))
+        assertEquals(normalize(d), normalize(normalize(d)))
+        assertEquals(true, (normalize(d).blocks.single() as NoteBlock.Text).content.marks.any { it.mark == pink })
+    }
 }

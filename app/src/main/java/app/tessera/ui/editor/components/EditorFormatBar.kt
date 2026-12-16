@@ -61,6 +61,7 @@ fun EditorFormatBar(
   formatState: FormatState = FormatState.Empty,
   /** The link button: the screen opens its [LinkPopup]. */
   onLinkClick: () -> Unit = {},
+  onHighlightClick: () -> Unit = {},
 ) {
   val classic = LocalClassicMaterial.current
   val fs = formatState
@@ -97,6 +98,7 @@ fun EditorFormatBar(
       FormatToggle(TesseraIcons.Underline, R.string.toolbar_underline, marked(Mark.Underline)) { actions?.toggleUnderline() }
       FormatToggle(TesseraIcons.Strikethrough, R.string.toolbar_strikethrough, marked(Mark.Strike)) { actions?.toggleStrikethrough() }
       FormatToggle(TesseraIcons.Link, R.string.editor_link, active = fs.link != null, enabled = fs.canLink, onClick = onLinkClick)
+      FormatToggle(TesseraIcons.Highlight, R.string.editor_highlight, active = fs.highlightActive, enabled = fs.canHighlight, onClick = onHighlightClick)
       GroupSeparator()
       FormatToggle(TesseraIcons.Heading1, R.string.toolbar_h1, kind == ParagraphKind.Title) { actions?.toggleHeading1() }
       FormatToggle(TesseraIcons.Heading2, R.string.toolbar_h2, kind == ParagraphKind.Heading) { actions?.toggleHeading2() }

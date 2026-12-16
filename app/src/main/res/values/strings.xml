@@ -94,6 +94,7 @@
     <string name="toolbar_redo">Redo</string>
     <string name="toolbar_table">Insert table</string>
     <string name="editor_link">Link</string>
+    <string name="editor_highlight">Highlight</string>
     <string name="link_url_hint">Link address</string>
     <string name="link_remove">Remove</string>
     <string name="link_invalid">Not a valid link</string>

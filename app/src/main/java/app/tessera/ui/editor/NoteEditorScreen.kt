@@ -121,6 +121,7 @@ import app.tessera.core.ui.theme.TesseraTheme
 import app.tessera.domain.model.CoverPhoto
 import app.tessera.ui.editor.components.EditorFormatBar
 import app.tessera.ui.editor.components.LinkPopup
+import app.tessera.ui.editor.components.HighlightMenu
 import app.tessera.ui.editor.components.MarkdownFormatMenu
 import app.tessera.ui.editor.components.NoteBody
 import app.tessera.ui.editor.engine.FormatState
@@ -260,6 +261,7 @@ fun NoteEditorScreen(
     var menuHadCover by remember { mutableStateOf(false) }
     var coverPickerHiding by remember { mutableStateOf(false) }
     var formatMenuExpanded by remember { mutableStateOf(false) } // the ⋯ sheet; the bar's ⋯ button toggles it
+    var highlightMenuExpanded by remember { mutableStateOf(false) }
     var leaveConfirmVisible by remember { mutableStateOf(false) }
     var deleteForAllConfirmVisible by remember { mutableStateOf(false) }
     var unshareConfirmVisible by remember { mutableStateOf(false) }
@@ -276,8 +278,21 @@ fun NoteEditorScreen(
     LaunchedEffect(imeVisible, tableBarShown, state.isReadOnly, formatMenuExpanded) {
         if (!imeVisible || tableBarShown || state.isReadOnly) formatMenuExpanded = false
     }
+    LaunchedEffect(imeVisible, tableBarShown, state.isReadOnly, formatState.canHighlight, highlightMenuExpanded) {
+        if (!imeVisible || tableBarShown || state.isReadOnly || !formatState.canHighlight) highlightMenuExpanded = false
+    }
     // Any button of the bar but ⋯ does its job and closes the sheet.
-    val barActions = remember(actions) { actions?.closing { formatMenuExpanded = false } }
+    val barActions = remember(actions) { actions?.closing { formatMenuExpanded = false; highlightMenuExpanded = false } }
+    val toggleFormatMenu = { if (!formatMenuExpanded) actions?.dismissTextMenu(); highlightMenuExpanded = false; formatMenuExpanded = !formatMenuExpanded }
+    val toggleHighlightMenu = {
+        if (!highlightMenuExpanded) {
+            actions?.dismissTextMenu()
+            actions?.hideSelectionPanel()
+            formatMenuExpanded = false
+        }
+        highlightMenuExpanded = !highlightMenuExpanded
+    }
+    val openLink = { highlightMenuExpanded = false; actions?.dismissTextMenu(); actions?.beginLink(); linkPopupUrl = formatState.link; linkPopupVisible = true }
 
     // After the VM stores an image and emits its id, splice the span at the editor caret. Collected only while the editor
     // is there: an id that comes before it (the note still loading) waits in the VM instead of being dropped.
@@ -706,6 +721,22 @@ fun NoteEditorScreen(
             )
         }
 
+        if (sheetActions != null) {
+            HighlightMenu(
+                expanded = highlightMenuExpanded && imeVisible && nativeTableBar == null && !state.isReadOnly && formatState.canHighlight,
+                selection = formatState.highlight,
+                onSelect = { color ->
+                    if (highlightMenuExpanded) {
+                        highlightMenuExpanded = false
+                        sheetActions.applyHighlight(color)
+                    }
+                },
+                onDismiss = { highlightMenuExpanded = false },
+                hazeState = hazeState,
+                bottomInset = with(density) { barExtentPx.toDp() },
+            )
+        }
+
         AnimatedVisibility(
             visible = barVisible,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -767,9 +798,10 @@ fun NoteEditorScreen(
                                 actions = barActions,
                                 modifier = Modifier.weight(1f),
                                 menuExpanded = formatMenuExpanded,
-                                onToggleMenu = { if (!formatMenuExpanded) actions?.dismissTextMenu(); formatMenuExpanded = !formatMenuExpanded },
+                                onToggleMenu = toggleFormatMenu,
                                 formatState = formatState,
-                                onLinkClick = { actions?.dismissTextMenu(); actions?.beginLink(); linkPopupUrl = formatState.link; linkPopupVisible = true },
+                                onLinkClick = openLink,
+                                onHighlightClick = toggleHighlightMenu,
                             )
                         }
                     }
@@ -806,9 +838,10 @@ fun NoteEditorScreen(
                         EditorFormatBar(
                             actions = barActions,
                             menuExpanded = formatMenuExpanded,
-                            onToggleMenu = { if (!formatMenuExpanded) actions?.dismissTextMenu(); formatMenuExpanded = !formatMenuExpanded },
+                            onToggleMenu = toggleFormatMenu,
                             formatState = formatState,
-                            onLinkClick = { actions?.dismissTextMenu(); actions?.beginLink(); linkPopupUrl = formatState.link; linkPopupVisible = true },
+                            onLinkClick = openLink,
+                            onHighlightClick = toggleHighlightMenu,
                         )
                     }
                     }

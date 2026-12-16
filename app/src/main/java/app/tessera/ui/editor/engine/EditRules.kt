@@ -2,6 +2,7 @@ package app.tessera.ui.editor.engine
 
 import android.text.Editable
 import android.text.Spanned
+import app.tessera.core.text.notedoc.HighlightColor
 import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.text.notedoc.ListType
 import app.tessera.core.text.notedoc.NoteBlock
@@ -10,6 +11,8 @@ import app.tessera.core.text.notedoc.normalize
 import app.tessera.core.text.notedoc.ParagraphKind
 import app.tessera.ui.editor.engine.spans.BLOCK_SPAN_FLAGS
 import app.tessera.ui.editor.engine.spans.BlockSpan
+import app.tessera.ui.editor.engine.spans.CodeMarkSpan
+import app.tessera.ui.editor.engine.spans.HighlightMarkSpan
 import app.tessera.ui.editor.engine.spans.MarkSpan
 import app.tessera.ui.editor.engine.spans.OBJECT_CHAR
 import app.tessera.ui.editor.engine.spans.ObjectSpan
@@ -335,6 +338,23 @@ class EditRules(style: EditorStyle) {
         return Sel(afterSentinel(e, (e.length - tail).coerceIn(0, e.length)))
     }
 
+    fun applyHighlight(e: Editable, selStart: Int, selEnd: Int, color: HighlightColor?): Sel? {
+        val a = pairStart(e, selStart)
+        val b = pairStart(e, selEnd)
+        if (b <= a) return null
+        val (from, to) = MarkOps.expandOverCode(e, a, b)
+        val ranges = MarkOps.eligibleRanges(e, from, to)
+        if (ranges.isEmpty()) return null
+        val wanted = color?.let { Mark.Highlight(it) }
+        val unchanged = ranges.all { r ->
+            if (wanted != null) MarkOps.covers(e, r.first, r.last + 1, wanted)
+            else e.getSpans(r.first, r.last + 1, HighlightMarkSpan::class.java).isEmpty()
+        }
+        if (unchanged) return null
+        for (r in ranges) MarkOps.putHighlight(e, r.first, r.last + 1, color, style)
+        return Sel(selStart, selEnd)
+    }
+
     /** "Remove" of the link dialog: every link that the caret touches or the selection overlaps goes, whole (not only the selected part). */
     fun removeLinks(e: Editable, selStart: Int, selEnd: Int): Sel {
         val links = e.getSpans(selStart, selEnd, MarkSpan::class.java).filter { it.mark is Mark.Link }
@@ -397,9 +417,23 @@ class EditRules(style: EditorStyle) {
             e.setSpan(ObjectSpan(o.block, style).also { it.widthPx = objectWidthPx }, c + frag.getSpanStart(o), c + frag.getSpanEnd(o), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         for (m in MarkOps.ALL) MarkOps.remove(e, c, end, m, style)
+        MarkOps.removeHighlights(e, c, end, style)
         MarkOps.removeLinks(e, c, end, style) // the pasted text is not a part of the link around it; the fragment's own links come next
+        val codeBefore = e.getSpans(c - 1, c, CodeMarkSpan::class.java).any { e.getSpanStart(it) < c && e.getSpanEnd(it) == c }
+        val codeAfter = e.getSpans(end, end + 1, CodeMarkSpan::class.java).any { e.getSpanStart(it) == end && e.getSpanEnd(it) > end }
+        val colorBefore = if (codeBefore) MarkOps.highlightAt(e, c - 1) else null
+        val colorAfter = if (codeAfter) MarkOps.highlightAt(e, end) else null
         for (m in frag.getSpans(0, frag.length, MarkSpan::class.java)) {
             for (r in MarkOps.eligibleRanges(e, c + frag.getSpanStart(m), c + frag.getSpanEnd(m))) MarkOps.add(e, r.first, r.last + 1, m.mark, style)
+        }
+        if (codeBefore || codeAfter) {
+            for (code in e.getSpans((c - 1).coerceAtLeast(0), (end + 1).coerceAtMost(e.length), CodeMarkSpan::class.java)) {
+                val from = e.getSpanStart(code)
+                val to = e.getSpanEnd(code)
+                val joinsBefore = codeBefore && from < c && to > c
+                val joinsAfter = codeAfter && to > end && from < end
+                if (joinsBefore || joinsAfter) MarkOps.putHighlight(e, from, to, if (joinsBefore) colorBefore else colorAfter, style)
+            }
         }
         val tail = e.length - end // the normalizer puts line breaks around a pasted object: the caret stays in front of what followed the paste
         finish(e, c, end)

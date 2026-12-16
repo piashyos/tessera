@@ -246,4 +246,75 @@ class MarkdownPreviewTest {
         assertEquals("a [b](https://u1)", markdownToPreviewPlainText("[a [b](https://u1)](https://u2)"))
         assertEquals("[a b", markdownToPreviewPlainText("[a [b](https://u1)"))
     }
+
+    @Test
+    fun `highlight tags of every color are stripped`() {
+        for (c in app.tessera.core.text.notedoc.HighlightColor.entries) {
+            assertEquals("a phrase b", markdownToPreviewPlainText("a <mark class=\"${c.cssClass}\">phrase</mark> b"))
+        }
+        assertEquals("wordpart", markdownToPreviewPlainText("word<mark class=\"pink\">part</mark>"))
+        assertEquals("bold in mark", markdownToPreviewPlainText("**bold** <mark class=\"blue\">in</mark> mark"))
+        assertEquals("first", markdownBodyPreviewPlainText("title\n<mark class=\"blue\">first</mark>"))
+    }
+
+    @Test
+    fun `an unknown mark tag stays text`() {
+        assertEquals("<mark class=\"yellow\">x</mark>", markdownToPreviewPlainText("<mark class=\"yellow\">x</mark>"))
+        assertEquals("a <mark>x</mark>", markdownToPreviewPlainText("a <mark>x</mark>"))
+        assertEquals("<MARK class=\"pink\">x</MARK>", markdownToPreviewPlainText("<MARK class=\"pink\">x</MARK>"))
+    }
+
+    @Test
+    fun `an escaped mark tag is text`() {
+        assertEquals("<mark class=\"pink\">x</mark>", markdownToPreviewPlainText("\\<mark class=\"pink\">x\\</mark>"))
+    }
+
+    @Test
+    fun `an unclosed canonical mark tag is visible text`() {
+        assertEquals("a <mark class=\"pink\">b", markdownToPreviewPlainText("a <mark class=\"pink\">b"))
+        assertEquals("a</mark> b", markdownToPreviewPlainText("a</mark> b"))
+    }
+
+    @Test
+    fun `a mark tag does not pair across lines`() {
+        val md = "<mark class=\"pink\">a\n<mark class=\"blue\">b</mark>"
+        assertEquals("<mark class=\"pink\">a", markdownToPreviewPlainText(md))
+        assertEquals("b", markdownBodyPreviewPlainText(md))
+        assertEquals("b</mark>", markdownBodyPreviewPlainText("<mark class=\"pink\">a\nb</mark>"))
+    }
+
+    @Test
+    fun `a mark tag in a code span is text`() {
+        assertEquals("<mark class=\"pink\">x</mark>", markdownToPreviewPlainText("`<mark class=\"pink\">x</mark>`"))
+    }
+
+    @Test
+    fun `a mark tag in a fence is text`() {
+        assertEquals("<mark class=\"pink\">x</mark>", markdownToPreviewPlainText("```\n<mark class=\"pink\">x</mark>\n```"))
+    }
+
+    @Test
+    fun `a mark tag does not pair across table cells`() {
+        assertEquals("<mark class=\"pink\">a b</mark>", markdownToPreviewPlainText("| <mark class=\"pink\">a | b</mark> |"))
+        assertEquals("a b", markdownToPreviewPlainText("| <mark class=\"pink\">a</mark> | b |"))
+    }
+
+    @Test
+    fun `a nested mark construction is shown whole`() {
+        val md = "<mark class=\"pink\">x<mark class=\"blue\">y</mark>z</mark>"
+        assertEquals(md, markdownToPreviewPlainText(md))
+        val open = "<mark class=\"pink\">a <mark class=\"blue\">b</mark>"
+        assertEquals(open, markdownToPreviewPlainText(open))
+    }
+
+    @Test
+    fun `a body without a mark tag keeps its preview`() {
+        assertEquals("x", markdownToPreviewPlainText("`<u>x</u>`"))
+        assertEquals("x link", markdownToPreviewPlainText("<u>x</u> [link](https://q.com/a)"))
+    }
+
+    @Test
+    fun `a marked line shows the text of the link and the marks of the editor`() {
+        assertEquals("see link and bold", markdownToPreviewPlainText("see [link](https://q.com/a) <mark class=\"pink\">and</mark> **bold**"))
+    }
 }

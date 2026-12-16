@@ -34,9 +34,8 @@ private fun canClose(prev: Char, next: Char) = !isWs(prev) && (!isPunct(prev) ||
 private abstract class Node { var start = 0 }
 private class TextNode(val s: String) : Node()
 private class CodeNode(val s: String) : Node()
-private class Tag(val name: Char, val closing: Boolean) : Node() {
+private class Tag(val name: Char, val closing: Boolean, val raw: String, val color: HighlightColor? = null) : Node() {
     var matched = false
-    val raw get() = if (closing) "</$name>" else "<$name>"
 }
 private class Delim(val ch: Char, val len: Int, val canOpen: Boolean, val canClose: Boolean) : Node() {
     var consumedAsCloser = 0
@@ -48,12 +47,24 @@ private class Match(val open: Node, val close: Node, val mark: Mark)
 /** Start (`[`) or end (`](url)`) of a link, put in the source by [withLinkEdges]. */
 private class LinkEdge(val opening: Boolean) : Node()
 
+private const val MARK_TAG = 'm'
+private const val MARK_CLOSE = "</mark>"
+private const val MARK_OPEN_PREFIX = "<mark class=\""
+private const val MARK_OPEN_SUFFIX = "\">"
+
+internal fun highlightOpenTag(color: HighlightColor) = MARK_OPEN_PREFIX + color.cssClass + MARK_OPEN_SUFFIX
+
 private fun tagAt(s: String, i: Int): Tag? {
+    if (s.startsWith(MARK_CLOSE, i)) return Tag(MARK_TAG, true, MARK_CLOSE)
+    if (s.startsWith(MARK_OPEN_PREFIX, i)) {
+        val color = HighlightColor.entries.firstOrNull { s.startsWith(it.cssClass + MARK_OPEN_SUFFIX, i + MARK_OPEN_PREFIX.length) } ?: return null
+        return Tag(MARK_TAG, false, s.substring(i, i + highlightOpenTag(color).length), color)
+    }
     val closing = i + 1 < s.length && s[i + 1] == '/'
     val nameAt = if (closing) i + 2 else i + 1
     if (nameAt + 1 >= s.length || s[nameAt + 1] != '>') return null
     val name = s[nameAt]
-    return if (name == 'u' || name == 'b' || name == 'i' || name == 's') Tag(name, closing) else null
+    return if (name == 'u' || name == 'b' || name == 'i' || name == 's') Tag(name, closing, s.substring(i, nameAt + 2)) else null
 }
 
 private fun closingRun(s: String, from: Int, n: Int): Int {
@@ -156,25 +167,48 @@ private fun oddMatch(o: Delim, c: Delim) =
 private fun pairTags(nodes: List<Node>): List<Match> {
     val matches = ArrayList<Match>()
     val open = ArrayList<Tag>()
+    val markOpen = ArrayList<Tag>()
+    val markPairs = ArrayList<Match>()
+    var nested = false
     for (n in nodes) {
         if (n !is Tag) continue
+        if (n.name == MARK_TAG) {
+            if (!n.closing) {
+                if (markOpen.isNotEmpty()) nested = true
+                markOpen += n
+            } else if (markOpen.isNotEmpty()) {
+                val o = markOpen.removeAt(markOpen.lastIndex)
+                markPairs += Match(o, n, tagMark(o))
+                if (markOpen.isEmpty()) {
+                    if (!nested) {
+                        for (m in markPairs) { (m.open as Tag).matched = true; (m.close as Tag).matched = true }
+                        matches += markPairs
+                    }
+                    markPairs.clear()
+                    nested = false
+                }
+            }
+            continue
+        }
         if (!n.closing) { open += n; continue }
         val idx = open.indexOfLast { it.name == n.name }
         if (idx < 0) continue
         val o = open[idx]
         o.matched = true
         n.matched = true
-        matches += Match(o, n, tagMark(n.name))
+        matches += Match(o, n, tagMark(o))
         while (open.size > idx) open.removeAt(open.lastIndex)
     }
     return matches
 }
 
-private fun tagMark(name: Char) = when (name) {
+private fun tagMark(tag: Tag): Mark = when (tag.name) {
     'u' -> Mark.Underline
     'b' -> Mark.Bold
     'i' -> Mark.Italic
-    else -> Mark.Strike
+    's' -> Mark.Strike
+    MARK_TAG -> Mark.Highlight(checkNotNull(tag.color))
+    else -> error("unknown tag ${tag.name}")
 }
 
 private fun literalOf(n: Node): String = when (n) {
@@ -470,10 +504,14 @@ private fun openToken(mark: Mark, fallback: Boolean) = when (mark) {
     Mark.Italic -> if (fallback) "<i>" else "*"
     Mark.Code -> ""
     is Mark.Link -> ""
+    is Mark.Highlight -> highlightOpenTag(mark.color)
 }
 
 private fun closeToken(mark: Mark, fallback: Boolean) =
-    if (mark == Mark.Underline) "</u>" else if (fallback && mark != Mark.Code) "</" + openToken(mark, true)[1] + ">" else openToken(mark, false)
+    if (mark == Mark.Underline) "</u>"
+    else if (mark is Mark.Highlight) MARK_CLOSE
+    else if (fallback && mark != Mark.Code) "</" + openToken(mark, true)[1] + ">"
+    else openToken(mark, false)
 
 private fun escapeLiteral(s: String): String {
     val sb = StringBuilder(s.length + 4)
@@ -575,10 +613,11 @@ private fun escapeBrackets(s: String) = s.replace("[", "\\[").replace("]", "\\]"
 
 /** Outside to inside when several marks cover the same text: `<u>`, `~~`, `**`, `*`. */
 private fun writeRank(mark: Mark) = when (mark) {
-    Mark.Underline -> 0
-    Mark.Strike -> 1
-    Mark.Bold -> 2
-    Mark.Italic -> 3
-    Mark.Code -> 4
-    is Mark.Link -> 5
+    is Mark.Highlight -> 0
+    Mark.Underline -> 1
+    Mark.Strike -> 2
+    Mark.Bold -> 3
+    Mark.Italic -> 4
+    Mark.Code -> 5
+    is Mark.Link -> 6
 }

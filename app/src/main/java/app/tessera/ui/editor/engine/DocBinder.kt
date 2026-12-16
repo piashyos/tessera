@@ -14,6 +14,7 @@ import app.tessera.ui.editor.engine.spans.BLOCK_SPAN_FLAGS
 import app.tessera.ui.editor.engine.spans.BlockSpan
 import app.tessera.ui.editor.engine.spans.CodeMarkSpan
 import app.tessera.ui.editor.engine.spans.AutoLinkSpan
+import app.tessera.ui.editor.engine.spans.HighlightMarkSpan
 import app.tessera.ui.editor.engine.spans.LinkMarkSpan
 import app.tessera.ui.editor.engine.spans.ListItemSpan
 import app.tessera.ui.editor.engine.spans.MarkSpan
@@ -49,7 +50,8 @@ object DocBinder {
                 sb.append(if (sentinel) SENTINEL_CHAR.toString() else block.content.text)
                 if (sentinel) spans += Triple(SentinelSpan(), ps until ps + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 for (m in block.content.marks) {
-                    spans += Triple(markSpanOf(m.mark, style), ps + m.start until ps + m.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    val span = markSpanOf(m.mark, style)
+                    spans += Triple(span, ps + m.start until ps + m.end, if (span is HighlightMarkSpan) HighlightMarkSpan.FLAGS else Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             } else {
                 sb.append(OBJECT_CHAR)
@@ -109,6 +111,7 @@ object DocBinder {
                 is ObjectSpan -> s.restyled(style)
                 is CodeMarkSpan -> CodeMarkSpan(style)
                 is LinkMarkSpan -> LinkMarkSpan(s.url, style)
+                is HighlightMarkSpan -> HighlightMarkSpan(s.color, style)
                 is AutoLinkSpan -> AutoLinkSpan(s.url, style)
                 else -> continue
             }

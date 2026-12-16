@@ -43,6 +43,7 @@ import androidx.core.view.OnReceiveContentListener
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.tessera.core.text.markdownblocks.TableGrid
+import app.tessera.core.text.notedoc.HighlightColor
 import app.tessera.core.text.notedoc.NoteBlock
 import app.tessera.core.text.notedoc.ListType
 import app.tessera.core.text.notedoc.Mark
@@ -360,6 +361,7 @@ class TesseraEditText(context: Context, style: EditorStyle) :
             // a debug build (and the unit tests) refuse a misuse of `quietly`, a release build lets the version grow
             override fun newEditable(source: CharSequence): Editable =
                 EngineEditable(source, strict = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+                    .also { it.layoutSource = { layout } }
         })
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
             InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
@@ -553,6 +555,19 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         }
     }
 
+    fun applyHighlight(color: HighlightColor?) {
+        if (!editable) return
+        val s = selFrom
+        val t = selTo
+        if (s == t) {
+            typing.setHighlight(text ?: return, s, color)
+            lastFormatState = null
+            notifyFormatState()
+        } else {
+            command { e, a, b -> rules.applyHighlight(e, a, b, color) }
+        }
+    }
+
     /** The link dialog's "Save" (link spec §4.4): [url] is canonical (`normalizeLinkUrl`). One history step. */
     fun applyLink(url: String) { command(range = linkRange()) { e, s, t -> rules.applyLink(e, s, t, url) } }
 
@@ -572,6 +587,14 @@ class TesseraEditText(context: Context, style: EditorStyle) :
         // The platform's selection panel (Cut / Copy / Paste) and its handles are windows above the dialog: its "Cut" would cut the word behind it. The
         // target is kept, the selection may collapse. (The editor's own "Paste / Select all" menu is `dismissTextMenu`.)
         platformMode?.finish()
+    }
+
+    fun hideSelectionPanel() {
+        val from = selectionStart
+        val to = selectionEnd
+        val mode = platformMode ?: return
+        mode.finish()
+        if (selectionStart != from || selectionEnd != to) setSelection(from, to)
     }
 
     /** The platform's selection or insertion ActionMode while one is shown ([platformModes]); `null` otherwise. */

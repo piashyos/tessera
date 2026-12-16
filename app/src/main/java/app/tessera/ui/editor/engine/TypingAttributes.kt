@@ -3,9 +3,11 @@ package app.tessera.ui.editor.engine
 import android.text.Editable
 import android.text.Spannable
 import android.text.Spanned
+import app.tessera.core.text.notedoc.HighlightColor
 import app.tessera.core.text.notedoc.Mark
 import app.tessera.core.text.notedoc.ParagraphKind
 import app.tessera.ui.editor.engine.spans.CodeMarkSpan
+import app.tessera.ui.editor.engine.spans.HighlightMarkSpan
 import app.tessera.ui.editor.engine.spans.MarkSpan
 import app.tessera.ui.editor.engine.spans.markSpanOf
 
@@ -41,6 +43,40 @@ internal object MarkOps {
         removeLinks(e, a, b, style)
         if (url != null && a < b) add(e, a, b, Mark.Link(url), style)
     }
+
+    fun highlightAt(t: Spanned, i: Int): HighlightColor? =
+        if (i < 0 || i >= t.length) null else t.getSpans(i, i + 1, HighlightMarkSpan::class.java).firstOrNull()?.color
+
+    fun removeHighlights(e: Editable, a: Int, b: Int, style: EditorStyle) {
+        for (sp in e.getSpans(a.coerceAtLeast(0), b.coerceAtMost(e.length), HighlightMarkSpan::class.java)) {
+            val s = e.getSpanStart(sp)
+            val en = e.getSpanEnd(sp)
+            if (en <= a || s >= b) continue
+            e.removeSpan(sp)
+            if (s < a) e.setSpan(markSpanOf(sp.mark, style), s, a, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (en > b) e.setSpan(markSpanOf(sp.mark, style), b, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    fun putHighlight(e: Editable, a: Int, b: Int, color: HighlightColor?, style: EditorStyle) {
+        removeHighlights(e, a, b, style)
+        if (color != null && a < b) add(e, a, b, Mark.Highlight(color), style)
+    }
+
+    fun expandOverCode(t: Spanned, a: Int, b: Int): Pair<Int, Int> {
+        var from = a
+        var to = b
+        for (c in t.getSpans(a, b, CodeMarkSpan::class.java)) {
+            val cs = t.getSpanStart(c)
+            val ce = t.getSpanEnd(c)
+            if (cs < a && a < ce) from = minOf(from, cs)
+            if (cs < b && b < ce) to = maxOf(to, ce)
+        }
+        return from to to
+    }
+
+    fun insideCode(t: Spanned, caret: Int): Boolean =
+        t.getSpans(caret, caret, CodeMarkSpan::class.java).any { t.getSpanStart(it) < caret && t.getSpanEnd(it) > caret }
 
     /** Runs of characters in [a]..[b] that may carry a mark: not a line break, an object, a sentinel, nor a mono line. */
     fun eligibleRanges(t: Spanned, a: Int, b: Int): List<IntRange> {
@@ -165,6 +201,10 @@ class TypingAttributes(var style: EditorStyle) {
     private var toggledAt = -1
     private var pending: Snapshot? = null
 
+    private fun colorIn(marks: Set<Mark>): HighlightColor? = marks.firstNotNullOfOrNull { (it as? Mark.Highlight)?.color }
+
+    fun highlightOf(text: Spanned, caret: Int): HighlightColor? = colorIn(active(text, caret))
+
     private class Snapshot(
         val start: Int,
         val oldText: String,
@@ -175,6 +215,7 @@ class TypingAttributes(var style: EditorStyle) {
         val codeAfter: Boolean,
         /** The address of the link over each replaced character. */
         val oldLinks: Array<String?>,
+        val oldHighlights: Array<HighlightColor?>,
     )
 
     /** Marks of the next typed character at [caret]. */
@@ -207,6 +248,13 @@ class TypingAttributes(var style: EditorStyle) {
         return toggled!!
     }
 
+    fun setHighlight(text: Spanned, caret: Int, color: HighlightColor?): Set<Mark> {
+        if (!typesMarks(text, caret) || MarkOps.insideCode(text, caret)) return emptySet()
+        toggled = active(text, caret).filterNot { it is Mark.Highlight }.toSet() + listOfNotNull(color?.let { Mark.Highlight(it) })
+        toggledAt = caret
+        return toggled!!
+    }
+
     fun onSelectionChanged(selStart: Int, selEnd: Int) {
         if (toggled != null && (selStart != toggledAt || selEnd != toggledAt)) toggled = null
     }
@@ -234,7 +282,11 @@ class TypingAttributes(var style: EditorStyle) {
             val url = (s.mark as? Mark.Link)?.url ?: continue
             for (i in maxOf(text.getSpanStart(s), start) until minOf(text.getSpanEnd(s), end)) links[i - start] = url
         }
-        pending = Snapshot(start, old, marks, if (typesMarks(text, start)) toggled else emptySet(), atStart, codeAfter, links)
+        val highlights = arrayOfNulls<HighlightColor>(old.length)
+        for (s in text.getSpans(start, end, HighlightMarkSpan::class.java)) {
+            for (i in maxOf(text.getSpanStart(s), start) until minOf(text.getSpanEnd(s), end)) highlights[i - start] = s.color
+        }
+        pending = Snapshot(start, old, marks, if (typesMarks(text, start)) toggled else emptySet(), atStart, codeAfter, links, highlights)
     }
 
     /**
@@ -263,7 +315,9 @@ class TypingAttributes(var style: EditorStyle) {
         val from = if (pre > 0) pre - 1 else 0
         val typed = start + pre == toggledAt
         if (toggled != null && !typed && toggledAt == start + old.length) toggledAt = end
-        val typing = p.toggled?.takeIf { typed } ?: if (old.isNotEmpty()) {
+        val toggledTyping = p.toggled?.takeIf { typed }
+        val typingColor = if (toggledTyping != null) colorIn(toggledTyping) else if (old.isNotEmpty()) p.oldHighlights[from] else colorIn(p.atStart)
+        val typing = toggledTyping ?: if (old.isNotEmpty()) {
             MarkOps.ALL.filter { p.oldMarks.getValue(it)[from] && (it != Mark.Code || codeNext) }.toSet()
         } else {
             p.atStart
@@ -279,7 +333,29 @@ class TypingAttributes(var style: EditorStyle) {
             apply(e, start, m, want)
         }
         applyLinks(e, start, n, p, pre, suf, eligible)
+        applyHighlights(e, start, n, p, pre, suf, eligible, typingColor)
         return start + pre until end - suf
+    }
+
+    private fun applyHighlights(e: Editable, start: Int, n: Int, p: Snapshot, pre: Int, suf: Int, eligible: BooleanArray, typingColor: HighlightColor?) {
+        val oldLen = p.oldText.length
+        val want = arrayOfNulls<HighlightColor>(n)
+        for (i in 0 until pre) want[i] = p.oldHighlights[i]
+        for (j in 0 until suf) want[n - suf + j] = p.oldHighlights[oldLen - suf + j]
+        for (i in pre until n - suf) want[i] = typingColor
+        for (i in 0 until n) if (!eligible[i]) want[i] = null
+        val have = arrayOfNulls<HighlightColor>(n)
+        for (s in e.getSpans(start, start + n, HighlightMarkSpan::class.java)) {
+            for (i in maxOf(e.getSpanStart(s), start) until minOf(e.getSpanEnd(s), start + n)) have[i - start] = s.color
+        }
+        var i = 0
+        while (i < n) {
+            if (want[i] == have[i]) { i++; continue }
+            var j = i
+            while (j < n && want[j] == want[i] && have[j] != want[j]) j++
+            MarkOps.putHighlight(e, start + i, start + j, want[i], style)
+            i = j
+        }
     }
 
     /**

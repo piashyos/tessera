@@ -52,4 +52,11 @@ class NoteMarkdownPropertyTest {
             assertEquals(doc, NoteMarkdown.parse(NoteMarkdown.serialize(doc)), "<$md>")
         }
     }
+
+    @Test fun `generator reaches highlights of every color with blanks at the edges`() {
+        val kept = docs.flatMap { normalize(it).blocks }.filterIsInstance<NoteBlock.Text>().flatMap { b -> b.content.marks.filter { it.mark is Mark.Highlight }.map { b.content.text to it } }
+        for (c in HighlightColor.entries) assertTrue(kept.any { (_, m) -> m.mark == Mark.Highlight(c) }, "no kept highlight of $c")
+        assertTrue(kept.size > 200)
+        assertTrue(kept.any { (t, m) -> t[m.start] == ' ' || t[m.end - 1] == ' ' })
+    }
 }

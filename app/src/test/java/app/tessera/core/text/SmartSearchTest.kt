@@ -97,4 +97,107 @@ class SmartSearchTest {
         assertNotNull(score(title = "", body = body, query = "example guide"))
         assertNotNull(score(title = "", body = body, query = "other.org"))
     }
+
+    private val markedBody = "<mark class=\"pink\">tree</mark> and <mark class=\"mint\">leaf</mark> <mark class=\"purple\">one</mark> <mark class=\"orange\">two</mark> <mark class=\"blue\">three</mark>"
+
+    @Test
+    fun `finds a note by the highlighted text`() {
+        assertNotNull(score(title = "", body = markedBody, query = "tree"))
+        assertNotNull(score(title = "", body = markedBody, query = "leaf"))
+    }
+
+    @Test
+    fun `a tag does not break a word`() {
+        assertNotNull(score(title = "", body = "слово<mark class=\"pink\">часть</mark>", query = "словочасть"))
+        assertNotNull(score(title = "", body = "ab<mark class=\"blue\">cd</mark>ef", query = "abcdef"))
+    }
+
+    @Test
+    fun `the markup of a highlight is no match`() {
+        for (q in listOf("pink", "mint", "mark", "class", "park", "glass", "marks", "pinky", "purple", "orange", "blue")) {
+            assertNull(score(title = "", body = markedBody, query = q), q)
+        }
+    }
+
+    @Test
+    fun `an unknown mark tag is visible text and is searched`() {
+        val body = "<mark class=\"yellow\">tree</mark>"
+        assertNotNull(score(title = "", body = body, query = "yellow"))
+        assertNotNull(score(title = "", body = body, query = "mark"))
+        assertNotNull(score(title = "", body = "<mark>tree</mark>", query = "mark"))
+    }
+
+    private fun found(body: String, query: String) = score(title = "", body = body, query = query) != null
+
+    @Test
+    fun `an unclosed canonical mark tag is searched as text`() {
+        assertTrue(found("a <mark class=\"pink\">b", "pink"))
+    }
+
+    @Test
+    fun `a mark tag does not pair across lines`() {
+        val open = "<mark class=\"pink\">a\n<mark class=\"blue\">b</mark>"
+        assertTrue(found(open, "pink"))
+        assertTrue(!found(open, "blue"))
+        assertTrue(found("<mark class=\"pink\">a\nb</mark>", "pink"))
+        assertTrue(found("<mark class=\"pink\">a\nb</mark>", "mark"))
+    }
+
+    @Test
+    fun `an escaped mark tag and one in a code span are searched as text`() {
+        assertTrue(found("\\<mark class=\"pink\">x\\</mark>", "pink"))
+        assertTrue(found("`<mark class=\"pink\">x</mark>`", "pink"))
+    }
+
+    @Test
+    fun `a mark tag in a fence is searched as text`() {
+        assertTrue(found("```\n<mark class=\"pink\">x</mark>\n```", "pink"))
+        assertTrue(!found("<mark class=\"pink\">x</mark>", "pink"))
+    }
+
+    @Test
+    fun `a mark tag does not pair across table cells`() {
+        assertTrue(found("| <mark class=\"pink\">a | b</mark> |", "pink"))
+        assertTrue(!found("| <mark class=\"pink\">a</mark> | b |", "pink"))
+    }
+
+    @Test
+    fun `a nested mark construction is searched whole`() {
+        val md = "<mark class=\"pink\">x<mark class=\"blue\">y</mark>z</mark>"
+        assertTrue(found(md, "pink"))
+        assertTrue(found(md, "blue"))
+        assertTrue(found(md, "mark"))
+        assertTrue(found("<mark class=\"pink\">a <mark class=\"blue\">b</mark>", "blue"))
+    }
+
+    @Test
+    fun `the address of a link is still searched`() {
+        assertTrue(found("[x](https://q.com/a)", "q.com"))
+        assertTrue(found("<mark class=\"pink\">z</mark> [x](https://q.com/a)", "q.com"))
+        assertTrue(found("<u>word</u>", "word"))
+    }
+
+    @Test
+    fun `a body without a mark tag is searched as it is`() {
+        val bodies = listOf(
+            "<b>bold</b> and <u>under</u>",
+            "\\<b> tag",
+            "```\n<u>x</u>\n```",
+            "| <b>a</b> | b |\n|---|---|",
+            "[x](https://q.com/a) <i>it</i>",
+        )
+        for (b in bodies) assertEquals(b, searchableBody(b))
+        assertTrue(found("\\<b> tag", "b"))
+        assertTrue(found("<u>word</u>", "u"))
+    }
+
+    @Test
+    fun `only the lines with a mark tag outside a fence are read by the editor`() {
+        val body = "<b>x</b> <mark class=\"pink\">y</mark>\n\\<b> tag\n```\n<mark class=\"pink\">z</mark>\n```"
+        val lines = searchableBody(body).split("\n")
+        assertEquals("x y", lines[0])
+        assertEquals("\\<b> tag", lines[1])
+        assertEquals("<mark class=\"pink\">z</mark>", lines[3])
+        assertTrue(found(body, "b"))
+    }
 }

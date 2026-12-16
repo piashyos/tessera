@@ -346,7 +346,7 @@ private fun TableRow(
                     onDispose { if (registered) registry?.invoke(position.first, position.second, cell, false) }
                 }
                 var hadFocus by remember { mutableStateOf(false) }
-                val markColors = CellMarkColors(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surfaceContainerHigh)
+                val markColors = CellMarkColors(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surfaceContainerHigh, highlightFills())
                 val transformation = remember(cell.inline, markColors) { cellTransformation(cell.inline, markColors) }
                 BasicTextField(
                     value = cell.field,
