@@ -33,12 +33,7 @@ fun TesseraTextField(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
-    val action: KeyboardActions = KeyboardActions(
-        onDone = { onImeAction() },
-        onSearch = { onImeAction() },
-        onGo = { onImeAction() },
-        onSend = { onImeAction() },
-    )
+    val action = tesseraKeyboardActions(onImeAction)
     if (LocalClassicMaterial.current) {
         OutlinedTextField(
             value = value,
@@ -65,33 +60,14 @@ fun TesseraTextField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
         keyboardActions = action,
         decorationBox = { innerTextField ->
-            // Single-line fields center their content; multi-line fields top-align it so the text
-            // (and caret) start at the top of the box instead of floating in the vertical middle.
-            val rowAlign = if (singleLine) Alignment.CenterVertically else Alignment.Top
-            val boxAlign = if (singleLine) Alignment.CenterStart else Alignment.TopStart
-            Row(verticalAlignment = rowAlign) {
-                if (leadingIcon != null) {
-                    leadingIcon()
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = boxAlign,
-                ) {
-                    if (value.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (trailingIcon != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    trailingIcon()
-                }
-            }
+            TesseraFieldDecoration(
+                isEmpty = value.isEmpty(),
+                placeholder = placeholder,
+                singleLine = singleLine,
+                leadingIcon = leadingIcon,
+                trailingIcon = trailingIcon,
+                innerTextField = innerTextField,
+            )
         },
     )
 }
@@ -109,12 +85,7 @@ fun TesseraTextField(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
-    val action: KeyboardActions = KeyboardActions(
-        onDone = { onImeAction() },
-        onSearch = { onImeAction() },
-        onGo = { onImeAction() },
-        onSend = { onImeAction() },
-    )
+    val action = tesseraKeyboardActions(onImeAction)
     if (LocalClassicMaterial.current) {
         OutlinedTextField(
             value = value,
@@ -141,31 +112,59 @@ fun TesseraTextField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
         keyboardActions = action,
         decorationBox = { innerTextField ->
-            val rowAlign = if (singleLine) Alignment.CenterVertically else Alignment.Top
-            val boxAlign = if (singleLine) Alignment.CenterStart else Alignment.TopStart
-            Row(verticalAlignment = rowAlign) {
-                if (leadingIcon != null) {
-                    leadingIcon()
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = boxAlign,
-                ) {
-                    if (value.text.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (trailingIcon != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    trailingIcon()
-                }
-            }
+            TesseraFieldDecoration(
+                isEmpty = value.text.isEmpty(),
+                placeholder = placeholder,
+                singleLine = singleLine,
+                leadingIcon = leadingIcon,
+                trailingIcon = trailingIcon,
+                innerTextField = innerTextField,
+            )
         },
     )
+}
+
+private fun tesseraKeyboardActions(onImeAction: () -> Unit): KeyboardActions = KeyboardActions(
+    onDone = { onImeAction() },
+    onSearch = { onImeAction() },
+    onGo = { onImeAction() },
+    onSend = { onImeAction() },
+)
+
+@Composable
+private fun TesseraFieldDecoration(
+    isEmpty: Boolean,
+    placeholder: String,
+    singleLine: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    trailingIcon: (@Composable () -> Unit)?,
+    innerTextField: @Composable () -> Unit,
+) {
+    // Single-line fields center their content; multi-line fields top-align it so the text
+    // (and caret) start at the top of the box instead of floating in the vertical middle.
+    val rowAlign = if (singleLine) Alignment.CenterVertically else Alignment.Top
+    val boxAlign = if (singleLine) Alignment.CenterStart else Alignment.TopStart
+    Row(verticalAlignment = rowAlign) {
+        if (leadingIcon != null) {
+            leadingIcon()
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = boxAlign,
+        ) {
+            if (isEmpty) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            innerTextField()
+        }
+        if (trailingIcon != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            trailingIcon()
+        }
+    }
 }

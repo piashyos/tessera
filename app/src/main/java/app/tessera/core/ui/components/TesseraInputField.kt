@@ -46,7 +46,7 @@ fun TesseraInputField(
     // Off by default; popups on a glass card pass an outline so the field reads in dark palettes.
     border: BorderStroke? = null,
 ) {
-    if (LocalClassicMaterial.current) {
+    TesseraInputFieldContainer(modifier, shape, border, minHeight, fieldModifier) { textFieldModifier ->
         TesseraTextField(
             value = value,
             onValueChange = onValueChange,
@@ -57,33 +57,7 @@ fun TesseraInputField(
             onImeAction = onImeAction,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
-            modifier = modifier
-                .fillMaxWidth()
-                .then(if (minHeight > OutlinedTextFieldDefaults.MinHeight) Modifier.heightIn(min = minHeight) else Modifier)
-                .then(fieldModifier),
-        )
-        return
-    }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = shape,
-        modifier = modifier,
-        border = border,
-    ) {
-        TesseraTextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = placeholder,
-            singleLine = singleLine,
-            imeAction = imeAction,
-            keyboardType = keyboardType,
-            onImeAction = onImeAction,
-            leadingIcon = leadingIcon,
-            trailingIcon = trailingIcon,
-            modifier = fieldModifier
-                .fillMaxWidth()
-                .heightIn(min = minHeight)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = textFieldModifier,
         )
     }
 }
@@ -105,7 +79,7 @@ fun TesseraInputField(
     fieldModifier: Modifier = Modifier,
     border: BorderStroke? = null,
 ) {
-    if (LocalClassicMaterial.current) {
+    TesseraInputFieldContainer(modifier, shape, border, minHeight, fieldModifier) { textFieldModifier ->
         TesseraTextField(
             value = value,
             onValueChange = onValueChange,
@@ -116,7 +90,23 @@ fun TesseraInputField(
             onImeAction = onImeAction,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
-            modifier = modifier
+            modifier = textFieldModifier,
+        )
+    }
+}
+
+@Composable
+private fun TesseraInputFieldContainer(
+    modifier: Modifier,
+    shape: Shape,
+    border: BorderStroke?,
+    minHeight: Dp,
+    fieldModifier: Modifier,
+    field: @Composable (Modifier) -> Unit,
+) {
+    if (LocalClassicMaterial.current) {
+        field(
+            modifier
                 .fillMaxWidth()
                 .then(if (minHeight > OutlinedTextFieldDefaults.MinHeight) Modifier.heightIn(min = minHeight) else Modifier)
                 .then(fieldModifier),
@@ -129,17 +119,8 @@ fun TesseraInputField(
         modifier = modifier,
         border = border,
     ) {
-        TesseraTextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = placeholder,
-            singleLine = singleLine,
-            imeAction = imeAction,
-            keyboardType = keyboardType,
-            onImeAction = onImeAction,
-            leadingIcon = leadingIcon,
-            trailingIcon = trailingIcon,
-            modifier = fieldModifier
+        field(
+            fieldModifier
                 .fillMaxWidth()
                 .heightIn(min = minHeight)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
