@@ -1,22 +1,17 @@
 package app.tessera
 
-import android.app.LocaleManager
 import android.os.Build
 import android.os.Bundle
-import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import app.tessera.core.preferences.UserPreferences
 import app.tessera.core.util.CurrentActivityHolder
@@ -50,13 +45,6 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         setContent {
-            // Use null-initial produceState so we can distinguish "DataStore hasn't
-            // emitted yet" from "user wants system default ("")". Without this, the
-            // "" placeholder would be applied before the persisted tag arrives, and
-            // the app locale would flip from "ru" to empty and back on every start.
-            val languageTag by produceState<String?>(initialValue = null, userPreferences) {
-                userPreferences.languageTag.collect { value = it }
-            }
             // Seed with the last known theme (not null/AUTO) so a recreation — e.g. after a system
             // dark-mode or window-size change — keeps the user's theme instead of flashing to the
             // system default while DataStore re-emits.
@@ -139,30 +127,6 @@ class MainActivity : ComponentActivity() {
                 userPreferences.coverAttributionHidden.collect { value = it }
             }
             val classic = rememberClassicMaterial(userPreferences)
-
-            val context = LocalContext.current
-            LaunchedEffect(languageTag) {
-                val tag = languageTag ?: return@LaunchedEffect
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // Direct system API. AppCompatDelegate.setApplicationLocales relies on a
-                    // private `mAppContext` that's only populated by AppCompatActivity.onCreate;
-                    // we extend ComponentActivity, so AppCompat's static path is a silent no-op.
-                    val lm = context.getSystemService(LocaleManager::class.java) ?: return@LaunchedEffect
-                    val target = if (tag.isEmpty()) LocaleList.getEmptyLocaleList()
-                                 else LocaleList.forLanguageTags(tag)
-                    if (lm.applicationLocales.toLanguageTags() == target.toLanguageTags()) {
-                        return@LaunchedEffect
-                    }
-                    lm.applicationLocales = target
-                } else {
-                    val target = if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList()
-                                 else LocaleListCompat.forLanguageTags(tag)
-                    if (AppCompatDelegate.getApplicationLocales().toLanguageTags() == target.toLanguageTags()) {
-                        return@LaunchedEffect
-                    }
-                    AppCompatDelegate.setApplicationLocales(target)
-                }
-            }
 
             // Keep status/navigation bar icon tint in sync with the active theme. With
             // edge-to-edge the bars are transparent, so we only flip light/dark icons:

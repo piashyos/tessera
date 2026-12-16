@@ -7,6 +7,7 @@ import android.os.LocaleList
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import androidx.test.filters.SdkSuppress
 import app.tessera.R
 import app.tessera.core.ui.UiTestTags
 import app.tessera.ui.editor.engine.TesseraEditText
@@ -35,7 +36,6 @@ class LanguageSwitchAppTest : AppearanceAppTest() {
 
     @After
     fun backToSystemLanguage() = runBlocking {
-        ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.getEmptyLocaleList()
         prefs.setLanguageTag("")
     }
 
@@ -75,6 +75,30 @@ class LanguageSwitchAppTest : AppearanceAppTest() {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = 33)
+    fun aLanguageSetFromTheSystemIsTheOneSettingsShowsAndItOutlivesARestart() {
+        d.launch()
+        openSettings()
+
+        ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags("ru")
+
+        d.await("Settings in Russian") { d.texts(ru(R.string.settings_title)).firstOrNull { d.onScreen(it) } }
+        d.await("the language row on \"${ru(R.string.settings_language_ru)}\"") {
+            d.texts(ru(R.string.settings_language_ru)).firstOrNull { d.onScreen(it) }
+        }
+
+        d.close()
+        d.launch()
+        d.settle(2_000)
+        assertEquals("ru", ctx.getSystemService(LocaleManager::class.java).applicationLocales.toLanguageTags())
+        openSettings(::ru)
+        d.await("the language row on \"${ru(R.string.settings_language_ru)}\" after a restart") {
+            d.texts(ru(R.string.settings_language_ru)).firstOrNull { d.onScreen(it) }
+        }
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 33)
     fun editorHintFollowsALanguageSetFromTheSystem() {
         d.launch()
         d.tap(d.descs(s(R.string.create_note)).first { d.onScreen(it) })

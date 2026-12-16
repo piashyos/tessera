@@ -2,12 +2,10 @@ package app.tessera.ui.notes
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
-import android.app.LocaleManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Bitmap
 import android.graphics.Rect
-import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
@@ -91,7 +89,6 @@ abstract class AppearanceAppTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
         hilt.inject()
         db.clearAllTables()
-        ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.getEmptyLocaleList()
         theme(ThemeMode.LIGHT)
         d = AppearanceDevice()
     }

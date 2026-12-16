@@ -1,5 +1,10 @@
 package app.tessera.core.preferences
 
+import android.app.LocaleManager
+import android.content.Context
+import android.os.LocaleList
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -35,6 +40,40 @@ class UserPreferencesRepositoryTest {
         repo.setCoverGradient(true)
         repo.setCoverAttributionHidden(false)
         SerifPlace.entries.forEach { repo.setSerif(it, true) }
+    }
+
+    @Test
+    fun `the language is the one the system holds for the app, whoever set it`() = runBlocking {
+        val localeManager = ApplicationProvider.getApplicationContext<Context>().getSystemService(LocaleManager::class.java)
+        assertEquals("", repo.languageTag.first())
+
+        repo.setLanguageTag("ru")
+        assertEquals("ru", localeManager.applicationLocales.toLanguageTags())
+        assertEquals("ru", repo.languageTag.first())
+
+        localeManager.applicationLocales = LocaleList.forLanguageTags("en-GB")
+        assertEquals("en", repo.languageTag.first())
+
+        repo.setLanguageTag("")
+        assertEquals("", localeManager.applicationLocales.toLanguageTags())
+        assertEquals("", repo.languageTag.first())
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `below Android 13 the language is the one AppCompat holds for the app`() = runBlocking {
+        assertEquals("", repo.languageTag.first())
+
+        repo.setLanguageTag("ru")
+        assertEquals("ru", AppCompatDelegate.getApplicationLocales().toLanguageTags())
+        assertEquals("ru", repo.languageTag.first())
+
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en-GB"))
+        assertEquals("en", repo.languageTag.first())
+
+        repo.setLanguageTag("")
+        assertEquals("", AppCompatDelegate.getApplicationLocales().toLanguageTags())
+        assertEquals("", repo.languageTag.first())
     }
 
     @Test

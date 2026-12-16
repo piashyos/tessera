@@ -1,6 +1,13 @@
 package app.tessera.core.preferences
 
+import android.app.LocaleManager
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
+import android.os.LocaleList
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -12,9 +19,15 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.tessera.ui.notes.NotesViewMode
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,7 +53,6 @@ private val KEY_GRAIN_SIZE = intPreferencesKey("grain_size")
 private val KEY_GRADIENT_ENABLED = booleanPreferencesKey("background_gradient_enabled")
 private val KEY_BACKGROUND_MOTION_ENABLED = booleanPreferencesKey("background_motion_enabled")
 private val KEY_SERIF_OFF = stringSetPreferencesKey("serif_off")
-private val KEY_LANG = stringPreferencesKey("language_tag")
 private val KEY_VIEW_MODE = stringPreferencesKey("notes_view_mode")
 private val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_searches")
 
@@ -196,8 +208,34 @@ class UserPreferencesRepository @Inject constructor(
         p[KEY_SERIF_OFF].orEmpty().mapNotNullTo(mutableSetOf()) { name -> SerifPlace.entries.firstOrNull { it.name == name } }
     }.onEach { lastSerifOff = it }
 
+    private val languageChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    init {
+        context.registerComponentCallbacks(
+            object : ComponentCallbacks {
+                override fun onConfigurationChanged(newConfig: Configuration) {
+                    languageChanged.tryEmit(Unit)
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onLowMemory() = Unit
+            },
+        )
+    }
+
     /** Empty string = follow system default. */
-    override val languageTag: Flow<String> = store.data.map { it[KEY_LANG] ?: "" }
+    override val languageTag: Flow<String> =
+        languageChanged.onStart { emit(Unit) }.map { appLanguage() }.distinctUntilChanged()
+
+    private fun appLanguage(): String {
+        val locales = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.getSystemService(LocaleManager::class.java)?.applicationLocales?.let(LocaleListCompat::wrap)
+                ?: LocaleListCompat.getEmptyLocaleList()
+        } else {
+            AppCompatDelegate.getApplicationLocales()
+        }
+        return locales[0]?.language.orEmpty()
+    }
 
     override val notesViewMode: Flow<NotesViewMode> = store.data.map { p ->
         p[KEY_VIEW_MODE]?.let { runCatching { NotesViewMode.valueOf(it) }.getOrNull() } ?: NotesViewMode.List
@@ -276,7 +314,14 @@ class UserPreferencesRepository @Inject constructor(
     }
 
     override suspend fun setLanguageTag(tag: String) {
-        store.edit { it[KEY_LANG] = tag }
+        withContext(Dispatchers.Main.immediate) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.getSystemService(LocaleManager::class.java)?.applicationLocales = LocaleList.forLanguageTags(tag)
+            } else {
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+            }
+        }
+        languageChanged.tryEmit(Unit)
     }
 
     override suspend fun setNotesViewMode(mode: NotesViewMode) {
