@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.tessera.core.ui.theme.LocalClassicMaterial
@@ -43,6 +44,65 @@ fun TesseraInputField(
     // Applied to the inner text field (the node that takes text), e.g. a test tag; the default changes nothing.
     fieldModifier: Modifier = Modifier,
     // Off by default; popups on a glass card pass an outline so the field reads in dark palettes.
+    border: BorderStroke? = null,
+) {
+    if (LocalClassicMaterial.current) {
+        TesseraTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            singleLine = singleLine,
+            imeAction = imeAction,
+            keyboardType = keyboardType,
+            onImeAction = onImeAction,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (minHeight > OutlinedTextFieldDefaults.MinHeight) Modifier.heightIn(min = minHeight) else Modifier)
+                .then(fieldModifier),
+        )
+        return
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = shape,
+        modifier = modifier,
+        border = border,
+    ) {
+        TesseraTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            singleLine = singleLine,
+            imeAction = imeAction,
+            keyboardType = keyboardType,
+            onImeAction = onImeAction,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            modifier = fieldModifier
+                .fillMaxWidth()
+                .heightIn(min = minHeight)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        )
+    }
+}
+
+@Composable
+fun TesseraInputField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    shape: Shape = TesseraShape.input,
+    imeAction: ImeAction = ImeAction.Default,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    onImeAction: () -> Unit = {},
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    minHeight: Dp = 52.dp,
+    fieldModifier: Modifier = Modifier,
     border: BorderStroke? = null,
 ) {
     if (LocalClassicMaterial.current) {

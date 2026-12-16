@@ -100,6 +100,30 @@ popup с фокусом). `DropdownMenuPopup` + `MenuDefaults.rememberDropdownMe
   проверяет `qa` (R25 (3), (5), (6)).
 
   Вариант `dismissOnClickOutside = false` с наблюдателем в листе спайк не прогнал, его не берём.
+
+  **Отменено 2026-12-16 15:45 (решил оркестратор после review-3 п.1 и advisor).** Окно карточки лежит над окном
+  IME и получает ACTION_OUTSIDE от каждого тапа по клавише. Поэтому отложенное закрытие закрывает карточку или
+  заставляет её мигать на каждом символе. Подтверждено логом спайка: `logcat-SuggestSpike.txt:39-43`, `56-61`, `71-77`.
+  Факты S1 «карточка на месте» сняты после settle, когда ввод уже открыл карточку заново. Новое решение:
+  - `PopupProperties(focusable = false, dismissOnClickOutside = false)`;
+  - наблюдатель нажатий (`Initial`, без consume) стоит на содержимом листа и на заголовке;
+  - нажатие не по полю закрывает карточку до правки текста, нажатие по полю её оставляет;
+  - клавиатура в окно листа нажатий не шлёт, поэтому при наборе карточка живёт.
+
+  R25 (2)–(5) и «закрыта тапом мимо» (R7) теперь проверяются Compose-тестами. На устройстве `qa` первым делом
+  проверяет: тап мимо проходит насквозь, при наборе «b», «o», «b» и Shift тапами по клавишам в журнале событий нет
+  закрытия. Отсюда же R25(1): тап по заголовку.
+
+  **Дополнено 2026-12-16 16:29 (решил оркестратор после review-4 п.1, п.2).** Наблюдатель на `Box` внутри слота
+  заголовка не покрывает поля заголовка и низ листа. Тап по затемнению и сброс листа вниз гейт не видит, а
+  `ModalBottomSheet` зовёт `onDismissRequest` только после `hide()`: карточка висит весь уезд и пропадает без анимации.
+  Поэтому у `TesseraBottomSheet` два необязательных параметра с прежним дефолтом (правило 5, прочие листы не меняются):
+  - `contentModifier` — на внутреннюю колонку листа (заголовок с полями и содержимое); `MembersSheet` ставит туда
+    наблюдатель, заголовок снова простой `Text`. Ручка M3 не покрыта: тап по ней ничего не делает;
+  - сигнал «лист начал скрываться» — по `targetValue` листа, только после первого выхода из `Hidden`;
+    `MembersSheet` по нему закрывает видимую карточку её анимацией.
+
+  `qa`: R25(6) — раскадровка сразу после тапа по затемнению; R25(1) — тап выше текста заголовка.
 - **Двойной тап (R23, П-17).** Строки уходящей карточки нажимаются до конца анимации. На нагруженном хосте это до
   4,7 с, а по часам теста выход длится около 210 мс. Нижней границы у встроенного исчезновения нет.
   Поэтому делаем два механизма:
@@ -153,7 +177,7 @@ popup с фокусом). `DropdownMenuPopup` + `MenuDefaults.rememberDropdownMe
 | Элемент | Поиск (codebase-memory) и что нашёл | Решение | Роль |
 | --- | --- | --- | --- |
 | Всплывающая карточка | `TesseraMenu`, `DropdownMenuPopup`, `.*Popup.*`, `.*Suggestion.*`: `TesseraMenu` (текстовые пункты, якорь Below, закрывается по клику), `TesseraPopup` (модальная карточка над размытым фоном — не то), `SearchSuggestions` (экран поиска, строки внутри экрана — не всплывает) | новый приватный composable в `MembersSheet.kt` на примитивах `TesseraMenu` (D6). `TesseraMenu` не меняется | ui |
-| Строка подсказки | `MemberRow` (private, Tessera Row / classic `ListItem`) | новый приватный `SuggestionRow` рядом, те же отступы и типографика, без бейджа | ui |
+| Строка подсказки | `MemberRow` (private, Tessera Row / classic `ListItem`) | новый приватный `SuggestionRow` рядом, типографика та же, без бейджа. Отступы внутри карточки `lg`/`sm`, как у пунктов меню, а у `MemberRow` — `xxl`/`md` (принято как есть 2026-12-16, review-3) | ui |
 | Аватар | `Avatar(member: ShareMember)` (private, MembersSheet), `MemberAvatarStack` (стопка в шапке — не то) | обобщить приватный `Avatar` до (uid, label, photoUrl, size), строки участников как прежде | ui |
 | Поле email | `TesseraInputField` (core/ui/components, 16 вызовов) | берём; при нужде — необязательный параметр с прежним дефолтом (D7) | ui |
 | Модель кандидата | `ShareMember` (с ролью и `joinedAt` одной заметки), `DirectoryUser` (data/remote) | новый `ShareContact` в домене (D2) | data |
@@ -219,7 +243,11 @@ popup с фокусом). `DropdownMenuPopup` + `MenuDefaults.rememberDropdownMe
 | R7, R15, R19, R20, R22, R29 | Compose-тест (R19/R20 — `mainClock.autoAdvance = false`) |
 | R16, R21, R23, R24, R25 | → qa (реализация здесь) |
 
-- [ ] Готово, когда: таблица `R · тест` полная; verify `MembersSheetScreenshotTest` и `ClassicShowcaseScreenshotTest`
+- [x] Принято 2026-12-16 16:53 после трёх заходов (report-ui-1, ui-2, ui-3; review-3, review-4): юнит
+  `MembersSheetSuggestionsTest` 29 + `SheetHideSignalTest` 4 + `TesseraBottomSheetTest` 5; verify 9 классов с листами 119/0;
+  golden — 10 новых кадров `ui/members/members_*suggestions*`. Весь `verifyRoborazziDebug` перенесён в финал (держал
+  блокировку Gradle, роли ждали). R25(1) заголовок, R25(6) затемнение, набор с клавиатуры, щит — `qa` на устройстве.
+- Готово, когда: таблица `R · тест` полная; verify `MembersSheetScreenshotTest` и `ClassicShowcaseScreenshotTest`
   зелёный по старым golden; новые кадры без golden — в отчёт (пишет оркестратор).
   Тронут `TesseraInputField` или `TesseraTextField` — оркестратор при приёмке гонит весь `verifyRoborazziDebug`.
   Если R19 под Robolectric не видит промежуточного кадра в `boundsInRoot` (S7 мерили на устройстве), роль пишет
@@ -238,7 +266,10 @@ popup с фокусом). `DropdownMenuPopup` + `MenuDefaults.rememberDropdownMe
 | R29 | ВМ на Room: новый кандидат, новое имя и фото доходят до состояния |
 | R26 | существующий `invite failure surfaces Error state` зелёный |
 
-- [ ] Готово, когда: таблица `R · тест` полная; тесты `app.tessera.ui.editor.*` зелёные.
+- [x] Принято 2026-12-16 16:53 (report-feature-1, feature-2; review-4): `app.tessera.ui.editor.*` у роли 1277/0;
+  прогон оркестратора `NoteEditorViewModelTest` 66 + `NoteEditorShareContactsRoomTest` 3 — 0 падений. Добавлен тест
+  «себя нет среди кандидатов, даже если я не участник».
+- Готово, когда: таблица `R · тест` полная; тесты `app.tessera.ui.editor.*` зелёные.
 
 ### Chunk 4 — QA на устройстве (`qa`, шаг 7)
 
