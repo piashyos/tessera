@@ -243,6 +243,7 @@ popup с фокусом). `DropdownMenuPopup` + `MenuDefaults.rememberDropdownMe
 | R27, R28 | Roborazzi: `members_*` и `classic/members_*` не меняются; Compose: роли |
 | R7, R15, R19, R20, R22, R29 | Compose-тест (R19/R20 — `mainClock.autoAdvance = false`) |
 | R16, R21, R23, R24, R25 | → qa (реализация здесь) |
+| R32, R25 (7) (с 2026-12-16 19:50, П-28) | Compose при остановленных часах — новый `MembersSheetHideMotionTest`: сроки выхода от старта закрытия, длина = эталон ± 1, «исчезла» ≤ «скрыт» + 4, место карточки на экране (если Robolectric не даёт экранную позицию попапа — место только on-device, `qa`) |
 
 - [x] Принято 2026-12-16 16:53 после трёх заходов (report-ui-1, ui-2, ui-3; review-3, review-4): юнит
   `MembersSheetSuggestionsTest` 29 + `SheetHideSignalTest` 4 + `TesseraBottomSheetTest` 5; verify 9 классов с листами 119/0;
@@ -281,7 +282,7 @@ Small_Phone · 5584 для R16(2), по очереди `emulator-queue.md`. `sho
 | R | Проверка |
 | --- | --- |
 | R7, R11, R12 (фото), R16 (1–4), R17 (тень), R19 (screenrecord), R21, R23, R24, R25, R26 (полёт), R30 | on-device по «как проверить» спеки |
-| R32 (с 2026-12-16 16:57) | on-device: screenrecord и раскадровка, тап по затемнению и swipe листа вниз |
+| R32 (с 2026-12-16 16:57; переписан П-28 19:50) | on-device только инварианты места: сэмплер границ карточки на экране и раскадровка, тап по затемнению (R32 (3)) и `input swipe` от заголовка (R25 (7)); сроки в кадрах — Robolectric, не устройство (разрывы кадров хоста 92–186 мс) |
 | R33 (с 2026-12-16 16:59, П-26) | on-device сквозной: читатель и редактор — в ⋮ нет «Управление доступом», листа и поля нет |
 
 Плюс шаг 7: light/dark × палитры, шрифт ×1.3, скрины карточки рядом с меню роли — `docs/superpowers/qa/share-suggestions-design-diff.md`.
