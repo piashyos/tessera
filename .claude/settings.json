@@ -28,6 +28,15 @@
             "command": "PY=$(command -v python3 || command -v python); if [ -n \"$PY\" ]; then \"$PY\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/graph_guard.py\" session-start; else printf '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"GRAPH-FIRST MODE (notes): use codebase-memory-mcp for code search; Grep tool is denied and bash grep over *.kt/*.java is denied.\"},\"systemMessage\":\"⚠️ Python not found — graph-first hooks are INACTIVE. Install python3 so .claude/hooks/graph_guard.py can run.\"}'; fi"
           }
         ]
+      },
+      {
+        "matcher": "compact|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/commands/feature-team/restore-state.sh\"; [ -x \"$f\" ] && \"$f\" || true"
+          }
+        ]
       }
     ]
   }
