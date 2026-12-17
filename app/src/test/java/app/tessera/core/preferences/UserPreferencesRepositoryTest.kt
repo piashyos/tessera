@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,6 +40,7 @@ class UserPreferencesRepositoryTest {
         repo.setClassicMaterial(false)
         repo.setCoverGradient(true)
         repo.setCoverAttributionHidden(false)
+        repo.setJournalViewMode(JournalViewMode.Feed)
         SerifPlace.entries.forEach { repo.setSerif(it, true) }
     }
 
@@ -117,6 +119,51 @@ class UserPreferencesRepositoryTest {
 
         repo.setCoverAttributionHidden(false)
         assertEquals(false, UserPreferencesRepository(ApplicationProvider.getApplicationContext()).cachedCoverAttributionHidden)
+    }
+
+    @Test
+    fun `the journal opens as a feed by default`() = runBlocking {
+        val store = UserPreferencesRepository::class.java.getDeclaredField("store")
+            .apply { isAccessible = true }
+            .get(repo) as DataStore<Preferences>
+        store.edit { it.remove(androidx.datastore.preferences.core.stringPreferencesKey("journal_view_mode")) }
+
+        assertEquals(JournalViewMode.Feed, repo.journalViewMode.first())
+        assertNull(UserPreferencesRepository(ApplicationProvider.getApplicationContext()).cachedJournalViewMode)
+        assertEquals(JournalViewMode.Feed, repo.cachedJournalViewMode)
+    }
+
+    @Test
+    fun `the journal view mode persists across repositories and the cache follows it`() = runBlocking {
+        repo.setJournalViewMode(JournalViewMode.Calendar)
+
+        assertEquals(JournalViewMode.Calendar, repo.journalViewMode.first())
+        assertEquals(JournalViewMode.Calendar, repo.cachedJournalViewMode)
+
+        val reopened = UserPreferencesRepository(ApplicationProvider.getApplicationContext())
+        assertEquals(JournalViewMode.Calendar, reopened.journalViewMode.first())
+        assertEquals(JournalViewMode.Calendar, reopened.cachedJournalViewMode)
+
+        repo.setJournalViewMode(JournalViewMode.Feed)
+        assertEquals(JournalViewMode.Feed, repo.journalViewMode.first())
+    }
+
+    @Test
+    fun `an unknown stored journal view mode falls back to the feed`() = runBlocking {
+        val store = UserPreferencesRepository::class.java.getDeclaredField("store")
+            .apply { isAccessible = true }
+            .get(repo) as DataStore<Preferences>
+        store.edit { it[androidx.datastore.preferences.core.stringPreferencesKey("journal_view_mode")] = "Gallery" }
+
+        assertEquals(JournalViewMode.Feed, repo.journalViewMode.first())
+    }
+
+    @Test
+    fun `the journal view mode is independent of the notes view mode`() = runBlocking {
+        repo.setNotesViewMode(app.tessera.ui.notes.NotesViewMode.List)
+        repo.setJournalViewMode(JournalViewMode.Calendar)
+
+        assertEquals(app.tessera.ui.notes.NotesViewMode.List, repo.notesViewMode.first())
     }
 
     @Test

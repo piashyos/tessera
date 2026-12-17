@@ -8,6 +8,7 @@ import androidx.work.WorkerParameters
 import app.tessera.domain.model.UserId
 import app.tessera.domain.repository.SyncRepository
 import dagger.assisted.Assisted
+import com.google.firebase.firestore.FirebaseFirestoreException
 import dagger.assisted.AssistedInject
 
 /**
@@ -30,11 +31,21 @@ class SyncWorker @AssistedInject constructor(
                 Result.success()
             },
             onFailure = { error ->
-                Log.w(TAG, "Sync failed for uid=$uid — will retry", error)
-                Result.retry()
+                if (error.isPermissionDenied()) {
+                    Log.w(TAG, "Sync denied for uid=$uid — not retrying", error)
+                    Result.failure()
+                } else {
+                    Log.w(TAG, "Sync failed for uid=$uid — will retry", error)
+                    Result.retry()
+                }
             },
         )
     }
+
+    private fun Throwable.isPermissionDenied(): Boolean =
+        generateSequence(this) { it.cause }.any {
+            it is FirebaseFirestoreException && it.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+        }
 
     companion object {
         const val KEY_UID = "uid"

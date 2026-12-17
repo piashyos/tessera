@@ -68,6 +68,12 @@ class SharedNotesTestDevice(
         SharedNoteMapper(),
         app.tessera.data.mapper.NoteImageMapper(),
         clock,
+        app.tessera.data.repository.JournalSyncer(
+            RoomTransactor(db),
+            db.journalDao(),
+            app.tessera.test.fakes.FakeRemoteJournalDataSource(),
+            clock,
+        ),
     )
 
     /** Pull + merge + push, as the WorkManager job would. */

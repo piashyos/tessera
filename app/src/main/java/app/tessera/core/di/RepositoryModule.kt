@@ -1,6 +1,8 @@
 package app.tessera.core.di
 
 import app.tessera.data.remote.FirestoreFoldersClient
+import app.tessera.data.remote.FirestoreJournalClient
+import app.tessera.data.remote.RemoteJournalDataSource
 import app.tessera.data.remote.FirestoreTagsClient
 import app.tessera.data.remote.RemoteTagsDataSource
 import app.tessera.data.remote.FirestoreNotesClient
@@ -13,6 +15,7 @@ import app.tessera.data.remote.UserDirectoryDataSource
 import app.tessera.data.repository.AccountRepositoryImpl
 import app.tessera.data.repository.AuthRepositoryImpl
 import app.tessera.data.repository.FolderRepositoryImpl
+import app.tessera.data.repository.JournalRepositoryImpl
 import app.tessera.data.repository.LinkPreviewRepositoryImpl
 import app.tessera.data.repository.NoteImagesRepositoryImpl
 import app.tessera.data.repository.NotesRepositoryImpl
@@ -27,6 +30,7 @@ import app.tessera.data.repository.TagRepositoryImpl
 import app.tessera.domain.repository.AccountRepository
 import app.tessera.domain.repository.AuthRepository
 import app.tessera.domain.repository.FolderRepository
+import app.tessera.domain.repository.JournalRepository
 import app.tessera.domain.repository.LinkPreviewRepository
 import app.tessera.domain.repository.NoteImagesRepository
 import app.tessera.domain.repository.NotesRepository
@@ -124,4 +128,12 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindLinkPreviewRepository(impl: LinkPreviewRepositoryImpl): LinkPreviewRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRemoteJournalDataSource(impl: FirestoreJournalClient): RemoteJournalDataSource
+
+    @Binds
+    @Singleton
+    abstract fun bindJournalRepository(impl: JournalRepositoryImpl): JournalRepository
 }

@@ -503,4 +503,26 @@
     <string name="update_retry">Retry</string>
     <string name="update_installer_failed">Couldn’t open the Android installer.</string>
     <string name="update_permission_settings_failed">Couldn’t open settings. Allow Tessera to install unknown apps in Android settings.</string>
+    <string name="journal_title">Journal</string>
+    <string name="journal_view_calendar">Show calendar</string>
+    <string name="journal_view_feed">Show list</string>
+    <plurals name="journal_entries_count">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
+    <string name="journal_no_entries">no entries</string>
+    <string name="journal_more_entries">%d more</string>
+    <string name="journal_today_empty">Nothing yet. Open to write</string>
+    <string name="journal_day_empty_hint">Tap to write</string>
+    <string name="journal_entry_create">New entry</string>
+    <string name="journal_entry_create_extended">Entry</string>
+    <string name="journal_entry_hint">What happened?</string>
+    <string name="journal_entry_done">Done</string>
+    <string name="journal_entry_deleted">Entry deleted</string>
+    <string name="journal_entry_change_time">Change time, %1$s</string>
+    <string name="journal_time_picker_title">Entry time</string>
+    <string name="journal_month_previous">Previous month</string>
+    <string name="journal_month_next">Next month</string>
+    <string name="journal_month_show">Show month</string>
+    <string name="journal_month_hide">Hide month</string>
 </resources>

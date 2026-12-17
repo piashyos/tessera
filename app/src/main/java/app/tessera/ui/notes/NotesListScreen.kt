@@ -176,6 +176,7 @@ fun NotesListScreen(
     onUndoDelete: (NoteId) -> Unit = {},
     onRefresh: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onOpenJournal: () -> Unit = {},
     onSelectFolder: (FolderId?) -> Unit = {},
     // Folder saves return their result: the appearance popup shows NameTaken under the name field.
     onCreateFolder: suspend (String, String?, String?) -> FolderSaveResult = { _, _, _ -> FolderSaveResult.Invalid("not wired") },
@@ -483,6 +484,10 @@ fun NotesListScreen(
         },
         onUpdateClick = {
             scope.launch { drawerState.close() }
+        },
+        onJournalClick = {
+            scope.launch { drawerState.close() }
+            onOpenJournal()
         },
     ) {
       Box(modifier = modifier.fillMaxSize().testTag(UiTestTags.NotesListRoot)) {

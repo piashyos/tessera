@@ -21,6 +21,8 @@ import app.tessera.domain.usecase.HandleAccountSwitchUseCase
 import app.tessera.domain.usecase.PermanentlyDeleteNoteUseCase
 import app.tessera.domain.usecase.SignInUseCase
 import app.tessera.domain.usecase.SignOutUseCase
+import app.tessera.data.local.entity.JournalEntryEntity
+import app.tessera.test.fakes.FakeJournalDao
 import kotlinx.coroutines.flow.flowOf
 import app.tessera.sync.SyncIndicator
 import app.tessera.sync.SyncStatusProvider
@@ -159,6 +161,84 @@ class SettingsViewModelTest {
             }
         }
 
+    private fun journalEntry(id: String, ownerId: String?) = JournalEntryEntity(
+        id = id,
+        ownerId = ownerId,
+        epochDay = 20_000L,
+        minuteOfDay = 575,
+        text = "entry $id",
+        placedAt = 1L,
+        updatedAt = 1L,
+    )
+
+    @Test
+    fun `sign-in with no prior owner adopts unowned journal entries and queues them for the new account`() =
+        runTest(dispatcher.scheduler) {
+            val auth = FakeAuthRepository(signInResult = Result.success(UserId("uid-new")))
+            val account = FakeAccountRepository(owner = null)
+            account.journal.upsert(journalEntry("j1", ownerId = null))
+            val viewModel = createViewModel(auth, account)
+
+            viewModel.state.test {
+                awaitItem()
+                viewModel.onSignIn()
+                advanceUntilIdle()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertEquals("uid-new", account.journal.getById("j1")?.ownerId)
+            assertEquals(listOf("j1"), account.journal.getPendingSync("uid-new").map { it.id })
+        }
+
+    @Test
+    fun `different-owner dialog keeps the old account's journal out of the new account until move is chosen`() =
+        runTest(dispatcher.scheduler) {
+            val auth = FakeAuthRepository(signInResult = Result.success(UserId("uid-new")))
+            val account = FakeAccountRepository(owner = UserId("uid-old"))
+            account.journal.upsert(journalEntry("j1", ownerId = "uid-old"))
+            val viewModel = createViewModel(auth, account)
+
+            viewModel.state.test {
+                awaitItem()
+                viewModel.onSignIn()
+                advanceUntilIdle()
+                assertTrue(expectMostRecentItem().pendingSwitch != null)
+                assertTrue(account.journal.getPendingSync("uid-new").isEmpty())
+                assertEquals("uid-old", account.journal.getById("j1")?.ownerId)
+
+                viewModel.onConfirmMove()
+                advanceUntilIdle()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertEquals("uid-new", account.journal.getById("j1")?.ownerId)
+            assertEquals(listOf("j1"), account.journal.getPendingSync("uid-new").map { it.id })
+        }
+
+    @Test
+    fun `delete local removes the old owner's journal entries too`() =
+        runTest(dispatcher.scheduler) {
+            val auth = FakeAuthRepository(signInResult = Result.success(UserId("uid-new")))
+            val account = FakeAccountRepository(owner = UserId("uid-old"))
+            account.journal.upsert(journalEntry("j1", ownerId = "uid-old"))
+            account.journal.upsert(journalEntry("j2", ownerId = null))
+            val viewModel = createViewModel(auth, account)
+
+            viewModel.state.test {
+                awaitItem()
+                viewModel.onSignIn()
+                advanceUntilIdle()
+
+                viewModel.onDeleteLocal()
+                advanceUntilIdle()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertEquals(null, account.journal.getById("j1"))
+            assertEquals("uid-new", account.journal.getById("j2")?.ownerId)
+            assertTrue(account.journal.getPendingSync("uid-old").isEmpty())
+        }
+
     @Test
     fun `sign-out clears the signed-in user`() =
         runTest(dispatcher.scheduler) {
@@ -201,6 +281,27 @@ class SettingsViewModelTest {
                 syncStatus.value = SyncIndicator.Ok(42L)
                 advanceUntilIdle()
                 assertEquals(SyncIndicator.Ok(42L), expectMostRecentItem().syncStatus)
+            }
+        }
+
+    @Test
+    fun `a failed journal sync reaches the state as the Error indicator (R69)`() =
+        runTest(dispatcher.scheduler) {
+            val auth = FakeAuthRepository(signInResult = Result.success(UserId("uid-new")))
+            val account = FakeAccountRepository(owner = null)
+            val syncStatus = MutableStateFlow<SyncIndicator>(SyncIndicator.Syncing)
+            val viewModel = createViewModel(
+                auth,
+                account,
+                syncStatusProvider = FakeSyncStatusProvider(syncStatus),
+            )
+
+            viewModel.state.test {
+                awaitItem()
+                advanceUntilIdle()
+                syncStatus.value = SyncIndicator.Error()
+                advanceUntilIdle()
+                assertEquals(SyncIndicator.Error(), expectMostRecentItem().syncStatus)
             }
         }
 
@@ -448,6 +549,12 @@ private class FakeUserPreferences : UserPreferences {
     private val lang = MutableStateFlow("")
     private val viewMode = MutableStateFlow(app.tessera.ui.notes.NotesViewMode.List)
     private val recent = MutableStateFlow<List<String>>(emptyList())
+    private val journalViewModeFlow = MutableStateFlow(app.tessera.core.preferences.JournalViewMode.Feed)
+    override val journalViewMode: Flow<app.tessera.core.preferences.JournalViewMode> get() = journalViewModeFlow
+    override val cachedJournalViewMode: app.tessera.core.preferences.JournalViewMode? get() = journalViewModeFlow.value
+    override suspend fun setJournalViewMode(mode: app.tessera.core.preferences.JournalViewMode) {
+        journalViewModeFlow.value = mode
+    }
     override val themeMode: Flow<ThemeMode> get() = theme
     override val cachedThemeMode: ThemeMode get() = theme.value
     override val dynamicColor: Flow<Boolean> get() = dynamic
@@ -629,6 +736,7 @@ private class FakeSyncRepository : SyncRepository {
 
 private class FakeAccountRepository(
     private val owner: UserId?,
+    val journal: FakeJournalDao = FakeJournalDao(),
 ) : AccountRepository {
     val adopted = mutableListOf<UserId>()
     val moved = mutableListOf<UserId>()
@@ -638,14 +746,17 @@ private class FakeAccountRepository(
 
     override suspend fun adoptLocalNotes(uid: UserId) {
         adopted += uid
+        journal.adoptLocalEntries(uid.value)
     }
 
     override suspend fun moveAllNotesTo(uid: UserId) {
         moved += uid
+        journal.reassignAllEntries(uid.value)
     }
 
     override suspend fun deleteNotesOwnedBy(uid: UserId) {
         deletedOwners += uid
+        journal.deleteByOwner(uid.value)
     }
 
     override suspend fun hasForeignData(uid: UserId): Boolean = false

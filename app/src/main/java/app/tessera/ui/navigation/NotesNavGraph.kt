@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 private const val NotesListRoute = "notesList"
 internal const val EditorRoute = "editor"
 private const val SettingsRoute = "settings"
+private const val JournalRoute = "journal"
 private const val AppearanceRoute = "settings/appearance"
 private const val LicensesRoute = "settings/licenses"
 internal const val NoteIdArg = "noteId"
@@ -87,7 +88,11 @@ fun NotesNavGraph(
                     onOpenSettings = {
                         navController.navigate(SettingsRoute)
                     },
+                    onOpenJournal = {
+                        navController.navigate(JournalRoute)
+                    },
                 )
+                journalDestination(navController)
                 settingsDestination(navController, onEnter = updateViewModel::refresh)
                 appearanceDestination(navController)
                 licensesDestination(navController)
@@ -102,6 +107,7 @@ private fun NavGraphBuilder.notesListDestination(
     navController: NavHostController,
     onOpenEditor: (String, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenJournal: () -> Unit,
 ) {
     composable(route = NotesListRoute) { entry ->
         CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
@@ -129,7 +135,7 @@ private fun NavGraphBuilder.notesListDestination(
                 contentShown = state is NotesListState.Content,
                 viewModeName = (state as? NotesListState.Content)?.viewMode?.name,
             ) { host, listState, gridState ->
-                NotesListPane(viewModel, state, snackbarHostState, host, onOpenSettings, listState, gridState)
+                NotesListPane(viewModel, state, snackbarHostState, host, onOpenSettings, onOpenJournal, listState, gridState)
             }
           }
         }
@@ -143,6 +149,7 @@ private fun NotesListPane(
     snackbarHostState: androidx.compose.material3.SnackbarHostState,
     host: ListHostActions,
     onOpenSettings: () -> Unit,
+    onOpenJournal: () -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
 ) {
@@ -162,6 +169,7 @@ private fun NotesListPane(
         onRestoreNote = { id -> host.guardNote(id) { viewModel.restoreNote(id) } },
         onUndoDelete = viewModel::restoreNote,
         onOpenSettings = { host.guardLeave(onOpenSettings) },
+        onOpenJournal = { host.guardLeave(onOpenJournal) },
         onSelectFolder = { id -> if (id == currentFolder) viewModel.selectFolder(id) else host.guardLeave { viewModel.selectFolder(id) } },
         onCreateFolder = viewModel::createFolder,
         onUpdateFolder = viewModel::updateFolder,
@@ -208,6 +216,12 @@ private fun NotesListPane(
         gridState = gridState,
         drawerState = host.drawerState ?: androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed),
     )
+}
+
+private fun NavGraphBuilder.journalDestination(navController: NavHostController) {
+    composable(route = JournalRoute) {
+        app.tessera.ui.journal.JournalRoute(onBack = { navController.popBackStack() })
+    }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)

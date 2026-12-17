@@ -23,6 +23,7 @@ import app.tessera.ui.editor.LocalCoverGradient
 import app.tessera.core.ui.theme.TesseraTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
@@ -55,6 +56,7 @@ class MainActivity : AppCompatActivity() {
             ) {
                 userPreferences.themeMode.collect { value = it }
             }
+            LaunchedEffect(userPreferences) { userPreferences.journalViewMode.first() }
             val dynamicColor by produceState(
                 initialValue = userPreferences.cachedDynamicColor,
                 userPreferences,

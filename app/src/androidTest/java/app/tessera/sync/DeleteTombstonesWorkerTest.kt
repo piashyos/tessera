@@ -75,6 +75,12 @@ class DeleteTombstonesWorkerTest {
             SharedNoteMapper(),
             app.tessera.data.mapper.NoteImageMapper(),
             FixedClock(now),
+            app.tessera.data.repository.JournalSyncer(
+                app.tessera.data.local.RoomTransactor(database),
+                database.journalDao(),
+                NoOpRemoteJournal(),
+                FixedClock(now),
+            ),
         )
         val worker = buildWorker(syncRepository)
 
@@ -149,6 +155,13 @@ class DeleteTombstonesWorkerTest {
         override suspend fun fetchAll(uid: String): List<RemoteFolder> = emptyList()
         override suspend fun upsertAll(uid: String, folders: List<RemoteFolder>) = Unit
         override fun observeFolders(uid: String): Flow<List<RemoteFolder>> = emptyFlow()
+        override suspend fun deleteOlderTombstones(uid: String, threshold: Long): Int = 0
+    }
+
+    private class NoOpRemoteJournal : app.tessera.data.remote.RemoteJournalDataSource {
+        override suspend fun fetchAll(uid: String): List<app.tessera.data.remote.RemoteJournalEntry> = emptyList()
+        override suspend fun upsertAll(uid: String, entries: List<app.tessera.data.remote.RemoteJournalEntry>) = Unit
+        override fun observeEntries(uid: String): Flow<List<app.tessera.data.remote.RemoteJournalEntry>> = emptyFlow()
         override suspend fun deleteOlderTombstones(uid: String, threshold: Long): Int = 0
     }
 

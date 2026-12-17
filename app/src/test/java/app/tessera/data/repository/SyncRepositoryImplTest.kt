@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -72,6 +73,8 @@ class SyncRepositoryImplTest {
         remoteTags: SyncFakeRemoteTagsDataSource = SyncFakeRemoteTagsDataSource(),
         noteImageDao: NoteImageDao = SyncFakeNoteImageDao(),
         clock: Clock = SyncTestClock(1000L),
+        remoteJournal: app.tessera.test.fakes.FakeRemoteJournalDataSource = app.tessera.test.fakes.FakeRemoteJournalDataSource(),
+        journalDao: app.tessera.test.fakes.FakeJournalDao = app.tessera.test.fakes.FakeJournalDao(),
     ) = SyncRepositoryImpl(
         PassThroughTransactor,
         noteDao,
@@ -87,7 +90,157 @@ class SyncRepositoryImplTest {
         SharedNoteMapper(),
         NoteImageMapper(),
         clock,
+        JournalSyncer(PassThroughTransactor, journalDao, remoteJournal, clock),
     )
+
+    private fun journalEntity(
+        id: String,
+        text: String = "text",
+        isNew: Boolean = false,
+        syncedAt: Long? = null,
+        ownerId: String? = "owner-1",
+        updatedAt: Long = 1L,
+        deletedAt: Long? = null,
+    ) = app.tessera.data.local.entity.JournalEntryEntity(
+        id = id,
+        ownerId = ownerId,
+        epochDay = 20_000L,
+        minuteOfDay = 540,
+        text = text,
+        placedAt = 1L,
+        isNew = isNew,
+        updatedAt = updatedAt,
+        deletedAt = deletedAt,
+        syncedAt = syncedAt,
+    )
+
+    @Test
+    fun `syncNow pushes pending journal entries after notes and marks them synced`() =
+        runTest {
+            val journalDao = app.tessera.test.fakes.FakeJournalDao()
+            val remoteJournal = app.tessera.test.fakes.FakeRemoteJournalDataSource()
+            val repo = create(journalDao = journalDao, remoteJournal = remoteJournal, clock = SyncTestClock(700L))
+            journalDao.upsert(journalEntity("j1"))
+            journalDao.upsert(journalEntity("typing", isNew = true))
+
+            val result = repo.syncNow(uid)
+
+            assertTrue(result.isSuccess)
+            assertEquals(setOf("j1"), remoteJournal.stored("owner-1").keys)
+            assertEquals(700L, journalDao.getById("j1")?.syncedAt)
+            assertNull(journalDao.getById("typing")?.syncedAt)
+        }
+
+    @Test
+    fun `syncNow pulls journal entries from the cloud`() =
+        runTest {
+            val journalDao = app.tessera.test.fakes.FakeJournalDao()
+            val remoteJournal = app.tessera.test.fakes.FakeRemoteJournalDataSource()
+            remoteJournal.seed(
+                "owner-1",
+                app.tessera.data.remote.RemoteJournalEntry("j9", "2026-12-14", 575, "from cloud", 5L, 6L),
+            )
+            val repo = create(journalDao = journalDao, remoteJournal = remoteJournal)
+
+            repo.syncNow(uid)
+
+            assertEquals("from cloud", journalDao.getById("j9")?.text)
+            assertEquals("owner-1", journalDao.getById("j9")?.ownerId)
+        }
+
+    @Test
+    fun `a failing journal makes syncNow fail after the notes already went through (R69)`() =
+        runTest {
+            val noteDao = SyncFakeNoteDao()
+            val remote = FakeRemoteNotesDataSource()
+            val remoteJournal = app.tessera.test.fakes.FakeRemoteJournalDataSource()
+            remoteJournal.failure = IllegalStateException("PERMISSION_DENIED")
+            val repo = create(noteDao = noteDao, remote = remote, remoteJournal = remoteJournal)
+            noteDao.upsert(entity("a", syncedAt = null))
+
+            val result = repo.syncNow(uid)
+
+            assertTrue(result.isFailure)
+            assertEquals(setOf("a"), remote.uploaded.keys)
+            assertNotNull(noteDao.getById("a")?.syncedAt)
+        }
+
+    @Test
+    fun `a retry after the journal recovers syncs it (R69)`() =
+        runTest {
+            val journalDao = app.tessera.test.fakes.FakeJournalDao()
+            val remoteJournal = app.tessera.test.fakes.FakeRemoteJournalDataSource()
+            remoteJournal.failure = IllegalStateException("offline")
+            val repo = create(journalDao = journalDao, remoteJournal = remoteJournal)
+            journalDao.upsert(journalEntity("j1"))
+            assertTrue(repo.syncNow(uid).isFailure)
+
+            remoteJournal.failure = null
+
+            assertTrue(repo.syncNow(uid).isSuccess)
+            assertEquals(setOf("j1"), remoteJournal.stored("owner-1").keys)
+        }
+
+    @Test
+    fun `pushLocalChanges flushes the journal before an account wipe`() =
+        runTest {
+            val journalDao = app.tessera.test.fakes.FakeJournalDao()
+            val remoteJournal = app.tessera.test.fakes.FakeRemoteJournalDataSource()
+            val repo = create(journalDao = journalDao, remoteJournal = remoteJournal)
+            journalDao.upsert(journalEntity("j1"))
+
+            assertTrue(repo.pushLocalChanges(uid).isSuccess)
+
+            assertEquals(setOf("j1"), remoteJournal.stored("owner-1").keys)
+        }
+
+    @Test
+    fun `purge drops old journal tombstones locally and in the cloud`() =
+        runTest {
+            val journalDao = app.tessera.test.fakes.FakeJournalDao()
+            val remoteJournal = app.tessera.test.fakes.FakeRemoteJournalDataSource()
+            val repo = create(journalDao = journalDao, remoteJournal = remoteJournal, clock = SyncTestClock(10_000_000_000L))
+            journalDao.upsert(journalEntity("old", deletedAt = 5L, syncedAt = 5L))
+            journalDao.upsert(journalEntity("live"))
+            remoteJournal.seed(
+                "owner-1",
+                app.tessera.data.remote.RemoteJournalEntry("old", "2026-12-14", 540, "x", 1L, 5L, deletedAt = 5L),
+            )
+
+            assertTrue(repo.purgeTombstones(uid).isSuccess)
+
+            assertNull(journalDao.getById("old"))
+            assertNotNull(journalDao.getById("live"))
+            assertTrue(remoteJournal.stored("owner-1").isEmpty())
+        }
+
+    @Test
+    fun `purgeLocalTombstones also drops old journal tombstones`() =
+        runTest {
+            val journalDao = app.tessera.test.fakes.FakeJournalDao()
+            val repo = create(journalDao = journalDao, clock = SyncTestClock(10_000_000_000L))
+            journalDao.upsert(journalEntity("old", deletedAt = 5L, syncedAt = 5L))
+
+            assertTrue(repo.purgeLocalTombstones().isSuccess)
+
+            assertNull(journalDao.getById("old"))
+        }
+
+    @Test
+    fun `a journal snapshot from the listener is merged`() =
+        runTest {
+            val journalDao = app.tessera.test.fakes.FakeJournalDao()
+            val remoteJournal = app.tessera.test.fakes.FakeRemoteJournalDataSource()
+            val repo = create(journalDao = journalDao, remoteJournal = remoteJournal)
+            remoteJournal.seed(
+                "owner-1",
+                app.tessera.data.remote.RemoteJournalEntry("live", "2026-12-14", 600, "pushed", 5L, 6L),
+            )
+
+            repo.observeRemote(uid).first { journalDao.getById("live") != null }
+
+            assertEquals("pushed", journalDao.getById("live")?.text)
+        }
 
     @Test
     fun `pushPending uploads unsynced non-blank notes and marks them synced`() =
@@ -776,6 +929,44 @@ class SyncRepositoryImplTest {
             assertNotNull(noteDao.getById("recent"))
             assertEquals(threshold, remote.purgedThreshold)
         }
+
+    @Test
+    fun `a shared note push and merge carry no journal data (R71)`() =
+        runTest {
+            val noteDao = SyncFakeNoteDao()
+            val journalDao = app.tessera.test.fakes.FakeJournalDao()
+            val remoteJournal = app.tessera.test.fakes.FakeRemoteJournalDataSource()
+            val remoteShared = FakeRemoteSharedNotesDataSource()
+            val repo = create(noteDao = noteDao, journalDao = journalDao, remoteJournal = remoteJournal, remoteShared = remoteShared)
+            val secret = "JOURNAL-SECRET-TEXT"
+            journalDao.upsert(journalEntity("j1", text = secret))
+            remoteJournal.seed(
+                "owner-1",
+                app.tessera.data.remote.RemoteJournalEntry("j9", "2026-12-14", 575, "$secret from cloud", 5L, 6L),
+            )
+            remoteShared.store(sharedRemote("s1", updatedAt = 1L, myRole = "EDITOR"))
+            noteDao.upsert(
+                entity("s1", updatedAt = 1L, syncedAt = null)
+                    .copy(shareState = NoteEntity.SHARE_STATE_SHARED, myRole = "EDITOR"),
+            )
+
+            repo.syncNow(uid)
+
+            val pushed = remoteShared.pushed.getValue("s1")
+            assertFalse(pushed.toString().contains(secret))
+            assertEquals(emptyList<String>(), pushed.tags)
+            assertFalse(remoteShared.fetchAll(uid.value).toString().contains(secret))
+            assertFalse(noteDao.getById("s1").toString().contains(secret))
+            assertEquals(secret, journalDao.getById("j1")?.text)
+            assertEquals(secret, remoteJournal.stored("owner-1")["j1"]?.text)
+        }
+
+    @Test
+    fun `the shared note document has no journal fields (R71)`() {
+        val names = RemoteSharedNote::class.java.declaredFields.map { it.name.lowercase() }
+        val journalNames = listOf("journal", "minute", "epochday", "placedat", "entries")
+        assertEquals(emptyList<String>(), names.filter { name -> journalNames.any { name.contains(it) } })
+    }
 
     private fun sharedRemote(
         id: String,
@@ -1655,6 +1846,12 @@ class SyncRepositoryRealRoomFolderTest {
                 SharedNoteMapper(),
                 NoteImageMapper(),
                 SyncTestClock(1000L),
+                JournalSyncer(
+                    PassThroughTransactor,
+                    app.tessera.test.fakes.FakeJournalDao(),
+                    app.tessera.test.fakes.FakeRemoteJournalDataSource(),
+                    SyncTestClock(1000L),
+                ),
             )
             val dao = db.folderDao()
             dao.upsert(app.tessera.data.local.entity.FolderEntity(id = "p", name = "Work", createdAt = 1L, syncedAt = 1L))
@@ -1677,4 +1874,134 @@ class SyncRepositoryRealRoomFolderTest {
         }
 
     private val uid = UserId("owner-1")
+}
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
+class JournalSyncThroughWorkManagerTest {
+    private val uid = UserId("owner-1")
+    private val clock = SyncTestClock(1000L)
+    private val journalDao = app.tessera.test.fakes.FakeJournalDao()
+    private val remoteJournal = app.tessera.test.fakes.FakeRemoteJournalDataSource()
+    private val auth = app.tessera.test.fakes.FakeAuthRepository()
+    private lateinit var db: app.tessera.data.local.NotesDatabase
+    private lateinit var workManager: androidx.work.WorkManager
+    private lateinit var context: android.content.Context
+    private lateinit var syncRepository: SyncRepositoryImpl
+
+    @org.junit.Before
+    fun setUp() {
+        context = androidx.test.core.app.ApplicationProvider.getApplicationContext()
+        db = androidx.room.Room.inMemoryDatabaseBuilder(context, app.tessera.data.local.NotesDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        syncRepository = SyncRepositoryImpl(
+            PassThroughTransactor,
+            SyncFakeNoteDao(),
+            SyncFakeTagDao(),
+            SyncFakeFolderDao(),
+            FakeSharedMemberDao(),
+            SyncFakeNoteImageDao(),
+            FakeRemoteNotesDataSource(),
+            SyncFakeRemoteFoldersDataSource(),
+            FakeRemoteSharedNotesDataSource(),
+            SyncFakeRemoteTagsDataSource(),
+            NoteMapper(),
+            SharedNoteMapper(),
+            NoteImageMapper(),
+            clock,
+            JournalSyncer(PassThroughTransactor, journalDao, remoteJournal, clock),
+        )
+        val factory = object : androidx.work.WorkerFactory() {
+            override fun createWorker(
+                appContext: android.content.Context,
+                workerClassName: String,
+                workerParameters: androidx.work.WorkerParameters,
+            ): androidx.work.ListenableWorker =
+                app.tessera.sync.SyncWorker(appContext, workerParameters, syncRepository)
+        }
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            androidx.work.Configuration.Builder()
+                .setWorkerFactory(factory)
+                .setExecutor(androidx.work.testing.SynchronousExecutor())
+                .build(),
+        )
+        workManager = androidx.work.WorkManager.getInstance(context)
+        auth.setUser(uid)
+    }
+
+    @org.junit.After
+    fun tearDown() = db.close()
+
+    private fun syncState(): androidx.work.WorkInfo.State =
+        workManager.getWorkInfosForUniqueWork(app.tessera.sync.SyncWorker.UNIQUE_NAME).get().single().state
+
+    private fun awaitFinished(): androidx.work.WorkInfo.State {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (syncState() == androidx.work.WorkInfo.State.RUNNING && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        return syncState()
+    }
+
+    private fun meetConstraints() {
+        val id = workManager.getWorkInfosForUniqueWork(app.tessera.sync.SyncWorker.UNIQUE_NAME).get().single().id
+        androidx.work.testing.WorkManagerTestInitHelper.getTestDriver(context)!!.setAllConstraintsMet(id)
+    }
+
+    private fun journalRepository() = JournalRepositoryImpl(
+        journalDao,
+        auth,
+        clock,
+        app.tessera.sync.WorkManagerSyncScheduler(workManager, auth),
+    )
+
+    @org.junit.Test
+    fun `a denied journal sync fails the worker and the indicator turns to Error (R69)`() {
+        remoteJournal.failure =
+            com.google.firebase.firestore.FirebaseFirestoreException(
+                "PERMISSION_DENIED",
+                com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED,
+            )
+        kotlinx.coroutines.runBlocking {
+            journalDao.upsert(
+                app.tessera.data.local.entity.JournalEntryEntity(
+                    id = "j1", ownerId = "owner-1", epochDay = 20_000L, minuteOfDay = 540, text = "text",
+                    placedAt = 1L, isNew = false, updatedAt = 1L,
+                ),
+            )
+            app.tessera.sync.WorkManagerSyncScheduler(workManager, auth).requestSync()
+            meetConstraints()
+
+            assertEquals(androidx.work.WorkInfo.State.FAILED, awaitFinished())
+            val manager = app.tessera.sync.SyncManager(
+                workManager,
+                auth,
+                syncRepository,
+                app.tessera.data.repository.AccountRepositoryImpl(db.noteDao(), db.journalDao(), db),
+                object : app.tessera.core.connectivity.ConnectivityObserver {
+                    override val isOnline: Flow<Boolean> = MutableStateFlow(true)
+                },
+            )
+            assertEquals(app.tessera.sync.SyncIndicator.Error(), manager.syncStatus.first())
+            assertTrue(remoteJournal.stored("owner-1").isEmpty())
+        }
+    }
+
+    @org.junit.Test
+    fun `finishing an entry offline reaches the cloud once the constraints are met (R83)`() {
+        kotlinx.coroutines.runBlocking {
+            val repository = journalRepository()
+            val id = repository.create(java.time.LocalDate.of(2026, 12, 14), 575)
+
+            repository.finishEdit(id, "Оффлайн запись")
+
+            assertEquals(androidx.work.WorkInfo.State.ENQUEUED, syncState())
+            assertTrue(remoteJournal.stored("owner-1").isEmpty())
+
+            meetConstraints()
+
+            assertEquals(androidx.work.WorkInfo.State.SUCCEEDED, awaitFinished())
+            assertEquals(listOf("Оффлайн запись"), remoteJournal.stored("owner-1").values.map { it.text })
+        }
+    }
 }

@@ -88,6 +88,10 @@ interface UserPreferences {
 
     val cachedSerifOff: Set<SerifPlace> get() = emptySet()
 
+    val journalViewMode: Flow<JournalViewMode> get() = flowOf(JournalViewMode.Feed)
+
+    val cachedJournalViewMode: JournalViewMode? get() = null
+
     val languageTag: Flow<String>
     val notesViewMode: Flow<NotesViewMode>
 
@@ -114,6 +118,7 @@ interface UserPreferences {
     suspend fun setCoverAttributionHidden(hidden: Boolean) {}
     suspend fun setLanguageTag(tag: String)
     suspend fun setNotesViewMode(mode: NotesViewMode)
+    suspend fun setJournalViewMode(mode: JournalViewMode) {}
 
     /** Adds [query] to the top of the recent list (de-duplicated, capped). */
     suspend fun addRecentSearch(query: String)

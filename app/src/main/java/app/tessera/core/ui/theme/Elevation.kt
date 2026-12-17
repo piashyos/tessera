@@ -74,3 +74,27 @@ fun Modifier.tesseraShadow(elevation: () -> Dp, shape: Shape): Modifier {
     spotShadowColor = brand.shadowSpot
   }
 }
+
+@Composable
+fun Modifier.tesseraLiftShadow(lift: Float, shape: Shape): Modifier {
+  if (lift <= 0f) return this
+  val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val brand: TesseraBrandColors = if (dark) TesseraBrandDark else TesseraBrandLight
+  return this
+    .dropShadow(
+      shape = shape,
+      shadow = Shadow(
+        radius = 6.dp,
+        color = brand.shadowAmbient.copy(alpha = brand.shadowAmbient.alpha * lift),
+        offset = DpOffset(0.dp, 3.dp),
+      ),
+    )
+    .dropShadow(
+      shape = shape,
+      shadow = Shadow(
+        radius = 18.dp,
+        color = brand.shadowSpot.copy(alpha = brand.shadowSpot.alpha * lift),
+        offset = DpOffset(0.dp, 8.dp),
+      ),
+    )
+}

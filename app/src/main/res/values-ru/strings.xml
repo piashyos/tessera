@@ -513,4 +513,28 @@
     <string name="update_retry">Повторить</string>
     <string name="update_installer_failed">Не удалось открыть установщик Android.</string>
     <string name="update_permission_settings_failed">Не удалось открыть настройки. Разрешите Tessera установку неизвестных приложений в настройках Android.</string>
+    <string name="journal_title">Журнал</string>
+    <string name="journal_view_calendar">Показать календарь</string>
+    <string name="journal_view_feed">Показать списком</string>
+    <plurals name="journal_entries_count">
+        <item quantity="one">%d запись</item>
+        <item quantity="few">%d записи</item>
+        <item quantity="many">%d записей</item>
+        <item quantity="other">%d записи</item>
+    </plurals>
+    <string name="journal_no_entries">нет записей</string>
+    <string name="journal_more_entries">ещё %d</string>
+    <string name="journal_today_empty">Пока ни строчки. Откройте, чтобы записать</string>
+    <string name="journal_day_empty_hint">Нажмите, чтобы записать</string>
+    <string name="journal_entry_create">Новая запись</string>
+    <string name="journal_entry_create_extended">Запись</string>
+    <string name="journal_entry_hint">Что было?</string>
+    <string name="journal_entry_done">Готово</string>
+    <string name="journal_entry_deleted">Запись удалена</string>
+    <string name="journal_entry_change_time">Изменить время, %1$s</string>
+    <string name="journal_time_picker_title">Время записи</string>
+    <string name="journal_month_previous">Предыдущий месяц</string>
+    <string name="journal_month_next">Следующий месяц</string>
+    <string name="journal_month_show">Показать месяц</string>
+    <string name="journal_month_hide">Скрыть месяц</string>
 </resources>

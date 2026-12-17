@@ -20,6 +20,7 @@ import app.tessera.data.mapper.SharedNoteMapper
 import app.tessera.data.remote.RemoteFolder
 import app.tessera.data.remote.RemoteFoldersDataSource
 import app.tessera.data.remote.RemoteImageRef
+import app.tessera.data.remote.RemoteJournalEntry
 import app.tessera.data.remote.RemoteNote
 import app.tessera.data.remote.RemoteNotesDataSource
 import app.tessera.data.remote.RemoteSharedNote
@@ -62,6 +63,7 @@ class SyncRepositoryImpl @Inject constructor(
     private val sharedMapper: SharedNoteMapper,
     private val imageMapper: NoteImageMapper,
     private val clock: Clock,
+    private val journalSyncer: JournalSyncer,
     private val imageWorkScheduler: ImageWorkScheduler = NoOpImageWorkScheduler,
 ) : SyncRepository {
     // Serializes every Room merge so the one-shot SyncWorker and the live Firestore listener — both
@@ -89,6 +91,8 @@ class SyncRepositoryImpl @Inject constructor(
             // PERMISSION_DENIED, which must not stop the notes and folders that already synced.
             syncTagAppearances(uid)
             republishLostImageRefs(uid, remoteNoteList)
+            mergeRemoteJournal(uid, journalSyncer.fetch(uid))
+            journalSyncer.push(uid)
             Log.d(TAG, "syncNow finished uid=${uid.value}")
         }
 
@@ -96,6 +100,7 @@ class SyncRepositoryImpl @Inject constructor(
         runCatching {
             pushPendingFolders(uid)
             pushPending(uid)
+            journalSyncer.push(uid)
             // Sign-in wipes the local tables next; unsent tag appearances would be lost with them.
             runCatching { pushPendingTags(uid) }.onFailure(::logTagFailure)
         }
@@ -107,6 +112,7 @@ class SyncRepositoryImpl @Inject constructor(
             folderDao.purgeOldTombstones(threshold)
             remote.deleteOlderTombstones(uid.value, threshold)
             remoteFolders.deleteOlderTombstones(uid.value, threshold)
+            journalSyncer.purgeTombstones(uid, threshold)
         }
 
     override suspend fun purgeLocalTombstones(): Result<Unit> =
@@ -114,6 +120,7 @@ class SyncRepositoryImpl @Inject constructor(
             val threshold = clock.nowMs() - TOMBSTONE_RETENTION_MS
             noteDao.purgeOldTombstones(threshold)
             folderDao.purgeOldTombstones(threshold)
+            journalSyncer.purgeLocalTombstones(threshold)
         }
 
     override suspend fun permanentlyDelete(uid: UserId, ids: List<NoteId>): Result<Unit> =
@@ -180,8 +187,12 @@ class SyncRepositoryImpl @Inject constructor(
             }
             .catch { error -> Log.w(TAG, "Tags snapshot listener stopped", error) }
             .map { }
-        return merge(foldersFlow, notesFlow, sharedFlow, tagsFlow)
+        val journalFlow = journalSyncer.observe(uid) { mergeRemoteJournal(uid, it) }
+        return merge(foldersFlow, notesFlow, sharedFlow, tagsFlow, journalFlow)
     }
+
+    private suspend fun mergeRemoteJournal(uid: UserId, entries: List<RemoteJournalEntry>) =
+        mergeMutex.withLock { journalSyncer.merge(uid, entries) }
 
     private suspend fun syncTagAppearances(uid: UserId) {
         try {

@@ -48,6 +48,7 @@ fun TesseraNotesDrawer(
   onDeleteFolder: (FolderId) -> Unit,
   onSettingsClick: () -> Unit,
   onUpdateClick: () -> Unit = {},
+  onJournalClick: () -> Unit = {},
   onEditFolder: (FolderId) -> Unit = {},
   onReorderFolder: (FolderPlacement) -> Unit = {},
   reorderTick: Int = 0,
@@ -64,6 +65,12 @@ fun TesseraNotesDrawer(
         selected = selectedSystemKey == "all" && selectedFolderId == null,
         onClick = { onSystemSelect("all"); onFolderSelect(null) },
         leadingIcon = { Icon(TesseraIcons.Inbox, contentDescription = null) },
+      )
+      TesseraDrawerItem(
+        label = stringResource(R.string.journal_title),
+        selected = false,
+        onClick = onJournalClick,
+        leadingIcon = { Icon(TesseraIcons.Notebook, contentDescription = null) },
       )
       TesseraDrawerItem(
         label = stringResource(R.string.drawer_pinned),

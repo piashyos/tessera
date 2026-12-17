@@ -54,6 +54,7 @@ private val KEY_GRADIENT_ENABLED = booleanPreferencesKey("background_gradient_en
 private val KEY_BACKGROUND_MOTION_ENABLED = booleanPreferencesKey("background_motion_enabled")
 private val KEY_SERIF_OFF = stringSetPreferencesKey("serif_off")
 private val KEY_VIEW_MODE = stringPreferencesKey("notes_view_mode")
+private val KEY_JOURNAL_VIEW_MODE = stringPreferencesKey("journal_view_mode")
 private val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_searches")
 
 private const val RECENT_SEARCHES_LIMIT = 8
@@ -241,6 +242,14 @@ class UserPreferencesRepository @Inject constructor(
         p[KEY_VIEW_MODE]?.let { runCatching { NotesViewMode.valueOf(it) }.getOrNull() } ?: NotesViewMode.List
     }
 
+    @Volatile
+    private var lastJournalViewMode: JournalViewMode? = null
+    override val cachedJournalViewMode: JournalViewMode? get() = lastJournalViewMode
+
+    override val journalViewMode: Flow<JournalViewMode> = store.data.map { p ->
+        p[KEY_JOURNAL_VIEW_MODE]?.let { runCatching { JournalViewMode.valueOf(it) }.getOrNull() } ?: JournalViewMode.Feed
+    }.onEach { lastJournalViewMode = it }
+
     override val recentSearches: Flow<List<String>> = store.data.map { p ->
         p[KEY_RECENT_SEARCHES]
             ?.split(RECENT_SEARCHES_DELIMITER)
@@ -326,6 +335,10 @@ class UserPreferencesRepository @Inject constructor(
 
     override suspend fun setNotesViewMode(mode: NotesViewMode) {
         store.edit { it[KEY_VIEW_MODE] = mode.name }
+    }
+
+    override suspend fun setJournalViewMode(mode: JournalViewMode) {
+        store.edit { it[KEY_JOURNAL_VIEW_MODE] = mode.name }
     }
 
     override suspend fun addRecentSearch(query: String) {

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -302,6 +303,10 @@ internal class AppearanceDevice {
     fun close() {
         scenario?.close()
         scenario = null
+    }
+
+    fun moveTo(state: Lifecycle.State) {
+        checkNotNull(scenario) { "the app is not launched" }.moveToState(state)
     }
 
     fun <T> ui(block: () -> T): T {

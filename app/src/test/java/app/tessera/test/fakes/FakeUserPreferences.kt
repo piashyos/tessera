@@ -1,5 +1,6 @@
 package app.tessera.test.fakes
 
+import app.tessera.core.preferences.JournalViewMode
 import app.tessera.core.preferences.SerifPlace
 import app.tessera.core.preferences.ThemeMode
 import app.tessera.core.preferences.ThemePalette
@@ -26,6 +27,7 @@ class FakeUserPreferences : UserPreferences {
     private val coverAttributionHiddenFlow = MutableStateFlow(false)
     private val lang = MutableStateFlow("")
     private val viewMode = MutableStateFlow(NotesViewMode.List)
+    private val journalViewModeFlow = MutableStateFlow(JournalViewMode.Feed)
     private val recent = MutableStateFlow<List<String>>(emptyList())
 
     override val themeMode: Flow<ThemeMode> get() = theme
@@ -56,6 +58,9 @@ class FakeUserPreferences : UserPreferences {
     override val cachedCoverAttributionHidden: Boolean get() = coverAttributionHiddenFlow.value
     override val languageTag: Flow<String> get() = lang
     override val notesViewMode: Flow<NotesViewMode> get() = viewMode
+    override val journalViewMode: Flow<JournalViewMode> get() = journalViewModeFlow
+    var journalViewModeWarmed: Boolean = true
+    override val cachedJournalViewMode: JournalViewMode? get() = if (journalViewModeWarmed) journalViewModeFlow.value else null
     override val recentSearches: Flow<List<String>> get() = recent
 
     override suspend fun setCoverGradient(enabled: Boolean) {
@@ -123,6 +128,10 @@ class FakeUserPreferences : UserPreferences {
 
     override suspend fun setNotesViewMode(mode: NotesViewMode) {
         viewMode.value = mode
+    }
+
+    override suspend fun setJournalViewMode(mode: JournalViewMode) {
+        journalViewModeFlow.value = mode
     }
 
     override suspend fun addRecentSearch(query: String) {
