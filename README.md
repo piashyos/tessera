@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/hero.webp" alt="Tessera on three phones: the editor in dark theme, the notes list and the appearance settings" width="100%">
+  <img src="docs/screenshots/hero.webp" alt="Tessera on three phones: the editor in dark theme, the notes list and a day in the journal" width="100%">
 </p>
 
 # Tessera
@@ -10,11 +10,21 @@ Notes for Android that live on the phone first. Every note is saved locally as M
 
 ## What it does
 
-- An editor with headings, checklists, quotes, code blocks, images and links. Paste a bare link on an empty line and it turns into a preview card with the page title and a thumbnail.
+- An editor with headings, checklists, quotes, code blocks, images, links and a five-color highlighter. Paste a bare link on an empty line and it turns into a preview card with the page title and a thumbnail.
+- A **day journal**: write down your day by the hour and the minute, as a feed of days or as a month calendar.
 - Nested folders and tags, each with a color and a Lucide icon or an emoji; notes pick up the tint of their folder.
-- Pinned notes on top, the rest grouped by date, as a list or a grid.
-- Optional Google sign-in syncs notes through Firebase, and images go through Google Drive.
+- Pinned notes on top, the rest grouped by date, as a list or a grid. Photo covers from Unsplash.
+- Optional Google sign-in syncs notes through Firebase, and images go through Google Drive. Share a note with other people and pick their role; the invite field offers people you have shared with before.
 - Export of your notes as a Markdown `.zip`.
+- The app checks GitHub for a new release and installs it from Settings.
+
+## The day journal
+
+Each day is a timeline: on the left the time, on the right what you did then. A long press on an entry opens the timeline into a ruler with a five-minute step, so the entry can be dropped on the exact minute. The week strip above it scrolls into the past, and pulling it down unfolds the month to pick another date. The journal itself comes in two views: a feed with today on top, and a month calendar where each day shows the first lines of what you wrote.
+
+<p align="center">
+  <img src="docs/screenshots/journal.webp" alt="The journal: a feed of days, one day on a timeline, a month calendar, and the same day in dark theme" width="100%">
+</p>
 
 ## Light and dark
 
@@ -23,7 +33,7 @@ Notes for Android that live on the phone first. Every note is saved locally as M
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/screens-dark.webp" alt="Dark theme: notes list, editor, side menu and appearance settings" width="100%">
+  <img src="docs/screenshots/screens-dark.webp" alt="Dark theme: notes list, editor, the side menu with the journal, and appearance settings" width="100%">
 </p>
 
 ## Two designs
