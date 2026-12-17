@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -128,5 +129,111 @@ class TesseraBottomSheetTest {
 
     assertEquals(shownTop, bodyTop(), 0.01f)
     assertEquals(0, dismissCalls)
+  }
+
+  private val events = mutableListOf<String>()
+
+  private fun showSheetWithEvents(withHideStarted: Boolean) {
+    rule.setContent {
+      TesseraTheme(darkTheme = false, dynamicColor = false) {
+        TesseraBottomSheet(
+          onDismissRequest = { events += "dismiss" },
+          hideRequested = hideRequested,
+          onHideStarted = if (withHideStarted) ({ events += "hideStarted" }) else null,
+        ) { SheetBody() }
+      }
+    }
+    rule.waitForIdle()
+    rule.mainClock.autoAdvance = false
+  }
+
+  @Test fun hide_started_fires_once_and_before_the_dismiss() {
+    showSheetWithEvents(withHideStarted = true)
+    assertEquals(emptyList<String>(), events)
+
+    hideRequested = true
+    rule.waitForIdle()
+    rule.mainClock.advanceTimeBy(5_000)
+    rule.mainClock.advanceTimeBy(5_000)
+
+    assertEquals(listOf("hideStarted", "dismiss"), events)
+  }
+
+  @Test fun without_hide_started_a_requested_hide_dismisses_exactly_once() {
+    showSheetWithEvents(withHideStarted = false)
+
+    hideRequested = true
+    rule.waitForIdle()
+    rule.mainClock.advanceTimeBy(5_000)
+    rule.mainClock.advanceTimeBy(5_000)
+
+    assertEquals(listOf("dismiss"), events)
+  }
+
+  @Test fun an_open_sheet_that_is_not_hiding_gives_no_hide_started() {
+    showSheetWithEvents(withHideStarted = true)
+
+    rule.mainClock.advanceTimeBy(5_000)
+
+    assertEquals(emptyList<String>(), events)
+    bodyTop()
+  }
+
+  private var hideStartedFrame = -1
+  private var frameIndex = 0
+
+  private fun showMeasuredSheet() {
+    hideStartedFrame = -1
+    frameIndex = 0
+    rule.setContent {
+      TesseraTheme(darkTheme = false, dynamicColor = false) {
+        TesseraBottomSheet(
+          onDismissRequest = { events += "dismiss" },
+          hideRequested = hideRequested,
+          onHideStarted = { if (hideStartedFrame < 0) hideStartedFrame = frameIndex },
+        ) { SheetBody() }
+      }
+    }
+    rule.waitForIdle()
+    rule.mainClock.autoAdvance = false
+  }
+
+  private fun measureHide(trigger: () -> Unit) {
+    showMeasuredSheet()
+    val shownTop = bodyTop()
+    trigger()
+    val tops = mutableListOf<Float>()
+    repeat(60) {
+      frameIndex = it + 1
+      rule.mainClock.advanceTimeByFrame()
+      tops += bodyTop()
+    }
+    val full = tops.last() - shownTop
+    val rows = tops.mapIndexed { index, top ->
+      val shift = top - shownTop
+      "frame=${index + 1} ms=${(index + 1) * 16} shift=$shift pct=${"%.1f".format(shift / full * 100)} hideStarted=${hideStartedFrame in 0..(index + 1)}"
+    }
+    println("MEASURE full=$full hideStartedFrame=$hideStartedFrame events=$events\n" + rows.joinToString("\n"))
+    assertTrue("the sheet went down: $full", full > 0f)
+    assertTrue("hide started: $hideStartedFrame", hideStartedFrame >= 0)
+    val shiftAtSignal = if (hideStartedFrame == 0) 0f else tops[hideStartedFrame - 1] - shownTop
+    assertTrue(
+      "hide started on frame $hideStartedFrame at shift $shiftAtSignal of $full, not before half",
+      shiftAtSignal < full / 2,
+    )
+    assertEquals(listOf("dismiss"), events)
+  }
+
+  @Test fun hide_started_before_half_way_for_a_requested_hide() {
+    measureHide {
+      hideRequested = true
+      rule.waitForIdle()
+    }
+  }
+
+  @Test fun hide_started_before_half_way_for_a_scrim_tap() {
+    measureHide {
+      rule.onNodeWithContentDescription("Close sheet").performClick()
+    }
   }
 }

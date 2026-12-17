@@ -4,6 +4,7 @@ import app.tessera.core.util.Clock
 import app.tessera.data.local.Transactor
 import app.tessera.data.local.dao.NoteDao
 import app.tessera.data.local.dao.NoteImageDao
+import app.tessera.data.local.dao.ShareContactRow
 import app.tessera.data.local.dao.SharedMemberDao
 import app.tessera.data.local.dao.TagDao
 import app.tessera.data.local.entity.NoteEntity
@@ -25,6 +26,7 @@ import app.tessera.domain.model.UserId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -1695,6 +1697,8 @@ private class FakeSharedMemberDao : SharedMemberDao {
         MutableStateFlow(byNote[noteId].orEmpty())
 
     override suspend fun getForNote(noteId: String): List<SharedMemberEntity> = byNote[noteId].orEmpty()
+
+    override fun observeCoParticipants(myUid: String): Flow<List<ShareContactRow>> = flowOf(emptyList())
 
     override suspend fun upsertAll(members: List<SharedMemberEntity>) {
         members.groupBy { it.noteId }.forEach { (noteId, rows) ->

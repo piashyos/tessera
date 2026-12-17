@@ -1,9 +1,8 @@
 package app.tessera.data.local.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import app.tessera.data.local.entity.NoteEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -60,10 +59,10 @@ interface NoteDao {
     )
     fun search(query: String): Flow<List<NoteEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(note: NoteEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertAll(notes: List<NoteEntity>)
 
     @Query("UPDATE notes SET deletedAt = :ts, updatedAt = :ts, syncedAt = NULL WHERE id = :id")

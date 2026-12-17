@@ -25,6 +25,9 @@ import app.tessera.domain.repository.CoverPhotoRepository
 import app.tessera.domain.repository.FolderRepository
 import app.tessera.domain.repository.NoteImagesRepository
 import app.tessera.domain.repository.NotesRepository
+import app.tessera.domain.repository.ShareContactsRepository
+import app.tessera.data.repository.FakeShareContactsRepository
+import app.tessera.domain.model.ShareContact
 import app.tessera.domain.repository.SyncRepository
 import app.tessera.domain.usecase.ChangeMemberRoleUseCase
 import app.tessera.domain.usecase.DeleteNoteUseCase
@@ -1064,6 +1067,80 @@ class NoteEditorViewModelTest {
         assertEquals(InviteUiState.Error, vm.state.value.inviteState)
     }
 
+    private fun contact(uid: String) =
+        ShareContact(UserId(uid), uid.replaceFirstChar { it.uppercase() }, "$uid@example.com", null, 1L)
+
+    private fun NoteEditorViewModel.candidateUids() = state.value.inviteCandidates.map { it.uid.value }.toSet()
+
+    @Test
+    fun `R4 a past contact is an invite candidate and I never am`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sharedNote("c-1", ShareRole.OWNER, owner = "me")))
+        repo.membersFlow.value = listOf(member("me", ShareRole.OWNER))
+        val contacts = FakeShareContactsRepository(listOf(contact("bob"), contact("me")))
+        val vm = repo.createViewModel(noteId = "c-1", currentUser = "me", shareContactsRepository = contacts)
+        runCurrent()
+
+        assertEquals(setOf("bob"), vm.candidateUids())
+    }
+
+    @Test
+    fun `R4 I am not a candidate even when I am not a member of the open note`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sharedNote("c-5", ShareRole.OWNER, owner = "alice")))
+        repo.membersFlow.value = listOf(member("alice", ShareRole.OWNER))
+        val contacts = FakeShareContactsRepository(listOf(contact("me"), contact("bob")))
+        val vm = repo.createViewModel(noteId = "c-5", currentUser = "me", shareContactsRepository = contacts)
+        runCurrent()
+
+        assertEquals(setOf("bob"), vm.candidateUids())
+    }
+
+    @Test
+    fun `R4 a member of the open note of any role is not a candidate`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sharedNote("c-2", ShareRole.OWNER, owner = "me")))
+        repo.membersFlow.value = listOf(
+            member("me", ShareRole.OWNER),
+            member("bob", ShareRole.VIEWER),
+            member("cat", ShareRole.MANAGER),
+        )
+        val contacts = FakeShareContactsRepository(listOf(contact("bob"), contact("cat"), contact("dan")))
+        val vm = repo.createViewModel(noteId = "c-2", currentUser = "me", shareContactsRepository = contacts)
+        runCurrent()
+
+        assertEquals(setOf("dan"), vm.candidateUids())
+    }
+
+    @Test
+    fun `R4 a successful invite takes the invited person out of the candidates`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sharedNote("c-3", ShareRole.OWNER, owner = "me")))
+        repo.membersFlow.value = listOf(member("me", ShareRole.OWNER))
+        repo.invitedOnAdd = member("bob", ShareRole.EDITOR)
+        val contacts = FakeShareContactsRepository(listOf(contact("bob"), contact("dan")))
+        val vm = repo.createViewModel(noteId = "c-3", currentUser = "me", shareContactsRepository = contacts)
+        runCurrent()
+        assertEquals(setOf("bob", "dan"), vm.candidateUids())
+
+        vm.invite("bob@example.com", ShareRole.EDITOR)
+        runCurrent()
+
+        assertEquals(InviteUiState.Added, vm.state.value.inviteState)
+        assertEquals(setOf("dan"), vm.candidateUids())
+    }
+
+    @Test
+    fun `R4 a member row from the sync takes that person out of the candidates`() = runTest(dispatcher.scheduler) {
+        val repo = FakeEditorRepository(notes = listOf(sharedNote("c-4", ShareRole.OWNER, owner = "me")))
+        repo.membersFlow.value = listOf(member("me", ShareRole.OWNER))
+        val contacts = FakeShareContactsRepository(listOf(contact("bob"), contact("dan")))
+        val vm = repo.createViewModel(noteId = "c-4", currentUser = "me", shareContactsRepository = contacts)
+        runCurrent()
+        assertEquals(setOf("bob", "dan"), vm.candidateUids())
+
+        repo.membersFlow.value = listOf(member("me", ShareRole.OWNER), member("bob", ShareRole.EDITOR))
+        runCurrent()
+
+        assertEquals(setOf("dan"), vm.candidateUids())
+    }
+
     @Test
     fun `onInviteInputChanged resets a settled invite result to Idle`() =
         runTest(dispatcher.scheduler) {
@@ -1311,6 +1388,7 @@ internal class FakeEditorRepository(
     val roleCalls = mutableListOf<Pair<UserId, ShareRole>>()
     val removeCalls = mutableListOf<UserId>()
     var inviteResult: Result<InviteResult> = Result.success(InviteResult.Added)
+    var invitedOnAdd: ShareMember? = null
     var shareResult: Result<Unit> = Result.success(Unit)
     var leaveResult: Result<Unit> = Result.success(Unit)
     /** Holds the leave as an offline Firestore write does (it waits for the server); null = answers at once. */
@@ -1370,7 +1448,10 @@ internal class FakeEditorRepository(
         id: NoteId,
         email: String,
         role: ShareRole,
-    ): Result<InviteResult> = inviteResult
+    ): Result<InviteResult> {
+        inviteResult.onSuccess { if (it == InviteResult.Added) invitedOnAdd?.let { added -> membersFlow.value += added } }
+        return inviteResult
+    }
     override suspend fun changeRole(
         id: NoteId,
         uid: UserId,
@@ -1403,6 +1484,7 @@ internal class FakeEditorRepository(
         currentUser: String? = null,
         imageDao: NoteImageDao = RecordingImageDao(),
         coverPhotoRepository: CoverPhotoRepository = FakeCoverPhotoRepository(),
+        shareContactsRepository: ShareContactsRepository = FakeShareContactsRepository(),
     ): NoteEditorViewModel {
         val savedState = SavedStateHandle(mapOf("noteId" to noteId))
         val auth = FakeAuthRepository(currentUser?.let(::UserId))
@@ -1441,6 +1523,7 @@ internal class FakeEditorRepository(
             authRepository = auth,
             folderRepository = FakeFolderRepository(),
             coverPhotoRepository = coverPhotoRepository,
+            shareContactsRepository = shareContactsRepository,
             savedStateHandle = savedState,
         )
     }

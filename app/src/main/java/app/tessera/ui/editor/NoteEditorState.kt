@@ -1,6 +1,7 @@
 package app.tessera.ui.editor
 
 import app.tessera.domain.model.NoteCover
+import app.tessera.domain.model.ShareContact
 import app.tessera.domain.model.ShareMember
 import app.tessera.domain.model.ShareRole
 import app.tessera.domain.model.canDeleteForAll
@@ -31,6 +32,7 @@ data class NoteEditorState(
     val myRole: ShareRole? = null,
     /** Live member list of the shared note (includes the owner); empty when private. */
     val members: List<ShareMember> = emptyList(),
+    val inviteCandidates: List<ShareContact> = emptyList(),
     val membersSheetVisible: Boolean = false,
     val inviteState: InviteUiState = InviteUiState.Idle,
     /** One-shot: a share action that failed; null when there's nothing to surface. */

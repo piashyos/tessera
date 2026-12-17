@@ -16,6 +16,15 @@ interface SharedMemberDao {
     @Query("SELECT * FROM shared_members WHERE noteId = :noteId ORDER BY joinedAt ASC")
     suspend fun getForNote(noteId: String): List<SharedMemberEntity>
 
+    @Query(
+        "SELECT other.uid AS uid, other.displayName AS displayName, other.email AS email, " +
+            "other.photoUrl AS photoUrl, other.joinedAt AS theirJoinedAt, mine.joinedAt AS myJoinedAt " +
+            "FROM shared_members AS mine " +
+            "INNER JOIN shared_members AS other ON other.noteId = mine.noteId " +
+            "WHERE mine.uid = :myUid AND other.uid != :myUid",
+    )
+    fun observeCoParticipants(myUid: String): Flow<List<ShareContactRow>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(members: List<SharedMemberEntity>)
 

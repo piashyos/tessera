@@ -13,12 +13,12 @@ import app.tessera.data.remote.RemoteNotesDataSource
 import app.tessera.data.remote.RemoteSharedNotesDataSource
 import app.tessera.data.remote.UserDirectoryDataSource
 import app.tessera.data.repository.AccountRepositoryImpl
-import app.tessera.data.repository.AuthRepositoryImpl
 import app.tessera.data.repository.FolderRepositoryImpl
 import app.tessera.data.repository.JournalRepositoryImpl
 import app.tessera.data.repository.LinkPreviewRepositoryImpl
 import app.tessera.data.repository.NoteImagesRepositoryImpl
 import app.tessera.data.repository.NotesRepositoryImpl
+import app.tessera.data.repository.ShareContactsRepositoryImpl
 import app.tessera.data.repository.SharedNotesGateway
 import app.tessera.data.repository.SharedNotesGatewayImpl
 import app.tessera.data.drive.DataStoreDriveFolderCache
@@ -28,12 +28,12 @@ import app.tessera.data.drive.PlayServicesDriveAuthManager
 import app.tessera.data.repository.SyncRepositoryImpl
 import app.tessera.data.repository.TagRepositoryImpl
 import app.tessera.domain.repository.AccountRepository
-import app.tessera.domain.repository.AuthRepository
 import app.tessera.domain.repository.FolderRepository
 import app.tessera.domain.repository.JournalRepository
 import app.tessera.domain.repository.LinkPreviewRepository
 import app.tessera.domain.repository.NoteImagesRepository
 import app.tessera.domain.repository.NotesRepository
+import app.tessera.domain.repository.ShareContactsRepository
 import app.tessera.domain.repository.SyncRepository
 import app.tessera.domain.repository.SyncScheduler
 import app.tessera.domain.repository.TagRepository
@@ -54,10 +54,6 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindNotesRepository(impl: NotesRepositoryImpl): NotesRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindAuthRepository(impl: AuthRepositoryImpl): AuthRepository
 
     @Binds
     @Singleton
@@ -136,4 +132,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindJournalRepository(impl: JournalRepositoryImpl): JournalRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindShareContactsRepository(impl: ShareContactsRepositoryImpl): ShareContactsRepository
 }
